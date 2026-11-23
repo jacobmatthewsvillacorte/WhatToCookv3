@@ -1,5 +1,5 @@
 import { Injectable } from '@angular/core';
-import { BehaviorSubject, Observable, of } from 'rxjs';
+import { BehaviorSubject, Observable, of, shareReplay } from 'rxjs';
 import { map } from 'rxjs/operators';
 import { ApiService, Family } from './api.service';
 
@@ -25,6 +25,8 @@ export class HouseholdContextService {
   });
 
   readonly state$ = this.stateSubject.asObservable();
+  private refreshInFlight?: Observable<HouseholdContextState>;
+  private refreshExpiresAt = 0;
 
   constructor(private api: ApiService) {}
 
@@ -34,7 +36,14 @@ export class HouseholdContextService {
 
   /** Removes all account-specific context, such as when signing out. */
   clear(): void {
+    this.invalidateFamilies();
     this.publishState(null, [], null);
+  }
+
+  /** Forces a fresh family list after create, join, invite, or membership changes. */
+  invalidateFamilies(): void {
+    this.refreshInFlight = undefined;
+    this.refreshExpiresAt = 0;
   }
 
   /** Loads accepted households and resolves the user's chosen plan context. */
@@ -43,19 +52,29 @@ export class HouseholdContextService {
       return of(this.publishState(null, [], null));
     }
 
-    return this.api.families().pipe(
+    if (this.refreshInFlight) return this.refreshInFlight;
+    if (this.stateSubject.value.userId === userId && this.refreshExpiresAt > Date.now()) {
+      return of(this.stateSubject.value);
+    }
+
+    this.refreshInFlight = this.api.families().pipe(
       map(families => {
         const savedContext = this.readSavedContext(userId);
         const activeFamily = savedContext === 'personal'
           ? null
           : families.find(family => family.id === savedContext) || null;
+        this.refreshExpiresAt = Date.now() + 30000;
+        this.refreshInFlight = undefined;
         return this.publishState(userId, families, activeFamily);
       }),
+      shareReplay({ bufferSize: 1, refCount: true }),
     );
+    return this.refreshInFlight;
   }
 
   /** Selects a household already returned for the current user. */
   select(userId: number | undefined, family: Family | null): void {
+    this.invalidateFamilies();
     if (!userId) {
       this.publishState(null, [], null);
       return;

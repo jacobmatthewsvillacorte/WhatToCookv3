@@ -100,6 +100,13 @@ class MealPlanBatchController extends Controller
     public function updateMeal(Request $request, MealPlanBatch $mealPlanBatch, MealPlan $mealPlan, RecipeMatcher $matcher, ChildMealPlanner $childPlanner)
     {
         $this->authoriseDraft($request, $mealPlanBatch);
+        if ($request->exists('recipe_id')) {
+            $recipeId = filter_var($request->input('recipe_id'), FILTER_VALIDATE_INT);
+            if ($recipeId === false) {
+                throw ValidationException::withMessages(['recipe_id' => ['The recipe id field must be an integer.']]);
+            }
+            $request->merge(['recipe_id' => (int) $recipeId]);
+        }
         abort_unless($mealPlan->meal_plan_batch_id === $mealPlanBatch->id && $mealPlan->status === 'draft', 404);
         $data = $request->validate([
             'recipe_id' => 'sometimes|integer|exists:recipes,id',
@@ -436,7 +443,7 @@ class MealPlanBatchController extends Controller
         $pantryNames = $this->pantryFor($request, $familyId)->pluck('name')->map(fn ($value) => strtolower($value));
 
         $mealDate ??= now();
-        $hasYoungChild = $profiles->contains(fn (HouseholdProfile $profile) => in_array(
+        $hasYoungChild = $familyId !== null && $profiles->contains(fn (HouseholdProfile $profile) => in_array(
             $this->childPlanner->ageBand($profile->birth_date, $mealDate),
             ['0-5_months', '6-11_months', '12-23_months', '2-5_years'],
             true,

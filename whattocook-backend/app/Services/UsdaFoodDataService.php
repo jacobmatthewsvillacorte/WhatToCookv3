@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\NutritionFood;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 
@@ -39,9 +40,13 @@ class UsdaFoodDataService
 
     public function normalizedSearch(string $query, int $pageSize = 10): array
     {
-        $data = $this->search($query, $pageSize);
+        $key = 'usda_search:'.sha1(Str::lower(trim($query)).':'.$pageSize);
 
-        return $this->normalizedFoods($data);
+        return Cache::remember($key, now()->addMinutes(30), function () use ($query, $pageSize) {
+            $data = $this->search($query, $pageSize);
+
+            return $this->normalizedFoods($data);
+        });
     }
 
     public function normalizedFoods(array $data): array

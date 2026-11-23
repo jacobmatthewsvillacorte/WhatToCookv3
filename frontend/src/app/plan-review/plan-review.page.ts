@@ -139,7 +139,7 @@ export class PlanReviewPage {
     this.editorMessage = '';
     this.editor = {
       id: meal.id,
-      recipeId: meal.recipe_id,
+      recipeId: Number(meal.recipe_id),
       plannedDate: meal.planned_date.slice(0, 10),
       mealType: meal.meal_type as MealType,
       servings: meal.servings || 1,
@@ -180,10 +180,16 @@ export class PlanReviewPage {
       return;
     }
 
+    const recipeId = Number(this.editor.recipeId);
+    if (!Number.isInteger(recipeId) || recipeId < 1) {
+      this.editorMessage = 'Choose a valid recipe.';
+      return;
+    }
+
     this.saving = true;
     this.editorMessage = '';
     this.api.updateMealPlanBatchMeal(this.batchId, this.editor.id, {
-      recipe_id: this.editor.recipeId,
+      recipe_id: recipeId,
       planned_date: this.editor.plannedDate,
       meal_type: this.editor.mealType,
       servings: Number(this.editor.servings),

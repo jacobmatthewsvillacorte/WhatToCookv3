@@ -89,6 +89,32 @@ class ConfirmedPurchaseApiTest extends TestCase
         $this->assertDatabaseHas('shopping_lists', ['id' => $shopping->id, 'is_purchased' => true]);
     }
 
+    public function test_confirmed_purchase_uses_a_provided_printed_expiry_date(): void
+    {
+        $user = User::factory()->create();
+        IngredientCatalog::updateOrCreate(['canonical_name' => 'ginger'], [
+            'aliases' => [], 'category' => 'produce', 'default_units' => ['thumbs'], 'is_approved' => true,
+        ]);
+        $shopping = ShoppingList::create(['user_id' => $user->id, 'ingredient_name' => 'ginger', 'quantity' => '0.4', 'unit' => 'thumbs']);
+        $expiryDate = now()->addDays(3)->toDateString();
+
+        $this->actingAs($user, 'sanctum')->postJson("/api/shopping-list/{$shopping->id}/confirm-purchase", [
+            'confirmed' => true,
+            'quantity' => 0.4,
+            'unit' => 'thumbs',
+            'purchase_date' => now()->toDateString(),
+            'expiry_date' => $expiryDate,
+        ])->assertOk()
+            ->assertJsonPath('pantry_item.is_expiry_estimated', false);
+
+        $this->assertDatabaseHas('pantry_items', [
+            'name' => 'ginger',
+            'expiry_date' => $expiryDate.' 00:00:00',
+            'freshness_review_date' => $expiryDate.' 00:00:00',
+            'is_expiry_estimated' => false,
+        ]);
+    }
+
     public function test_confirmed_family_purchase_creates_only_shared_family_stock_with_estimated_expiry_defaults(): void
     {
         $owner = User::factory()->create();

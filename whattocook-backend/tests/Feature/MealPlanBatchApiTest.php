@@ -36,6 +36,24 @@ class MealPlanBatchApiTest extends TestCase
         $this->assertDatabaseHas('meal_plans', ['recipe_id' => $recipe->id, 'status' => 'scheduled']);
     }
 
+    public function test_a_personal_draft_meal_can_be_changed_when_the_user_has_a_profile(): void
+    {
+        $user = User::factory()->create();
+        $user->profile()->create();
+        $this->recipe($user, 'Chicken Tinola', 'Chicken', '1', 'kg');
+        $replacement = $this->recipe($user, 'Ginger Chicken', 'Ginger', '1', 'tbsp');
+
+        $batch = $this->actingAs($user, 'sanctum')->postJson('/api/meal-plan-batches/generate', [
+            'start_date' => '2026-11-24', 'end_date' => '2026-11-24', 'meal_types' => ['dinner'], 'servings' => 1,
+        ])->assertCreated()->json('batch');
+        $meal = MealPlan::where('meal_plan_batch_id', $batch['id'])->firstOrFail();
+
+        $this->actingAs($user, 'sanctum')->patchJson("/api/meal-plan-batches/{$batch['id']}/meals/{$meal->id}", [
+            'recipe_id' => $replacement->id,
+        ])->assertOk()
+            ->assertJsonPath('meal_plans.0.recipe_id', $replacement->id);
+    }
+
     public function test_discarding_a_draft_has_no_side_effects_on_saved_meals(): void
     {
         $user = User::factory()->create();

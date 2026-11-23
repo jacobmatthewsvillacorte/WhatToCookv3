@@ -73,6 +73,5 @@ export class AuthService {
     if (previous?.id !== response.user.id) localStorage.removeItem('whattocook_active_family');
     localStorage.setItem(this.tokenKey, response.token);
     localStorage.setItem(this.userKey, JSON.stringify(response.user));
-    this.householdContext.refresh(response.user.id).subscribe({ error: () => this.householdContext.clear() });
   }
 }
