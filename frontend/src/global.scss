@@ -880,3 +880,6 @@ ion-content > main.page {
     animation-iteration-count: 1 !important;
   }
 }
+
+/* Shared bottom-sheet pattern (Pantry add/edit). */
+@import "theme/sheet";
