@@ -1,6 +1,6 @@
 import { Component } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
-import { ApiService, HouseholdProfile, MealPlan, MealPlanIngredientCheck, MealPlanPreflight, Recommendation } from '../services/api.service';
+import { ApiService, CarbChoice, CARB_CHOICES, HouseholdProfile, MealPlan, MealPlanIngredientCheck, MealPlanPreflight, Recommendation } from '../services/api.service';
 
 @Component({
   selector: 'app-meal-details',
@@ -9,6 +9,7 @@ import { ApiService, HouseholdProfile, MealPlan, MealPlanIngredientCheck, MealPl
   standalone: false,
 })
 export class MealDetailsPage {
+  private readonly carbChoices = CARB_CHOICES;
   plan?: MealPlan;
   preflight?: MealPlanPreflight;
   diners: Array<Pick<HouseholdProfile, 'id' | 'name' | 'relation'>> = [];
@@ -73,6 +74,25 @@ export class MealDetailsPage {
     const items = this.ingredientChecks.filter(item => item.status !== 'ready');
     if (!items.length) return 'All required ingredients are ready in the pantry.';
     return `Not ready: ${items.map(item => item.status === 'needs_review' ? `${item.name} needs review` : `${item.name} ${item.status === 'low_stock' ? `needs ${item.missing_quantity ?? 'more'}` : 'is missing'}`).join('; ')}.`;
+  }
+
+  setMemberCarb(profileId: number, included: boolean): void {
+    if (!this.plan?.carb_side || this.isCompleted || this.actionPending) return;
+    const carbSide = {
+      ...this.plan.carb_side,
+      per_member: this.plan.carb_side.per_member.map(option => option.member_profile_id === profileId ? { ...option, included } : option),
+    };
+    this.actionPending = true;
+    this.api.updateMealPlan(this.plan.id, { carb_side: carbSide }).subscribe({
+      next: updated => {
+        if (this.plan) this.plan = { ...this.plan, carb_side: updated.carb_side };
+        this.actionPending = false;
+      },
+      error: error => {
+        this.actionPending = false;
+        this.message = error?.error?.message || 'Could not update this carb choice.';
+      },
+    });
   }
 
   load(planId = this.plan?.id): void {
@@ -269,6 +289,10 @@ export class MealDetailsPage {
 
   mealTypeLabel(value?: string): string {
     return value ? `${value.charAt(0).toUpperCase()}${value.slice(1)}` : 'Meal';
+  }
+
+  carbLabel(choice?: CarbChoice): string {
+    return this.carbChoices.find(option => option.value === choice)?.label || 'White rice';
   }
 
   swapPantryLabel(item: Recommendation): string {
