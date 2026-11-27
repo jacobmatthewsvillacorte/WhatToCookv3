@@ -25,6 +25,8 @@ class PantryItem extends Model
         'freshness_review_date',
         'freshness_confidence',
         'is_expiry_estimated',
+        // Staple ("always have"): counts as in stock, never a shortage, never deducted.
+        'is_staple',
     ];
 
     protected $casts = [
@@ -34,7 +36,8 @@ class PantryItem extends Model
         'quantity_value' => 'decimal:3',
         'last_used_quantity' => 'decimal:3',
         'is_expiry_estimated' => 'boolean',
-    ];  
+        'is_staple' => 'boolean',
+    ];
 
     // Relationship to user
     public function user()

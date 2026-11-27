@@ -29,12 +29,14 @@ class RecipeMatcher
             $availability = $this->availabilityFor($ingredient->name, $ingredient->unit, $pantry);
             $hasStock = $availability['has_stock'];
             $inStock = $availability['quantity'];
+            $isStaple = $availability['is_staple'];
             // We recognise the ingredient, but packs cannot be compared safely
             // with grams (or kg with pieces) without a package weight/count.
-            $needsReview = $hasStock && $required !== null && ! $availability['has_compatible_unit'];
-            // A recipe without a measurable quantity is considered covered when the ingredient exists.
-            $sufficient = $hasStock && ! $needsReview && ($required === null || $inStock >= $required);
-            $shortfall = $required === null || $needsReview ? null : max(0, round($required - $inStock, 3));
+            $needsReview = ! $isStaple && $hasStock && $required !== null && ! $availability['has_compatible_unit'];
+            // A recipe without a measurable quantity is considered covered when the ingredient exists;
+            // a staple ("always have") is always covered.
+            $sufficient = $isStaple || ($hasStock && ! $needsReview && ($required === null || $inStock >= $required));
+            $shortfall = $isStaple ? 0 : ($required === null || $needsReview ? null : max(0, round($required - $inStock, 3)));
 
             return [
                 'name' => $ingredient->name,
@@ -46,6 +48,7 @@ class RecipeMatcher
                 'pantry_quantity' => $hasStock ? $inStock : null,
                 'missing_quantity' => $shortfall,
                 'needs_review' => $needsReview,
+                'is_staple' => $isStaple,
                 'pantry_units' => $availability['pantry_units'],
                 'package_items' => $availability['package_items'],
                 'substitutes' => $this->substitutesFor($key),
@@ -90,6 +93,8 @@ class RecipeMatcher
         }
 
         return [
+            // Any staple lot ("always have") covers the ingredient regardless of quantity or unit.
+            'is_staple' => array_filter($matchingItems, fn (PantryItem $item) => (bool) $item->is_staple) !== [],
             'has_stock' => $matchingItems !== [],
             'quantity' => $quantity,
             'has_compatible_unit' => $compatibleItems !== [],
@@ -148,6 +153,7 @@ class RecipeMatcher
     public function matchingPantryItemsFor(string $ingredientName, ?string $unit, Collection $pantry): Collection
     {
         return collect($this->matchingLots($ingredientName, $pantry))
+            ->reject(fn (PantryItem $item) => (bool) $item->is_staple) // staples are never deducted
             ->filter(fn (PantryItem $item) => $this->unitsAreCompatible($unit, $item->unit) || $this->packageConversionFor($item, $unit) !== null)
             ->values();
     }

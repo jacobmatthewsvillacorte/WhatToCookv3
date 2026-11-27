@@ -236,6 +236,7 @@ class PantryController extends Controller
             'storage_type' => ['sometimes', Rule::in(self::STORAGE_TYPES)],
             'freshness_condition' => ['sometimes', Rule::in(self::CONDITIONS)],
             'family_id' => 'sometimes|nullable|exists:families,id',
+            'is_staple' => 'sometimes|boolean',
         ]);
 
         if (array_key_exists('name', $data)) {

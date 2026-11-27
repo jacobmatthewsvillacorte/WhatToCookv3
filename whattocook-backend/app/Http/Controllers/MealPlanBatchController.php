@@ -423,12 +423,15 @@ class MealPlanBatchController extends Controller
         }
         $items = collect($requirements)->map(function (array $requirement) use ($matcher, $pantry) {
             $availability = $matcher->availabilityFor($requirement['name'], $requirement['unit'], $pantry);
-            $missing = $requirement['needs_review'] ? null : max(0, round($requirement['required_quantity'] - $availability['quantity'], 3));
+            // Staples ("always have") are never a shortage or a review item.
+            $staple = $availability['is_staple'];
+            $missing = $staple ? 0 : ($requirement['needs_review'] ? null : max(0, round($requirement['required_quantity'] - $availability['quantity'], 3)));
             return $requirement + [
                 'required_quantity' => $requirement['needs_review'] ? null : round($requirement['required_quantity'], 3),
                 'pantry_quantity' => $availability['has_stock'] ? round($availability['quantity'], 3) : null,
                 'missing_quantity' => $missing,
-                'status' => $requirement['needs_review'] ? 'needs_review' : ($missing > 0 ? ($availability['has_stock'] ? 'low_stock' : 'missing') : 'ready'),
+                'is_staple' => $staple,
+                'status' => $staple ? 'ready' : ($requirement['needs_review'] ? 'needs_review' : ($missing > 0 ? ($availability['has_stock'] ? 'low_stock' : 'missing') : 'ready')),
             ];
         })->values();
 

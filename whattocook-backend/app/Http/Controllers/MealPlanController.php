@@ -191,6 +191,9 @@ class MealPlanController extends Controller
             }
             $consumed = [];
             foreach ($ingredients as $ingredient) {
+                if ($ingredient['is_staple'] ?? false) {
+                    continue; // staples are never deducted
+                }
                 $needed = (float) $ingredient['required_quantity'];
                 foreach ($matcher->matchingPantryItemsFor($ingredient['name'], $ingredient['unit'], $pantry) as $item) {
                     if ($needed <= 0) {
@@ -478,9 +481,11 @@ class MealPlanController extends Controller
         $source = $match['ingredients'] ?? $match['available_ingredients']->concat($match['missing_ingredients']);
 
         return collect($source)->map(function (array $ingredient) {
-            $status = ($ingredient['needs_review'] ?? false) || $ingredient['required_quantity'] === null
-                ? 'needs_review'
-                : ($ingredient['sufficient'] ? 'ready' : ($ingredient['available'] ? 'low_stock' : 'missing'));
+            $status = ($ingredient['is_staple'] ?? false)
+                ? 'ready' // staples ("always have") are ready even without a measurable quantity
+                : (($ingredient['needs_review'] ?? false) || $ingredient['required_quantity'] === null
+                    ? 'needs_review'
+                    : ($ingredient['sufficient'] ? 'ready' : ($ingredient['available'] ? 'low_stock' : 'missing')));
 
             return $ingredient + ['status' => $status];
         })->values();
