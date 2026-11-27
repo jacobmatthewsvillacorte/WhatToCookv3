@@ -59,7 +59,7 @@
 .editor h2 { margin: var(--wtc-space-6) 0 var(--wtc-space-2); font-size: var(--wtc-font-size-lg); }
 
 .helper { font-size: var(--wtc-font-size-sm); line-height: var(--wtc-line-height-body); }
-.planner-footer ion-toolbar { --padding-top: var(--wtc-space-2); --padding-bottom: calc(var(--wtc-space-2) + env(safe-area-inset-bottom)); --padding-start: var(--wtc-space-3); --padding-end: var(--wtc-space-3); border-top: 1px solid var(--wtc-color-border); box-shadow: var(--wtc-shadow-raised); }
+.planner-footer ion-toolbar { --padding-top: var(--wtc-space-2); --padding-bottom: calc(var(--wtc-space-2) + env(safe-area-inset-bottom)); --padding-start: var(--wtc-space-3); --padding-end: var(--wtc-space-3); border-top: 1px solid var(--wtc-color-border); box-shadow: none; --background: var(--wtc-bar-material); }
 
 .planner-footer ion-button { margin: 0; --border-radius: var(--wtc-radius-md); }
 @media (max-width: 25.25rem) {
@@ -80,7 +80,7 @@
   gap: var(--wtc-space-3);
   margin-bottom: var(--wtc-space-4);
 
-  h1 { margin: 0; font-family: var(--wtc-font-family-display); font-size: clamp(2rem, 7vw, 2.75rem); font-weight: 600; line-height: 1.08; color: var(--wtc-color-text); }
+  h1 { margin: 0; font-family: var(--wtc-font-family-display); font-size: clamp(2rem, 7vw, 2.75rem); font-weight: 700; line-height: 1.08; color: var(--wtc-color-text); }
   &__actions { display: flex; align-items: center; gap: var(--wtc-space-1); }
   ion-button { margin: 0; min-height: 44px; min-width: 44px; --border-radius: var(--wtc-radius-pill); }
 }

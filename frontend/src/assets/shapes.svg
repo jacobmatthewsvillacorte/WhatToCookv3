@@ -1,9 +1,9 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360" role="img" aria-label="No photo yet" preserveAspectRatio="xMidYMid slice">
-  <!-- Calm recipe placeholder. Transparent tints of the brand terracotta so it sits well on light and dark surfaces. -->
-  <rect width="640" height="360" fill="#bd5537" fill-opacity="0.08"/>
-  <circle cx="320" cy="180" r="92" fill="#bd5537" fill-opacity="0.10" stroke="#bd5537" stroke-opacity="0.35" stroke-width="3"/>
-  <circle cx="320" cy="180" r="60" fill="none" stroke="#bd5537" stroke-opacity="0.25" stroke-width="3"/>
-  <g stroke="#bd5537" stroke-opacity="0.45" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" fill="none">
+  <!-- Calm recipe placeholder. Transparent tints of Apple system grey so it sits well on light and dark surfaces. -->
+  <rect width="640" height="360" fill="#8e8e93" fill-opacity="0.08"/>
+  <circle cx="320" cy="180" r="92" fill="#8e8e93" fill-opacity="0.10" stroke="#8e8e93" stroke-opacity="0.35" stroke-width="3"/>
+  <circle cx="320" cy="180" r="60" fill="none" stroke="#8e8e93" stroke-opacity="0.25" stroke-width="3"/>
+  <g stroke="#8e8e93" stroke-opacity="0.45" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" fill="none">
     <path d="M196 120v52M184 120v30c0 10 6 16 12 16s12-6 12-16v-30M196 172v68"/>
     <path d="M444 120c-14 10-20 32-20 52h20M444 120v120"/>
   </g>

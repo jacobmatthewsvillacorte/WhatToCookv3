@@ -1,5 +1,5 @@
 import { ActivatedRoute, Router } from '@angular/router';
-import { of } from 'rxjs';
+import { of, Subject } from 'rxjs';
 import { AuthService } from '../services/auth.service';
 import { ApiService, MealPlanPreflight } from '../services/api.service';
 import { CookingProgressService } from '../services/cooking-progress.service';
@@ -60,21 +60,77 @@ describe('CookingPage', () => {
     expect(router.navigate).toHaveBeenCalledWith(['/tabs/dashboard'], jasmine.objectContaining({ replaceUrl: true }));
   });
 
-  it('counts the kitchen timer upward from zero and pauses at its target', () => {
+  it('counts a step timer down, can pause and resume, and says when time is up', () => {
     jasmine.clock().install();
-    component.timerMinutes = 1;
+    jasmine.clock().mockDate(new Date(2026, 10, 28, 12, 0, 0)); // the timer reads the wall clock
 
-    component.startTimer();
-    expect(component.timerLabel).toBe('0:00');
+    component.startTimer(1);                 // e.g. from a "1 min timer" button on the step
+    expect(component.timerLabel).toBe('1:00');
     jasmine.clock().tick(2000);
-
-    expect(component.timerLabel).toBe('0:02');
+    expect(component.timerLabel).toBe('0:58');
     expect(component.timerRunning).toBeTrue();
+
+    component.pauseTimer();
+    jasmine.clock().tick(5000);
+    expect(component.timerLabel).toBe('0:58'); // paused
+    component.startTimer();                  // resume keeps the remaining time
     jasmine.clock().tick(58000);
 
-    expect(component.timerLabel).toBe('1:00');
+    expect(component.timerLabel).toBe('0:00');
     expect(component.timerRunning).toBeFalse();
+    expect(component.timerDone).toBeTrue();
     jasmine.clock().uninstall();
+  });
+
+  it('starts fresh sessions on "Get ready", resumes in Cook, and turns Next into Finish on the last step', () => {
+    api.mealPlanPreflight.and.returnValue(of({ ...preflight, recipe: { ...preflight.recipe, instructions: '1. Prepare.\n2. Simmer 15-20 minutes.' } }));
+    component.ionViewWillEnter();
+
+    expect(component.phase).toBe('prep');
+    expect(component.steps).toEqual(['Prepare.', 'Simmer 15-20 minutes.']);
+    component.startCooking();
+    component.next();
+    expect(component.currentStepTimers).toEqual([20]);
+    expect(component.isLastStep).toBeTrue();
+    component.next();                        // Finish
+    expect(component.showFinish).toBeTrue();
+    component.previous();                    // back from the finish panel to the last step
+    expect(component.showFinish).toBeFalse();
+    expect(component.stepIndex).toBe(1);
+
+    progress.load.and.returnValue({ stepIndex: 1 });
+    component.ionViewWillEnter();
+    expect(component.phase).toBe('cook');
+  });
+
+  it('never keeps the screen awake after leaving, even if loading finishes later', async () => {
+    const request = jasmine.createSpy('request').and.resolveTo({ release: () => Promise.resolve() });
+    const original = Object.getOwnPropertyDescriptor(navigator, 'wakeLock');
+    Object.defineProperty(navigator, 'wakeLock', { value: { request }, configurable: true });
+    const pendingLoad = new Subject<MealPlanPreflight>();
+    api.mealPlanPreflight.and.returnValue(pendingLoad);
+
+    component.ionViewWillEnter();
+    component.ionViewWillLeave();            // user taps back while it is still loading
+    pendingLoad.next(preflight);             // late response is ignored (request was cancelled)
+    await Promise.resolve();
+
+    expect(request).not.toHaveBeenCalled();
+    expect(component.preflight).toBeUndefined();
+    if (original) Object.defineProperty(navigator, 'wakeLock', original); else delete (navigator as unknown as Record<string, unknown>)['wakeLock'];
+  });
+
+  it('changes step with a horizontal swipe but not a small drag', () => {
+    api.mealPlanPreflight.and.returnValue(of(preflight));
+    component.ionViewWillEnter();
+    component.startCooking();
+
+    component.onSwipeStart({ clientX: 300 } as PointerEvent);
+    component.onSwipeEnd({ clientX: 280 } as PointerEvent);
+    expect(component.stepIndex).toBe(0);
+    component.onSwipeStart({ clientX: 300 } as PointerEvent);
+    component.onSwipeEnd({ clientX: 150 } as PointerEvent);
+    expect(component.stepIndex).toBe(1);
   });
 
   it('explains which pantry ingredients block deduction', () => {

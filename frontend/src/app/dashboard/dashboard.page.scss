@@ -87,10 +87,9 @@
   border: 1px solid var(--wtc-color-border);
   border-radius: var(--wtc-radius-xl);
   background: var(--wtc-color-surface);
-  box-shadow: var(--wtc-shadow-raised);
 
   /* Ring only when the card's own link has keyboard focus (Cook now shows its own ring). */
-  &:has(.stretched-link:focus-visible) { box-shadow: var(--wtc-focus-ring), var(--wtc-shadow-raised); }
+  &:has(.stretched-link:focus-visible) { box-shadow: var(--wtc-focus-ring); }
 
   img {
     display: block;
@@ -119,7 +118,7 @@
 
 
   .badges { display: flex; flex-wrap: wrap; gap: var(--wtc-space-2); }
-  .highlights { margin: 0; color: var(--wtc-color-success); font-size: var(--wtc-font-size-sm); font-weight: 600; }
+  .highlights { margin: 0; color: var(--wtc-color-text-muted); font-size: var(--wtc-font-size-sm); font-weight: 500; } /* not a status: no green */
 }
 
 .badge {
@@ -256,7 +255,7 @@
 
   > span { color: var(--wtc-color-text-muted); font-size: var(--wtc-font-size-sm); font-weight: 600; }
   strong { color: var(--wtc-color-text); font-size: 1.75rem; line-height: 1.1; }
-  small { color: var(--wtc-color-text-subtle); font-size: var(--wtc-font-size-xs); }
+  small { color: var(--wtc-color-text-muted); font-size: var(--wtc-font-size-xs); }
 
   p {
     margin: var(--wtc-space-2) 0 0;

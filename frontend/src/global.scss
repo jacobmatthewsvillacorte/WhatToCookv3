@@ -110,14 +110,14 @@ h4 {
 h1 {
   font-size: var(--wtc-font-size-2xl);
   font-family: var(--wtc-font-family-display);
-  font-weight: 600;
+  font-weight: 700;
   letter-spacing: var(--wtc-letter-spacing-tight);
 }
 
 h2 {
   font-size: var(--wtc-font-size-xl);
   font-family: var(--wtc-font-family-display);
-  font-weight: 600;
+  font-weight: 700;
   letter-spacing: -0.012em;
 }
 
@@ -173,8 +173,8 @@ ion-button {
   --background: var(--wtc-color-primary);
   --background-hover: var(--ion-color-primary-tint);
   --background-activated: var(--ion-color-primary-shade);
-  --border-radius: var(--wtc-radius-md);
-  --box-shadow: var(--wtc-shadow-xs);
+  --border-radius: var(--wtc-radius-pill);
+  --box-shadow: none;
   --color: var(--ion-color-primary-contrast);
   --padding-start: 1rem;
   --padding-end: 1rem;
@@ -190,11 +190,14 @@ ion-button:not([size="small"]) {
   min-height: 2.75rem;
 }
 
+/* Secondary action: Apple "tinted" style (grey fill, label colour) instead of an outline. */
 ion-button[fill="outline"]:not(.ion-color) {
-  --background: transparent;
-  --border-color: var(--wtc-color-primary);
-  --border-width: 1px;
-  --color: var(--wtc-color-primary);
+  --background: var(--wtc-color-primary-soft);
+  --background-hover: var(--wtc-color-neutral-soft);
+  --background-activated: var(--wtc-color-border-strong);
+  --border-color: transparent;
+  --border-width: 0;
+  --color: var(--wtc-color-text);
   --box-shadow: none;
 }
 
@@ -764,6 +767,9 @@ ion-toast {
 ion-content > .page,
 ion-content > main.page {
   min-height: 100%;
+  /* Pages laid out as grids fill the screen height; without this a short page shares the
+   * leftover height among its rows, so blocks (e.g. Cook mode's switch) grew taller than their content. */
+  align-content: start;
   padding: var(--wtc-space-8) var(--wtc-page-gutter) calc(var(--wtc-space-12) + env(safe-area-inset-bottom));
 }
 
@@ -883,3 +889,6 @@ ion-content > main.page {
 
 /* Shared bottom-sheet pattern (Pantry add/edit). */
 @import "theme/sheet";
+
+/* Apple: back labels in sentence case ("‹ Meal"), not Android upper case. */
+ion-back-button { text-transform: none; --color: var(--wtc-color-text); letter-spacing: 0; }

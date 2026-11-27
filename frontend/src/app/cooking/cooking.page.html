@@ -1,7 +1,7 @@
 <ion-header>
   <ion-toolbar class="cooking-toolbar">
-    <ion-buttons slot="start"><ion-back-button [defaultHref]="'/meal-details/' + mealPlanId"></ion-back-button></ion-buttons>
-    <ion-title>Guided cooking</ion-title>
+    <ion-buttons slot="start"><ion-back-button [defaultHref]="'/meal-details/' + mealPlanId" text="Meal"></ion-back-button></ion-buttons>
+    <ion-title>Cook mode</ion-title>
   </ion-toolbar>
 </ion-header>
 
@@ -11,63 +11,96 @@
     <app-state *ngIf="message" kind="error" [compact]="true" [message]="message"></app-state>
 
     <ng-container *ngIf="!loading && preflight">
-      <section class="session-header" aria-label="Recipe and cooking progress">
-        <img class="cooking-image" [src]="recipeImage()" [alt]="preflight.recipe.name" (error)="useFallbackImage($event)">
-        <p class="wtc-eyebrow">Now cooking</p>
-        <h1>{{ preflight.recipe.name }}</h1>
-        <div class="recipe-meta" *ngIf="totalTime || preflight.recipe.servings">
-          <span *ngIf="totalTime"><ion-icon name="time-outline" aria-hidden="true"></ion-icon>{{ totalTime }} min</span>
-          <span *ngIf="preflight.recipe.servings"><ion-icon name="people-outline" aria-hidden="true"></ion-icon>{{ preflight.recipe.servings }} servings</span>
+      <!-- Compact header: the step, not the photo, is the focus while cooking. -->
+      <header class="session-header">
+        <img class="cooking-thumb" [src]="recipeImage()" alt="" (error)="useFallbackImage($event)">
+        <div>
+          <h1>{{ preflight.recipe.name }}</h1>
+          <p class="recipe-meta">
+            <span *ngIf="totalTime"><ion-icon name="time-outline" aria-hidden="true"></ion-icon>{{ totalTime }} min</span>
+            <span *ngIf="preflight.recipe.servings"><ion-icon name="people-outline" aria-hidden="true"></ion-icon>{{ preflight.recipe.servings }} servings</span>
+          </p>
         </div>
-        <div class="progress-heading"><span>{{ progressLabel }}</span><span>{{ progressValue * 100 | number:'1.0-0' }}%</span></div>
-        <ion-progress-bar [value]="progressValue" aria-label="Cooking progress"></ion-progress-bar>
-      </section>
+      </header>
 
-      <article class="step-card" *ngIf="steps.length; else noSteps">
-        <span class="step-card__number" aria-hidden="true">{{ stepIndex + 1 }}</span>
-        <p class="step-card__eyebrow">Instruction {{ stepIndex + 1 }}</p>
-        <p class="step-card__instruction">{{ currentStep }}</p>
-      </article>
-      <ng-template #noSteps><app-state kind="empty" iconName="list-outline" heading="No steps yet" message="This recipe has no usable instruction steps yet."></app-state></ng-template>
+      <!-- iOS-style segmented control (native buttons: Ionic's Android segment kept tab height/underline). -->
+      <div class="phase-switch" role="tablist" aria-label="Cooking phase">
+        <button type="button" role="tab" [class.is-active]="phase === 'prep'" [attr.aria-selected]="phase === 'prep'" (click)="setPhase('prep')">1 · Get ready <span class="count">{{ checkedIngredientCount }}/{{ preflight.recipe.ingredients.length }}</span></button>
+        <button type="button" role="tab" [class.is-active]="phase === 'cook'" [attr.aria-selected]="phase === 'cook'" (click)="setPhase('cook')">2 · Cook</button>
+      </div>
 
-      <section class="timer-card" aria-labelledby="timer-heading">
-        <div class="section-title"><div><p class="wtc-eyebrow">Stay on track</p><h2 id="timer-heading">Kitchen timer</h2></div><ion-icon name="timer-outline" aria-hidden="true"></ion-icon></div>
-        <div class="timer-display" [class.timer-display--running]="timerRunning" aria-live="polite">{{ timerLabel }}</div>
-        <p class="timer-status">Elapsed time · pauses at the {{ timerMinutes }} minute target</p>
-        <div class="timer-controls"><ion-input type="number" min="1" max="180" label="Target minutes" labelPlacement="stacked" [(ngModel)]="timerMinutes" [disabled]="timerRunning"></ion-input><ion-button (click)="startTimer()" [disabled]="timerRunning"><ion-icon slot="start" name="play"></ion-icon>Start</ion-button><ion-button fill="outline" (click)="pauseTimer()" [disabled]="!timerRunning"><ion-icon slot="start" name="pause"></ion-icon>Pause</ion-button><ion-button fill="clear" (click)="resetTimer()">Reset</ion-button></div>
-      </section>
-
-      <aside *ngIf="preflight.recipe.cooking_tips" class="cooking-tip">
-        <ion-icon name="bulb-outline" aria-hidden="true"></ion-icon><div><p class="wtc-eyebrow">Cook's tip</p><p>{{ preflight.recipe.cooking_tips }}</p></div>
-      </aside>
-
-      <section class="ingredients-card" aria-labelledby="ingredients-heading">
-        <div class="section-title"><div><p class="wtc-eyebrow">Before you finish</p><h2 id="ingredients-heading">Ingredient checklist</h2></div><span>{{ checkedIngredientCount }}/{{ preflight.recipe.ingredients.length }}</span></div>
-        <ion-list lines="none">
+      <!-- 1 · Get ready: gather everything before the heat is on. -->
+      <section class="prep" *ngIf="phase === 'prep'" aria-labelledby="prep-heading">
+        <h2 id="prep-heading" class="wtc-visually-hidden">Ingredients</h2>
+        <p class="hint">Gather and tick off each ingredient before you start.</p>
+        <ion-list class="checklist" lines="full" inset="true">
           <ion-item *ngFor="let ingredient of preflight.recipe.ingredients; let index = index" [class.ingredient--checked]="ingredientChecks[index]">
-            <ion-checkbox slot="start" [checked]="ingredientChecks[index]" (ionChange)="toggleIngredient(index, $event.detail.checked)" [aria-label]="'Check ' + ingredientLabel(ingredient)"></ion-checkbox>
+            <ion-checkbox slot="start" [checked]="ingredientChecks[index]" (ionChange)="toggleIngredient(index, $event.detail.checked)" [aria-label]="ingredientLabel(ingredient)"></ion-checkbox>
             <ion-label>{{ ingredientLabel(ingredient) }}</ion-label>
           </ion-item>
         </ion-list>
+        <ion-button expand="block" class="start-cooking" (click)="startCooking()" [disabled]="!steps.length">
+          {{ allIngredientsChecked ? 'Start cooking' : 'Start cooking anyway' }}<ion-icon slot="end" name="arrow-forward" aria-hidden="true"></ion-icon>
+        </ion-button>
       </section>
 
-      <section class="finish" aria-label="Finish cooking">
-        <p class="wtc-eyebrow">All done?</p><h2>Finish cooking</h2>
-        <ion-textarea label="Cooking notes (optional)" labelPlacement="stacked" [(ngModel)]="completionNotes" maxlength="5000" placeholder="What worked, substitutions, or changes for next time"></ion-textarea>
-        <ion-button expand="block" (click)="requestFinishWithPantryDeduction()" [disabled]="finishing">{{ finishing ? 'Finishing...' : 'Cook & deduct pantry' }}</ion-button>
-        <ion-note [color]="preflight.can_cook_from_pantry ? 'success' : 'warning'">{{ pantryReadinessMessage }}</ion-note>
-        <ion-button expand="block" fill="outline" (click)="requestFinishWithoutPantryDeduction()" [disabled]="finishing">Mark cooked without pantry update</ion-button>
+      <!-- 2 · Cook: one large step at a time. -->
+      <section class="cook" *ngIf="phase === 'cook'" aria-label="Cooking steps">
+        <div class="progress" aria-hidden="true"><span [style.width.%]="progressValue * 100"></span></div>
+
+        <article class="step-card" *ngIf="steps.length; else noSteps" (pointerdown)="onSwipeStart($event)" (pointerup)="onSwipeEnd($event)" (pointercancel)="onSwipeCancel()">
+          <p class="step-card__label">{{ progressLabel }}</p>
+          <p class="step-card__instruction" aria-live="polite">{{ currentStep }}</p>
+          <div class="step-timers" *ngIf="currentStepTimers.length">
+            <ion-button *ngFor="let minutes of currentStepTimers" fill="outline" size="small" (click)="startTimer(minutes)">
+              <ion-icon slot="start" name="timer-outline" aria-hidden="true"></ion-icon>{{ minutes }} min timer
+            </ion-button>
+          </div>
+          <p class="swipe-hint" aria-hidden="true">Swipe for the next step</p>
+        </article>
+        <ng-template #noSteps><app-state kind="empty" iconName="list-outline" heading="No steps yet" message="This recipe has no usable instruction steps yet."></app-state></ng-template>
+
+        <!-- Timer: a countdown that vibrates and announces when time is up. -->
+        <section class="timer" [class.is-running]="timerRunning" [class.is-done]="timerDone" aria-labelledby="timer-heading">
+          <div class="timer__head">
+            <h2 id="timer-heading">Timer</h2>
+            <p class="timer__state" aria-live="polite">{{ timerStateLabel }}</p>
+          </div>
+          <div class="timer__clock">{{ timerLabel }}</div>
+          <p class="timer__done" role="alert" *ngIf="timerDone">Time’s up!</p>
+          <div class="timer__bar" aria-hidden="true"><span [style.width.%]="timerProgress * 100"></span></div>
+          <div class="timer__controls">
+            <ion-button *ngIf="!timerRunning" (click)="startTimer()"><ion-icon slot="start" name="play" aria-hidden="true"></ion-icon>{{ timerTotalSeconds && !timerDone ? 'Resume' : 'Start' }}</ion-button>
+            <ion-button *ngIf="timerRunning" fill="outline" (click)="pauseTimer()"><ion-icon slot="start" name="pause" aria-hidden="true"></ion-icon>Pause</ion-button>
+            <ion-button fill="clear" (click)="resetTimer()" [disabled]="!timerTotalSeconds">Reset</ion-button>
+            <ion-input class="timer__minutes" type="number" min="1" max="240" label="Minutes" labelPlacement="stacked" [(ngModel)]="timerMinutes" [disabled]="timerLocked"></ion-input>
+          </div>
+        </section>
+
+        <aside *ngIf="preflight.recipe.cooking_tips" class="cooking-tip">
+          <ion-icon name="bulb-outline" aria-hidden="true"></ion-icon><p><strong>Cook’s tip</strong> {{ preflight.recipe.cooking_tips }}</p>
+        </aside>
+
+        <section class="finish" id="finish-cooking" *ngIf="showFinish" aria-labelledby="finish-heading">
+          <h2 id="finish-heading" tabindex="-1">All done?</h2>
+          <p class="finish__readiness" [class.is-ok]="preflight.can_cook_from_pantry">
+            <ion-icon [name]="preflight.can_cook_from_pantry ? 'checkmark-circle' : 'alert-circle'" aria-hidden="true"></ion-icon>{{ pantryReadinessMessage }}
+          </p>
+          <ion-textarea label="Notes for next time (optional)" labelPlacement="stacked" [(ngModel)]="completionNotes" maxlength="5000" placeholder="What worked, substitutions, changes"></ion-textarea>
+          <ion-button expand="block" (click)="requestFinishWithPantryDeduction()" [disabled]="finishing">{{ finishing ? 'Finishing…' : 'Done · update my pantry' }}</ion-button>
+          <ion-button expand="block" fill="clear" (click)="requestFinishWithoutPantryDeduction()" [disabled]="finishing">Done, but don’t change my pantry</ion-button>
+        </section>
       </section>
     </ng-container>
   </main>
 </ion-content>
 
-<ion-footer *ngIf="!loading && preflight && steps.length" class="cooking-navigation">
+<ion-footer *ngIf="!loading && preflight && steps.length && phase === 'cook'" class="cooking-navigation">
   <ion-toolbar>
-    <div class="cooking-navigation__controls" aria-label="Instruction navigation">
-      <ion-button fill="clear" (click)="previous()" [disabled]="stepIndex === 0 || finishing"><ion-icon slot="start" name="arrow-back"></ion-icon>Back</ion-button>
-      <span>{{ progressLabel }}</span>
-      <ion-button (click)="next()" [disabled]="isLastStep || finishing">Next<ion-icon slot="end" name="arrow-forward"></ion-icon></ion-button>
+    <div class="cooking-navigation__controls" aria-label="Step navigation">
+      <ion-button fill="clear" (click)="previous()" [disabled]="(stepIndex === 0 && !showFinish) || finishing"><ion-icon slot="start" name="chevron-back" aria-hidden="true"></ion-icon>Back</ion-button>
+      <span>{{ showFinish ? 'Finish' : progressLabel }}</span>
+      <ion-button (click)="next()" [disabled]="finishing || showFinish">{{ isLastStep ? 'Finish' : 'Next' }}<ion-icon slot="end" [name]="isLastStep ? 'checkmark' : 'chevron-forward'" aria-hidden="true"></ion-icon></ion-button>
     </div>
   </ion-toolbar>
 </ion-footer>

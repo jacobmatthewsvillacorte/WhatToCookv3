@@ -24,14 +24,14 @@
   position: fixed;
   z-index: 19;
   inset: 0;
-  background: rgba(30, 26, 24, 0.42);
+  background: var(--wtc-backdrop);
 }
 
 .add-sheet {
   z-index: 20;
   max-height: 88vh;
   padding: var(--wtc-space-2) var(--wtc-space-5) calc(var(--wtc-space-5) + env(safe-area-inset-bottom));
-  box-shadow: 0 -12px 40px rgba(0, 0, 0, 0.18);
+  box-shadow: 0 -8px 30px rgba(0, 0, 0, 0.12);
 }
 
 .add-sheet {

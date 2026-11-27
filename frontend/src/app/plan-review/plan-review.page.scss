@@ -89,7 +89,7 @@ ion-card-subtitle { padding: 0; }
   border-top: 1px solid var(--wtc-color-border);
 
   &__text { display: grid; justify-items: start; gap: 2px; min-width: 0; font-size: var(--wtc-font-size-sm); }
-  &__text .is-skipped { color: var(--wtc-color-text-subtle); font-style: italic; }
+  &__text .is-skipped { color: var(--wtc-color-text-muted); font-style: italic; }
   ion-toggle { flex: none; }
 }
 

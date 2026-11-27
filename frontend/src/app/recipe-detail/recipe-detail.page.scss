@@ -7,7 +7,7 @@
 .hero-meta { display: flex; flex-wrap: wrap; gap: var(--wtc-space-3); color: var(--wtc-color-text-muted); font-size: var(--wtc-font-size-sm); }
 .hero-meta span, .nutrition-status { display: inline-flex; align-items: center; gap: .35rem; }
 .hero-meta ion-icon { color: var(--wtc-color-primary); font-size: 1.1rem; }
-.attribution { margin: 0; padding: 0 var(--wtc-space-5) var(--wtc-space-4); color: var(--wtc-color-text-subtle); font-size: .72rem; }
+.attribution { margin: 0; padding: 0 var(--wtc-space-5) var(--wtc-space-4); color: var(--wtc-color-text-muted); font-size: .72rem; }
 .favorite-toggle { display: grid; place-items: center; width: 44px; height: 44px; margin-right: var(--wtc-space-1); padding: 0; border: 0; border-radius: var(--wtc-radius-pill); background: transparent; color: var(--wtc-color-primary); font-size: 1.5rem; cursor: pointer; }
 .favorite-toggle:focus-visible { outline: none; box-shadow: var(--wtc-focus-ring); }
 .favorite-toggle:disabled { opacity: .5; cursor: default; }
@@ -34,7 +34,7 @@
 .nutrition-grid span { display: block; color: var(--wtc-color-text-muted); font-size: var(--wtc-font-size-xs); }
 .nutrition-grid strong { display: block; margin-top: .2rem; color: var(--wtc-color-text); font-size: var(--wtc-font-size-md); }
 .nutrition-grid small { color: var(--wtc-color-text-muted); font-size: var(--wtc-font-size-xs); font-weight: 600; }
-.nutrition-disclaimer { margin: 0; color: var(--wtc-color-text-subtle); font-size: var(--wtc-font-size-xs); }
+.nutrition-disclaimer { margin: 0; color: var(--wtc-color-text-muted); font-size: var(--wtc-font-size-xs); }
 .steps-list { display: grid; gap: var(--wtc-space-3); margin: 0; padding: 0; list-style: none; }
 .steps-list li { display: grid; grid-template-columns: 2rem 1fr; gap: var(--wtc-space-3); align-items: start; }
 .steps-list span { display: grid; place-items: center; width: 2rem; height: 2rem; border-radius: 50%; background: var(--wtc-color-primary-soft); color: var(--wtc-color-primary-strong); font-size: var(--wtc-font-size-sm); font-weight: 700; }
