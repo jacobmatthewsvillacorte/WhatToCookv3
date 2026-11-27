@@ -45,6 +45,8 @@ export class MealPlanPage implements OnDestroy {
   private loadSubscription?: Subscription;
   private readinessSubscription?: Subscription;
   private activeLoadKey?: string;
+  /** The week/household currently on screen; reloading the same one refreshes quietly. */
+  private shownLoadKey?: string;
   private loadAttempt = 0;
   private readinessAttempt = 0;
   private viewActive = false;
@@ -84,7 +86,8 @@ export class MealPlanPage implements OnDestroy {
     this.cancelRequests();
     const attempt = ++this.loadAttempt;
     this.activeLoadKey = loadKey;
-    this.loading = true;
+    // Same week and household as on screen: keep it visible and refresh quietly.
+    this.loading = this.shownLoadKey !== `${loadKey}:${this.householdContext.snapshot?.activeFamily?.id ?? 'personal'}`;
     this.message = '';
     this.loadError = '';
     this.loadSubscription = this.householdContext.refresh(userId).pipe(
@@ -104,6 +107,7 @@ export class MealPlanPage implements OnDestroy {
       }),
     ).subscribe(result => {
       if (this.loadAttempt !== attempt) return;
+      this.shownLoadKey = this.loadError ? undefined : `${loadKey}:${this.household?.id ?? 'personal'}`;
       this.diners = result.profiles.household_profiles;
       this.recipes = result.recommendations.recommendations;
       this.plans = this.household ? result.plans.filter(plan => plan.family_id === this.household?.id) : result.plans.filter(plan => !plan.family_id);

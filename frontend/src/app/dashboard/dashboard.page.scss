@@ -282,3 +282,11 @@
   .top-pick--no-photo { grid-template-columns: 1fr; }
   .idea-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+/* "Almost there": what's missing and a one-tap fix, on the top pick. */
+.almost {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--wtc-space-2);
+  padding: var(--wtc-space-3); border-radius: var(--wtc-radius-md); background: var(--wtc-color-surface-muted);
+  p { display: flex; align-items: center; gap: var(--wtc-space-2); margin: 0; color: var(--wtc-color-text); font-size: var(--wtc-font-size-sm); }
+  ion-button { margin: 0; }
+}

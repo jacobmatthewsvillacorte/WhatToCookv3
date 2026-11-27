@@ -27,6 +27,19 @@
       </ion-chip>
     </div>
 
+    <section class="staples" *ngIf="!loading && !pantryLoadError" aria-label="Pantry staples">
+      <ng-container *ngIf="stapleItems().length; else noStaples">
+        <ion-icon name="pin-outline" aria-hidden="true"></ion-icon>
+        <p><strong>{{ stapleItems().length }} staple{{ stapleItems().length === 1 ? '' : 's' }}</strong> always count as in stock in {{ stapleScopeLabel }}.</p>
+        <ion-button fill="clear" size="small" (click)="chooseStaples()" [disabled]="savingStaples">Edit</ion-button>
+      </ng-container>
+      <ng-template #noStaples>
+        <ion-icon name="pin-outline" aria-hidden="true"></ion-icon>
+        <p><strong>Set up your staples</strong> Salt, oil, garlic, toyo… always count as in stock, so recipes don't list them as missing.</p>
+        <ion-button fill="outline" size="small" (click)="chooseStaples()" [disabled]="savingStaples">Choose</ion-button>
+      </ng-template>
+    </section>
+
     <p class="wtc-notice" *ngIf="message && !addPanelOpen" role="status">{{ message }}</p>
 
     <app-state *ngIf="loading" kind="loading" skeleton="list" heading="Loading your pantry" spinnerLabel="Loading pantry inventory"></app-state>
@@ -108,6 +121,7 @@
         <div class="qty-field"><span class="field-label" id="unit-label">Unit</span><ion-select [(ngModel)]="form.unit" aria-labelledby="unit-label" placeholder="Choose" interface="action-sheet" justify="space-between"><ion-select-option *ngFor="let unit of commonUnits" [value]="unit">{{ unit }}</ion-select-option></ion-select></div>
       </div>
       <ion-select [(ngModel)]="form.family_id" label="Add to" labelPlacement="stacked" interface="action-sheet"><ion-select-option [value]="null">My personal pantry</ion-select-option><ion-select-option *ngFor="let family of families" [value]="family.id">{{ family.name }} shared pantry</ion-select-option></ion-select>
+      <ion-toggle class="staple-toggle" [(ngModel)]="form.is_staple" justify="space-between">Always have this <span class="toggle-hint">Staple: never counted as missing or used up</span></ion-toggle>
       <button type="button" class="details-toggle" (click)="showAdvancedDetails = !showAdvancedDetails" [attr.aria-expanded]="showAdvancedDetails">
         <ion-icon name="calendar-outline" aria-hidden="true"></ion-icon><span>Expiry date and storage <small>(optional)</small></span><ion-icon [name]="showAdvancedDetails ? 'chevron-up-outline' : 'chevron-down-outline'" aria-hidden="true"></ion-icon>
       </button>
@@ -117,7 +131,7 @@
         <ion-button *ngIf="editingId" expand="block" fill="clear" color="danger" (click)="deleteEditingPantryItem()" [disabled]="saving || isDeleting(editingId)"><ion-icon name="trash-outline" slot="start" aria-hidden="true"></ion-icon>Delete ingredient</ion-button>
       </div>
 
-      <section *ngIf="confirmingPantryAdd" class="confirmation-card" id="pantry-confirmation"><h3 tabindex="-1">Confirm pantry details</h3><dl><div><dt>Ingredient</dt><dd>{{ form.name }}</dd></div><div><dt>Quantity</dt><dd>{{ form.quantity }} {{ form.unit }}</dd></div><div><dt>Pantry</dt><dd>{{ pantryScopeLabel() }}</dd></div></dl><ion-button expand="block" (click)="confirmSavePantryItem()" [disabled]="saving">{{ editingId ? 'Confirm & save' : 'Confirm & add' }}</ion-button><ion-button expand="block" fill="clear" (click)="cancelPantryConfirmation()">Back to edit</ion-button></section>
+      <section *ngIf="confirmingPantryAdd" class="confirmation-card" id="pantry-confirmation"><h3 tabindex="-1">Confirm pantry details</h3><dl><div><dt>Ingredient</dt><dd>{{ form.name }}</dd></div><div><dt>Quantity</dt><dd>{{ form.quantity }} {{ form.unit }}</dd></div><div><dt>Pantry</dt><dd>{{ pantryScopeLabel() }}</dd></div><div *ngIf="form.is_staple"><dt>Staple</dt><dd>Always counts as in stock</dd></div></dl><ion-button expand="block" (click)="confirmSavePantryItem()" [disabled]="saving">{{ editingId ? 'Confirm & save' : 'Confirm & add' }}</ion-button><ion-button expand="block" fill="clear" (click)="cancelPantryConfirmation()">Back to edit</ion-button></section>
     </section>
   </main>
 </ion-content>

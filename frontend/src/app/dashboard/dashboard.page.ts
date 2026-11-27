@@ -8,7 +8,7 @@ import { forkJoin, of, Subscription } from 'rxjs';
 import { catchError, map, switchMap } from 'rxjs/operators';
 import { localDateString, parseLocalDate } from '../shared/dates';
 import { apiErrorMessage } from '../shared/errors';
-import { applyCraving, Craving, CRAVING_EMPTY, CRAVINGS, pantryLine } from '../shared/meal-insights';
+import { applyCraving, Craving, CRAVING_EMPTY, CRAVINGS, isAlmostThere, pantryLine } from '../shared/meal-insights';
 
 /**
  * Home: "What are you craving?" → a top pick with its health grade → more ideas →
@@ -30,6 +30,8 @@ export class DashboardPage {
   cravingCounts: Partial<Record<Craving, number>> = {};
   householdScope: 'personal' | number = 'personal';
   loading = false;
+  /** Set after the first successful load: later visits refresh quietly instead of showing a skeleton. */
+  private hasLoaded = false;
   error = '';
   notice = '';
   /** Recipe being started, so a double tap cannot create two meals. */
@@ -42,7 +44,7 @@ export class DashboardPage {
 
   constructor(private api: ApiService, private householdContext: HouseholdContextService, private router: Router, private alerts: AlertController, public auth: AuthService) {}
 
-  ionViewWillEnter(): void { this.loadDashboardData(); }
+  ionViewWillEnter(): void { this.addedToList = new Set(); this.loadDashboardData(); }
 
   get greeting(): string {
     const hour = new Date().getHours();
@@ -76,7 +78,9 @@ export class DashboardPage {
   loadDashboardData(): void {
     const userId = this.auth.user?.id;
     if (!this.api.hasToken || !userId) return;
-    this.loading = true;
+    // Household switched on another screen since the last load: don't show the old household's ideas.
+    if ((this.householdContext.snapshot?.activeFamily?.id ?? null) !== (this.activeFamily?.id ?? null)) { this.hasLoaded = false; this.addedToList = new Set(); }
+    this.loading = !this.hasLoaded;
     this.error = '';
     this.notice = history.state?.message || '';
     // A newer load (e.g. a quick household switch) cancels the older one, so stale ideas can't overwrite fresh ones.
@@ -107,6 +111,7 @@ export class DashboardPage {
         this.expiringItems = recommendations.response.expiring_items || [];
         this.cravingCounts = this.countCravings(this.allRecommendations);
         this.setCraving(this.craving);
+        this.hasLoaded = true;
         if (inventory.failed || recommendations.failed) this.notice = 'Some kitchen details could not be refreshed. Tap refresh to try again.';
         this.loading = false;
       },
@@ -129,6 +134,8 @@ export class DashboardPage {
     this.activeFamily = family || undefined;
     this.allRecommendations = [];
     this.ideas = [];
+    this.hasLoaded = false; // a different household: show the skeleton, not the old one's ideas
+    this.addedToList = new Set();
     this.loadDashboardData();
   }
 
@@ -139,7 +146,8 @@ export class DashboardPage {
   }
 
   attention(items: PantryItem[]): PantryItem[] {
-    return items.filter(item => item.freshness_status === 'review' || (item.expiry_date && this.daysUntil(item.expiry_date) <= 3)).slice(0, 4);
+    // Staples ("always have") are never "use soon" items.
+    return items.filter(item => !item.is_staple && (item.freshness_status === 'review' || (item.expiry_date && this.daysUntil(item.expiry_date) <= 3))).slice(0, 4);
   }
 
   attentionLabel(item: PantryItem): string {
@@ -155,6 +163,23 @@ export class DashboardPage {
   showUseItUp(): void {
     this.setCraving('use_it_up');
     document.getElementById('meal-ideas')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  isAlmostThere(item: Recommendation): boolean { return isAlmostThere(item); }
+  missingNames(item: Recommendation): string { return item.missing_ingredients.map(ingredient => ingredient.name).join(', '); }
+  /** Recipes whose missing ingredients were just added to the grocery list (button turns into a confirmation). */
+  addedToList = new Set<number>();
+  addingToList?: number;
+  addMissingToList(event: Event, item: Recommendation): void {
+    event.preventDefault();
+    event.stopPropagation();
+    if (this.addingToList || this.addedToList.has(item.recipe.id)) return;
+    this.addingToList = item.recipe.id;
+    this.cookError = undefined;
+    this.api.addMissingToList(item.recipe.id, this.activeFamily?.id).subscribe({
+      next: () => { this.addingToList = undefined; this.addedToList = new Set(this.addedToList).add(item.recipe.id); },
+      error: error => { this.addingToList = undefined; this.cookError = { recipeId: item.recipe.id, message: apiErrorMessage(error, 'Could not add to the grocery list.') }; },
+    });
   }
 
   recipeImage(item: Recommendation): string { return item.recipe.image_url || 'assets/shapes.svg'; }
@@ -189,7 +214,8 @@ export class DashboardPage {
   private countCravings(items: Recommendation[]): Partial<Record<Craving, number>> {
     const counts: Partial<Record<Craving, number>> = {};
     for (const option of CRAVINGS) {
-      if (option.key !== 'for_you' && option.key !== 'healthiest') counts[option.key] = items.filter(item => item.tags?.includes(option.key as never)).length;
+      if (option.key === 'almost') counts.almost = items.filter(isAlmostThere).length;
+      else if (option.key !== 'for_you' && option.key !== 'healthiest') counts[option.key] = items.filter(item => item.tags?.includes(option.key as never)).length;
     }
     return counts;
   }

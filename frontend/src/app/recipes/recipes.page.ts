@@ -13,6 +13,10 @@ import { Craving, CRAVING_EMPTY, pantryLine } from '../shared/meal-insights';
 export class RecipesPage implements OnDestroy {
   recipes: Recommendation[] = [];
   loading = false;
+  /** Set after the first successful load: later visits refresh quietly instead of showing a skeleton. */
+  private hasLoaded = false;
+  /** Scope of the list on screen: a household switched elsewhere must not show the old household's matches. */
+  private loadedScopeKey?: string;
   loadingMore = false;
   searchError = '';
   message = '';
@@ -71,7 +75,9 @@ export class RecipesPage implements OnDestroy {
   loadRecipeDiscovery(): void {
     const userId = this.auth.user?.id;
     if (!this.api.hasToken || !userId) { this.message = 'Connect your account on Home to browse recipes.'; return; }
-    this.loading = true;
+    // A household switched on another screen: show loading now, not the old household's matches.
+    const snapshotScope = String(this.householdContext.snapshot?.activeFamily?.id ?? 'personal');
+    this.loading = !this.hasLoaded || (!this.scopeChosenHere && this.loadedScopeKey !== undefined && snapshotScope !== this.loadedScopeKey);
     this.searchError = '';
     this.householdContext.refresh(userId).subscribe({
       next: context => {
@@ -81,7 +87,9 @@ export class RecipesPage implements OnDestroy {
         this.activeFamilyId = selected?.id;
         this.householdName = selected?.name || '';
         this.loadFavorites();
-        this.loadRecipes();
+        const scopeKey = String(this.activeFamilyId ?? 'personal');
+        this.loadRecipes(1, false, scopeKey === this.loadedScopeKey);
+        this.loadedScopeKey = scopeKey;
       },
       error: () => { this.searchError = 'Could not load your household context. Check your connection and try again.'; this.loading = false; },
     });
@@ -137,8 +145,9 @@ export class RecipesPage implements OnDestroy {
     });
   }
 
-  private loadRecipes(page = 1, append = false): void {
-    if (!append) { this.loading = true; this.searchError = ''; }
+  private loadRecipes(page = 1, append = false, quiet = false): void {
+    // Returning to the tab refreshes quietly; a new search, chip, filter or scope shows loading.
+    if (!append) { this.loading = !(quiet && this.hasLoaded); this.searchError = ''; }
     else this.loadingMore = true;
     this.searchSubscription?.unsubscribe();
     this.searchSubscription = this.api.searchRecipes(this.searchTerm.trim(), this.activeFamilyId, {
@@ -150,6 +159,7 @@ export class RecipesPage implements OnDestroy {
         this.recipes = append ? [...this.recipes, ...response.data] : response.data;
         this.currentPage = response.current_page;
         this.lastPage = response.last_page;
+        this.hasLoaded = true;
         this.loading = false;
         this.loadingMore = false;
       },

@@ -45,6 +45,13 @@
               <span><ion-icon name="time-outline" aria-hidden="true"></ion-icon>{{ totalTime(pick) }} min</span>
               <span><ion-icon name="basket-outline" aria-hidden="true"></ion-icon>{{ pantryLine(pick) }}</span>
             </p>
+            <div class="almost above-link" *ngIf="isAlmostThere(pick)">
+              <p><ion-icon name="cart-outline" aria-hidden="true"></ion-icon>Missing {{ missingNames(pick) }}</p>
+              <ion-button fill="outline" size="small" (click)="addMissingToList($event, pick)" [disabled]="addingToList === pick.recipe.id || addedToList.has(pick.recipe.id)">
+                {{ addedToList.has(pick.recipe.id) ? 'Added to grocery list' : addingToList === pick.recipe.id ? 'Adding…' : 'Add ' + pick.missing_ingredients.length + ' to grocery list' }}
+              </ion-button>
+              <p class="wtc-visually-hidden" role="status">{{ addedToList.has(pick.recipe.id) ? 'Missing ingredients added to your grocery list.' : '' }}</p>
+            </div>
             <ion-button class="above-link" (click)="cookRecommendation($event, pick)" [disabled]="startingRecipeId === pick.recipe.id" [attr.aria-label]="'Cook now: ' + pick.recipe.name">
               <ion-icon name="restaurant-outline" slot="start" aria-hidden="true"></ion-icon>{{ startingRecipeId === pick.recipe.id ? 'Starting…' : 'Cook now' }}
             </ion-button>

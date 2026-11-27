@@ -28,6 +28,29 @@ describe('PantryPage', () => {
     fixture.detectChanges();
   });
 
+  it('saves staples: adds new ones, flags existing items and un-flags deselected ones', async () => {
+    const api = TestBed.inject(ApiService);
+    const add = spyOn(api, 'addPantry').and.returnValue(of({ item: {} as any }));
+    const update = spyOn(api, 'updatePantry').and.returnValue(of({ item: {} as any }));
+    spyOn(component, 'loadPantryItems');
+    component.personalItems = [{ id: 1, name: 'garlic', is_staple: false } as any, { id: 2, name: 'salt', is_staple: true } as any];
+    component.viewFamilyId = null;
+    const alerts = (component as any).alerts;
+    spyOn(alerts, 'create').and.callFake(async (options: any) => ({
+      present: () => Promise.resolve(),
+      // The user ticks garlic and soy sauce, and unticks salt.
+      onDidDismiss: () => { options.buttons[1].handler(['garlic', 'soy sauce']); return Promise.resolve({}); },
+    }));
+
+    await component.chooseStaples();
+
+    expect(update).toHaveBeenCalledWith(1, { is_staple: true });   // existing garlic becomes a staple
+    expect(update).toHaveBeenCalledWith(2, { is_staple: false });  // salt unticked
+    expect(add).toHaveBeenCalledTimes(1);
+    expect(add.calls.mostRecent().args[0]).toEqual(jasmine.objectContaining({ name: 'soy sauce', unit: 'tbsp', is_staple: true, family_id: null }));
+    expect(component.message).toContain('Staples saved');
+  });
+
   it('runs "Remove all" expired items once even if tapped twice', () => {
     const api = TestBed.inject(ApiService);
     const pending = new Subject<unknown>();

@@ -29,6 +29,14 @@ describe('meal insights', () => {
     expect(input[0]).toBe(adobo);
   });
 
+  it('"Almost there" keeps only recipes missing 1 or 2 ingredients', () => {
+    const none = rec('Ready', 100, 50, [], 4, 0);
+    const one = rec('One short', 80, 60, [], 3, 1);
+    const two = rec('Two short', 60, 70, [], 2, 2);
+    const three = rec('Three short', 40, 90, [], 1, 3);
+    expect(applyCraving([none, one, two, three], 'almost').map(r => r.recipe.name)).toEqual(['One short', 'Two short']);
+  });
+
   it('explains pantry coverage in words', () => {
     expect(pantryLine(rec('a', 0, 0, [], 0, 6))).toBe('Shop for 6 ingredients');
     expect(pantryLine(rec('a', 0, 0, [], 4, 2))).toBe('You have 4 of 6 ingredients');

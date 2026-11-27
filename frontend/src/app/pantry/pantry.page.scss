@@ -293,3 +293,19 @@
 .pantry-card.is-expired .item-copy h3, .pantry-card.is-expired .item-copy p { color: var(--wtc-color-text-muted); }
 
 @media (prefers-reduced-motion: reduce) { .method { transition: none; } }
+
+// --- Staples row ---------------------------------------------------------------
+.staples {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--wtc-space-3);
+  margin: var(--wtc-space-4) 0 0;
+  padding: var(--wtc-space-3) var(--wtc-space-4);
+  border-radius: var(--wtc-radius-lg);
+  background: var(--wtc-color-surface);
+  > ion-icon { font-size: 1.25rem; color: var(--wtc-color-text); }
+  p { margin: 0; color: var(--wtc-color-text-muted); font-size: var(--wtc-font-size-sm); line-height: var(--wtc-line-height-body); }
+  strong { display: block; color: var(--wtc-color-text); }
+  ion-button { margin: 0; min-height: 44px; }
+}

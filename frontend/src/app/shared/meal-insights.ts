@@ -4,7 +4,7 @@ import { HealthScore, MealTag, Recommendation } from '../services/api.models';
  * "What are you craving?" options. Tag cravings filter on tags the backend
  * computed (app/Services/MealInsights.php); the app never re-derives the rules.
  */
-export type Craving = 'for_you' | 'healthiest' | MealTag;
+export type Craving = 'for_you' | 'healthiest' | 'almost' | MealTag;
 
 export interface CravingOption { key: Craving; label: string; icon: string; }
 
@@ -12,6 +12,8 @@ export const CRAVINGS: CravingOption[] = [
   { key: 'for_you', label: 'For you', icon: 'sparkles-outline' },
   { key: 'healthiest', label: 'Healthiest', icon: 'leaf-outline' },
   { key: 'use_it_up', label: 'Use it up', icon: 'hourglass-outline' },
+  // SuperCook-style: missing only 1-2 ingredients, one small shopping trip away.
+  { key: 'almost', label: 'Almost there', icon: 'cart-outline' },
   { key: 'quick', label: 'Quick', icon: 'flash-outline' },
   { key: 'light', label: 'Something light', icon: 'sunny-outline' },
   // Labels say exactly what the rule checks: ≤30 g carbs + no sugary ingredient; not spicy/raw/hard.
@@ -25,6 +27,7 @@ export const CRAVING_EMPTY: Record<Craving, string> = {
   for_you: 'No meal ideas yet. Add recipes and pantry items to get suggestions.',
   healthiest: 'No recipes match yet. Add recipes to get suggestions.',
   use_it_up: 'No recipe uses an item from this pantry that expires in the next 3 days.',
+  almost: 'No recipe is just 1 or 2 ingredients away right now.',
   quick: 'No recipes take 30 minutes or less yet.',
   light: 'No lighter recipes (350 kcal or less per serving) yet.',
   low_sugar: 'No lower-carb recipes (30 g or less per serving, no added sugar) match yet.',
@@ -46,10 +49,18 @@ export function forYouScore(item: Recommendation): number {
 export function applyCraving(items: Recommendation[], craving: Craving): Recommendation[] {
   const pool = craving === 'for_you' || craving === 'healthiest'
     ? [...items]
-    : items.filter(item => item.tags?.includes(craving));
+    : craving === 'almost'
+      ? items.filter(isAlmostThere)
+      : items.filter(item => item.tags?.includes(craving));
   const score = craving === 'healthiest' ? healthPoints : forYouScore;
   // Stable tie-break by name so the list does not jump between refreshes.
   return pool.sort((a, b) => score(b) - score(a) || a.recipe.name.localeCompare(b.recipe.name));
+}
+
+/** Missing only 1 or 2 ingredients (a staple or a review item doesn't count as missing). */
+export function isAlmostThere(item: Recommendation): boolean {
+  const missing = item.missing_ingredients.length;
+  return missing >= 1 && missing <= 2;
 }
 
 export function gradeLabel(grade: HealthScore['grade']): string {

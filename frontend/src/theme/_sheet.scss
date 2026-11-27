@@ -325,4 +325,7 @@
   
     ion-button { margin: 0; --border-radius: var(--wtc-radius-md); min-height: 3rem; }
   }
+
+  .staple-toggle { width: 100%; min-height: 3.5rem; margin-top: var(--wtc-space-3); padding: var(--wtc-space-2) var(--wtc-space-1); --track-background-checked: var(--wtc-color-success); }
+  .staple-toggle .toggle-hint { display: block; margin-top: 2px; color: var(--wtc-color-text-muted); font-size: var(--wtc-font-size-xs); font-weight: 400; white-space: normal; }
 }

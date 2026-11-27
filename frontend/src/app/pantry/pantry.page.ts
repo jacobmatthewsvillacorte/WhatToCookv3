@@ -1,6 +1,6 @@
 import { Component, OnDestroy } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
-import { EMPTY, forkJoin, of, Subject, Subscription, timer } from 'rxjs';
+import { EMPTY, forkJoin, Observable, of, Subject, Subscription, timer } from 'rxjs';
 import { catchError, distinctUntilChanged, map, switchMap } from 'rxjs/operators';
 import { BarcodeFormat, BarcodeScanner } from '@capacitor-mlkit/barcode-scanning';
 import { SpeechRecognition } from '@capacitor-community/speech-recognition';
@@ -12,14 +12,14 @@ import { ApiService, Family, PantryInputCandidate, PantryItem } from '../service
 import { AuthService } from '../services/auth.service';
 import { HouseholdContextService } from '../services/household-context.service';
 import { PantryInputCacheService } from '../services/pantry-input-cache.service';
-import { ModalController, ToastController } from '@ionic/angular';
+import { AlertController, ModalController, ToastController } from '@ionic/angular';
 import { UseAmountModalComponent } from './use-amount-modal.component';
 import { FreshnessReminderService } from '../services/freshness-reminder.service';
 import { PantryChangeService } from '../services/pantry-change.service';
 import { localDateString } from '../shared/dates';
 import { apiErrorMessage } from '../shared/errors';
 
-interface PantryForm { name: string; quantity: string; unit: string; purchase_date: string; expiry_date: string; freshness_review_date: string; purchase_source: string; storage_type: string; freshness_condition: string; family_id: number | null; }
+interface PantryForm { is_staple: boolean; name: string; quantity: string; unit: string; purchase_date: string; expiry_date: string; freshness_review_date: string; purchase_source: string; storage_type: string; freshness_condition: string; family_id: number | null; }
 interface ParsedPantryDraft { name: string; quantity: string; unit: string; selected: boolean; }
 
 /** A deliberately conservative client-only receipt parser. Every result remains editable. */
@@ -45,6 +45,8 @@ export class PantryPage implements OnDestroy {
   /** Starts true: the household lookup runs before the pantry request, and an empty list
    *  in that gap read as "Your pantry is empty". */
   loading = true;
+  /** Set after the first successful load: later visits refresh quietly instead of showing a skeleton. */
+  private hasLoaded = false;
   pantryLoadError = '';
   updatingFreshnessIds = new Set<number>();
   private hiddenInventoryKeys = new Set<string>();
@@ -56,9 +58,9 @@ export class PantryPage implements OnDestroy {
   private readonly pantryChangeSubscription: Subscription;
   private readonly ingredientValidationSubscription: Subscription;
   private readonly ingredientNameChanges = new Subject<string>();
-  readonly commonUnits = ['pieces', 'cans', 'packs', 'bottles', 'boxes', 'kg', 'g', 'ml', 'litre'];
+  readonly commonUnits = ['pieces', 'pcs', 'cans', 'packs', 'bottles', 'boxes', 'kg', 'g', 'ml', 'litre', 'cup', 'tbsp', 'tsp', 'cloves', 'thumb', 'head', 'bunch'];
   private recognition: any; private voiceTranscript = ''; private stoppingVoice = false;
-  constructor(private api: ApiService, private householdContext: HouseholdContextService, private auth: AuthService, private inputCache: PantryInputCacheService, private route: ActivatedRoute, private router: Router, private modalController: ModalController, private toastController: ToastController, private reminders: FreshnessReminderService, pantryChanges: PantryChangeService) {
+  constructor(private api: ApiService, private householdContext: HouseholdContextService, private auth: AuthService, private inputCache: PantryInputCacheService, private route: ActivatedRoute, private router: Router, private modalController: ModalController, private toastController: ToastController, private alerts: AlertController, private reminders: FreshnessReminderService, pantryChanges: PantryChangeService) {
     this.pantryChangeSubscription = pantryChanges.changes$.subscribe(change => this.applyPantryChange(change.items));
     this.ingredientValidationSubscription = this.ingredientNameChanges.pipe(
       map(name => name.trim()),
@@ -93,7 +95,7 @@ export class PantryPage implements OnDestroy {
       this.pantryLoadError = 'Your account session has expired. Please sign in again.';
       return;
     }
-    this.loading = true;
+    this.loading = !this.hasLoaded;
     this.pantryLoadError = '';
     const requestId = ++this.pantryLoadRequest;
     const mutationVersion = this.pantryMutationVersion;
@@ -109,6 +111,7 @@ export class PantryPage implements OnDestroy {
         this.personalItems = items.filter(item => !item.family_id);
         this.householdItems = items.filter(item => !!item.family_id);
         this.refreshReminders();
+        this.hasLoaded = true;
         this.loading = false;
       },
       error: () => {
@@ -180,7 +183,7 @@ export class PantryPage implements OnDestroy {
     this.ingredientNameChanges.next('');
   }
   confirmSuggestion() { if (!this.pendingSuggestion?.suggestion) return; this.form.name = this.pendingSuggestion.suggestion.canonical_name; if (!this.form.unit && this.pendingSuggestion.suggestion.default_units?.[0]) this.form.unit = this.pendingSuggestion.suggestion.default_units[0]; this.message = `Using ${this.form.name}.`; this.pendingSuggestion = undefined; }
-  edit(item: PantryItem) { this.cancelIngredientValidation(); this.editingId = item.id; this.confirmingPantryAdd = false; this.openSheet(); this.form = { name: item.name, quantity: item.quantity || item.quantity_value?.toString() || '', unit: item.unit || '', purchase_date: this.dateOnly(item.purchase_date), expiry_date: this.dateOnly(item.expiry_date), freshness_review_date: this.dateOnly(item.freshness_review_date), purchase_source: item.purchase_source || 'unknown', storage_type: item.storage_type || 'unknown', freshness_condition: item.freshness_condition || 'unknown', family_id: item.family_id ?? null }; this.showAdvancedDetails = true; this.message = `Editing ${item.name}. Update the form below, then review and save.`; document.querySelector('ion-content')?.scrollToTop(250); }
+  edit(item: PantryItem) { this.cancelIngredientValidation(); this.editingId = item.id; this.confirmingPantryAdd = false; this.openSheet(); this.form = { is_staple: !!item.is_staple, name: item.name, quantity: item.quantity || item.quantity_value?.toString() || '', unit: item.unit || '', purchase_date: this.dateOnly(item.purchase_date), expiry_date: this.dateOnly(item.expiry_date), freshness_review_date: this.dateOnly(item.freshness_review_date), purchase_source: item.purchase_source || 'unknown', storage_type: item.storage_type || 'unknown', freshness_condition: item.freshness_condition || 'unknown', family_id: item.family_id ?? null }; this.showAdvancedDetails = true; this.message = `Editing ${item.name}. Update the form below, then review and save.`; document.querySelector('ion-content')?.scrollToTop(250); }
   async scanBarcode() { try { const { supported } = await BarcodeScanner.isSupported(); if (!supported) { this.message = 'Barcode scanning is not supported on this device. Enter the item manually.'; return; } const { barcodes } = await BarcodeScanner.scan({ formats: [BarcodeFormat.Ean13, BarcodeFormat.Ean8, BarcodeFormat.UpcA, BarcodeFormat.UpcE] }); if (barcodes[0]?.displayValue) this.lookupBarcode(barcodes[0].displayValue); } catch { this.message = 'Camera scan was cancelled or permission was not granted.'; } }
   lookupBarcode(barcode: string) { const cached = this.inputCache.getBarcode(barcode); if (cached) { this.applyResult(cached); return; } this.processingInput = true; this.api.barcodeInput(barcode).subscribe({ next: result => { this.inputCache.putBarcode(barcode, result); this.applyResult(result); }, error: () => { this.message = 'Barcode captured, but product lookup failed. Enter the ingredient name, quantity, and unit for review.'; this.processingInput = false; } }); }
   async startVoice() { if (Capacitor.isNativePlatform()) return this.startNativeVoice(); this.startBrowserVoice(); }
@@ -260,7 +263,8 @@ export class PantryPage implements OnDestroy {
   async recordFreshnessAction(item: PantryItem, action: 'still_fresh' | 'spoiled' | 'used' | 'discarded' | 'undo_used') { if (action === 'used') { const modal = await this.modalController.create({ component: UseAmountModalComponent, componentProps: { item }, initialBreakpoint: 0.62, breakpoints: [0, 0.62, 0.9] }); await modal.present(); const { data, role } = await modal.onDidDismiss<{ amount: number; reason: string }>(); if (role !== 'confirm' || !data) return; this.api.updateFreshness(item.id, 'used', data.amount, data.reason).subscribe({ next: ({ item: updated }) => { this.message = `${updated.name} updated.`; this.loadPantryItems(); }, error: error => this.message = apiErrorMessage(error, 'Could not record usage.') }); return; } this.updatingFreshnessIds.add(item.id); this.api.updateFreshness(item.id, action).subscribe({ next: ({ item: updated }) => { this.message = action === 'still_fresh' ? `${updated.name} is fresh until tomorrow.` : `${updated.name} updated.`; this.updatingFreshnessIds.delete(item.id); this.loadPantryItems(); }, error: error => { this.updatingFreshnessIds.delete(item.id); this.message = apiErrorMessage(error, 'Could not update freshness.'); } }); }
   canMarkStillFresh(item: PantryItem): boolean { if (!['fresh', 'review'].includes(item.freshness_status || 'fresh')) return false; if (!item.expiry_date) return !!item.freshness_review_date; return this.dateOnly(item.expiry_date) === this.todayDate(); }
   isExpired(item: PantryItem): boolean { return !!item.expiry_date && this.dateOnly(item.expiry_date) < this.todayDate(); }
-  expiredItems(items: PantryItem[]): PantryItem[] { return items.filter(item => this.isExpired(item)); }
+  /** Staples are never bulk-removed as expired. */
+  expiredItems(items: PantryItem[]): PantryItem[] { return items.filter(item => !item.is_staple && this.isExpired(item)); }
   isAttention(item: PantryItem): boolean { return item.freshness_status === 'review' || (!!item.freshness_review_date && new Date(item.freshness_review_date).getTime() <= Date.now()); }
   /** Icon that matches the food: a fish only for seafood (chicken used to show a fish). */
   itemIcon(item: PantryItem): string {
@@ -289,8 +293,62 @@ export class PantryPage implements OnDestroy {
     return items.filter(item => (this.selectedCategory === 'All' || this.itemCategory(item) === this.selectedCategory) && (!query || item.name.toLowerCase().includes(query)));
   }
   // Expired counts as the red state; a low quantity used to win and showed "Expired" in orange.
-  stockState(item: PantryItem): 'low' | 'expiring' | 'good' { if (this.isExpired(item) || this.isAttention(item) || item.freshness_status === 'spoiled') return 'expiring'; return this.isLowStock(item) ? 'low' : 'good'; }
-  stockLabel(item: PantryItem): string { if (item.freshness_status === 'discarded') return 'Discarded'; if (this.isExpired(item) || item.freshness_status === 'spoiled') return 'Expired'; const state = this.stockState(item); return state === 'expiring' ? 'Expiring soon' : state === 'low' ? 'Low stock' : 'In stock'; }
+  /** Common Filipino pantry staples offered in "Set up staples" (names must exist in the ingredient catalogue). */
+  readonly stapleChoices: Array<{ name: string; label: string; unit: string }> = [
+    { name: 'salt', label: 'Salt', unit: 'g' }, { name: 'oil', label: 'Cooking oil', unit: 'ml' }, { name: 'garlic', label: 'Garlic', unit: 'cloves' },
+    { name: 'onion', label: 'Onion', unit: 'pieces' }, { name: 'soy sauce', label: 'Soy sauce (toyo)', unit: 'tbsp' }, { name: 'fish sauce', label: 'Fish sauce (patis)', unit: 'tbsp' },
+    { name: 'vinegar', label: 'Vinegar (suka)', unit: 'ml' }, { name: 'black pepper', label: 'Black pepper', unit: 'g' },
+    { name: 'ginger', label: 'Ginger', unit: 'thumb' }, { name: 'bay leaves', label: 'Bay leaves', unit: 'pcs' },
+  ];
+  savingStaples = false;
+
+  /** Staples in the pantry currently shown (personal or the selected household). */
+  stapleItems(): PantryItem[] { return this.usableScopeItems().filter(item => item.is_staple); }
+  /** Where staples are saved: the household you are viewing, else your personal pantry. */
+  get stapleScopeLabel(): string { return this.activeFamily ? `${this.activeFamily.name} shared pantry` : 'your personal pantry'; }
+  /** Usable (fresh / in review) lots in the pantry staples apply to. Used/spoiled lots never count. */
+  private usableScopeItems(): PantryItem[] {
+    return this.allPantryItems().filter(item => (item.family_id ?? null) === (this.viewFamilyId ?? null) && (!item.freshness_status || item.freshness_status === 'fresh' || item.freshness_status === 'review'));
+  }
+
+  /** Pick staples ("always have"): they count as in stock, never as missing, and are never used up. */
+  async chooseStaples(): Promise<void> {
+    if (this.savingStaples) return;
+    const scopeItems = this.usableScopeItems();
+    const lotsNamed = (name: string) => scopeItems.filter(item => item.name.toLowerCase() === name);
+    const isStaple = (name: string) => lotsNamed(name).some(item => item.is_staple);
+    let chosen: string[] | undefined;
+    const alert = await this.alerts.create({
+      header: 'Your staples',
+      message: `Things you always have in ${this.stapleScopeLabel}. Recipes treat them as in stock, and cooking never uses them up.`,
+      inputs: this.stapleChoices.map(choice => ({ type: 'checkbox' as const, label: choice.label, value: choice.name, checked: isStaple(choice.name) })),
+      buttons: [{ text: 'Cancel', role: 'cancel' }, { text: 'Save', role: 'confirm', handler: (values: string[]) => { chosen = values; } }],
+    });
+    await alert.present(); await alert.onDidDismiss();
+    if (!chosen) return;
+    const requests: Observable<boolean>[] = [];
+    this.stapleChoices.forEach(choice => {
+      const wanted = chosen!.includes(choice.name);
+      const lots = lotsNamed(choice.name);
+      const flag = (item: PantryItem, value: boolean) => requests.push(this.api.updatePantry(item.id, { is_staple: value }).pipe(map(() => true), catchError(() => of(false))));
+      if (!wanted) { lots.filter(item => item.is_staple).forEach(item => flag(item, false)); return; } // untick clears every staple lot
+      if (lots.some(item => item.is_staple)) return;                                                     // already a staple
+      if (lots.length) { flag(lots[0], true); return; }                                                 // flag a usable lot
+      requests.push(this.api.addPantry({ ...this.emptyForm(this.viewFamilyId), name: choice.name, quantity: '1', unit: choice.unit, is_staple: true }).pipe(map(() => true), catchError(() => of(false))));
+    });
+    if (!requests.length) return;
+    this.savingStaples = true;
+    forkJoin(requests).subscribe(results => {
+      this.savingStaples = false;
+      const failed = results.filter(ok => !ok).length;
+      this.message = failed ? `Saved staples, but ${failed} could not be updated. Try again.` : 'Staples saved. Recipes now count them as always in stock.';
+      this.loadPantryItems();
+    });
+  }
+
+  stockState(item: PantryItem): 'low' | 'expiring' | 'good' {
+    if (item.is_staple && !this.isExpired(item)) return 'good'; if (this.isExpired(item) || this.isAttention(item) || item.freshness_status === 'spoiled') return 'expiring'; return this.isLowStock(item) ? 'low' : 'good'; }
+  stockLabel(item: PantryItem): string { if (item.is_staple && !this.isExpired(item)) return 'Staple · always have'; if (item.freshness_status === 'discarded') return 'Discarded'; if (this.isExpired(item) || item.freshness_status === 'spoiled') return 'Expired'; const state = this.stockState(item); return state === 'expiring' ? 'Expiring soon' : state === 'low' ? 'Low stock' : 'In stock'; }
   allPantryItems(): PantryItem[] { return [...this.personalItems, ...this.householdItems]; }
   private isLowStock(item: PantryItem): boolean { return Number(item.quantity_value ?? item.quantity ?? 0) <= 1 && !this.isAttention(item); }
   inventoryGroups(): Array<{ title: string; items: PantryItem[]; shared: boolean; key: string }> { return [{ title: 'Your pantry', items: this.personalItems, shared: false, key: 'personal' }, ...this.families.map(family => ({ title: `${family.name} pantry`, items: this.householdItems.filter(item => item.family_id === family.id), shared: true, key: `family-${family.id}` }))]; }
@@ -313,7 +371,7 @@ export class PantryPage implements OnDestroy {
     return Array.from(items.values());
   }
   private readMealReturnContext(): void { const scope = this.route.snapshot.queryParamMap.get('scope'); this.requestedScope = scope === 'family' || scope === 'personal' ? scope : undefined; const familyId = Number(this.route.snapshot.queryParamMap.get('family_id')); this.requestedFamilyId = Number.isInteger(familyId) && familyId > 0 ? familyId : undefined; const mealId = Number(this.route.snapshot.queryParamMap.get('return_to_meal_id')); this.returnToMealId = Number.isInteger(mealId) && mealId > 0 ? mealId : undefined; }
-  private emptyForm(familyId: number | null = null): PantryForm { return { name: '', quantity: '1', unit: '', purchase_date: localDateString(), expiry_date: '', freshness_review_date: '', purchase_source: 'unknown', storage_type: 'unknown', freshness_condition: 'unknown', family_id: familyId }; }
+  private emptyForm(familyId: number | null = null): PantryForm { return { is_staple: false, name: '', quantity: '1', unit: '', purchase_date: localDateString(), expiry_date: '', freshness_review_date: '', purchase_source: 'unknown', storage_type: 'unknown', freshness_condition: 'unknown', family_id: familyId }; }
   private dateOnly(value?: string): string { return value ? value.slice(0, 10) : ''; }
   private todayDate(): string { const today = new Date(); return `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`; }
   private refreshReminders(): void { void this.reminders.schedule([...this.personalItems, ...this.householdItems]); }
