@@ -339,11 +339,10 @@
                 results.textContent = 'Searching USDA...';
                 fetch(`{{ route('admin.nutrition.search') }}?query=${encodeURIComponent(query)}`, { headers: { Accept: 'application/json' } })
                     .then(async response => {
-                        const contentType = response.headers.get('content-type') || '';
-                        const payload = contentType.includes('application/json')
-                            ? await response.json()
-                            : { message: 'The server returned an unexpected response.' };
-                        if (!response.ok) throw new Error(payload.message || 'USDA search failed.');
+                        const isJson = response.headers.get('content-type')?.includes('application/json');
+                        const payload = isJson ? await response.json() : null;
+                        if (!response.ok) throw new Error(payload?.message || (response.status === 503 ? 'USDA search is unavailable. Check the backend USDA_API_KEY configuration.' : `USDA search failed (HTTP ${response.status}).`));
+                        if (!payload) throw new Error('USDA search returned an unexpected response.');
                         return payload;
                     })
                     .then(({ foods }) => {
