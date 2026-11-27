@@ -46,6 +46,8 @@ export class PantryPage implements OnDestroy {
   private hiddenInventoryKeys = new Set<string>();
   private requestedScope?: 'personal' | 'family'; private requestedFamilyId?: number;
   private pantryMutationVersion = 0;
+  /** Items with a delete request in flight; blocks a second click (list card or edit form) from sending a duplicate DELETE. */
+  readonly deletingIds = new Set<number>();
   private pantryLoadRequest = 0;
   private readonly pantryChangeSubscription: Subscription;
   private readonly ingredientValidationSubscription: Subscription;
@@ -167,7 +169,24 @@ export class PantryPage implements OnDestroy {
       error: error => this.message = error?.error?.message || `Could not share ${item.name} with the family pantry.`,
     });
   }
-  deletePantryItem(item: PantryItem) { if (!confirm(`Delete ${item.name} from the pantry?`)) return; this.api.deletePantry(item.id).subscribe({ next: () => { if (this.editingId === item.id) this.startAdd(); this.message = 'Pantry item deleted.'; this.loadPantryItems(); }, error: () => this.message = 'Could not delete the pantry item.' }); }
+  isDeleting(itemId: number | null | undefined): boolean { return itemId != null && this.deletingIds.has(itemId); }
+  deletePantryItem(item: PantryItem) {
+    if (this.deletingIds.has(item.id) || !confirm(`Delete ${item.name} from the pantry?`)) return;
+    this.deletingIds.add(item.id);
+    const done = (message: string) => {
+      this.deletingIds.delete(item.id);
+      if (this.editingId === item.id) this.startAdd();
+      this.message = message;
+      this.loadPantryItems();
+    };
+    this.api.deletePantry(item.id).subscribe({
+      next: () => done('Pantry item deleted.'),
+      // 404 means it is already gone (for example deleted from another device or tab): same end result for the user.
+      error: error => error?.status === 404
+        ? (this.api.invalidatePantryCache(), done('Pantry item deleted.'))
+        : (this.deletingIds.delete(item.id), this.message = 'Could not delete the pantry item.'),
+    });
+  }
   deleteEditingPantryItem(): void { const item = this.allPantryItems().find(pantryItem => pantryItem.id === this.editingId); if (item) this.deletePantryItem(item); }
   deleteExpiredItems(items: PantryItem[]) { const expired = this.expiredItems(items); if (!expired.length || !confirm(`Delete ${expired.length} expired pantry item${expired.length === 1 ? '' : 's'}? This cannot be undone.`)) return; forkJoin(expired.map(item => this.api.deletePantry(item.id))).subscribe({ next: () => { this.message = `${expired.length} expired pantry item${expired.length === 1 ? '' : 's'} deleted.`; this.loadPantryItems(); }, error: () => { this.message = 'Could not delete all expired pantry items. Please try again.'; this.loadPantryItems(); } }); }
   async recordFreshnessAction(item: PantryItem, action: 'still_fresh' | 'spoiled' | 'used' | 'discarded' | 'undo_used') { if (action === 'used') { const modal = await this.modalController.create({ component: UseAmountModalComponent, componentProps: { item }, initialBreakpoint: 0.62, breakpoints: [0, 0.62, 0.9] }); await modal.present(); const { data, role } = await modal.onDidDismiss<{ amount: number; reason: string }>(); if (role !== 'confirm' || !data) return; this.api.updateFreshness(item.id, 'used', data.amount, data.reason).subscribe({ next: ({ item: updated }) => { this.message = `${updated.name} updated.`; this.loadPantryItems(); }, error: error => this.message = error?.error?.message || 'Could not record usage.' }); return; } this.updatingFreshnessIds.add(item.id); this.api.updateFreshness(item.id, action).subscribe({ next: ({ item: updated }) => { this.message = action === 'still_fresh' ? `${updated.name} is fresh until tomorrow.` : `${updated.name} updated.`; this.updatingFreshnessIds.delete(item.id); this.loadPantryItems(); }, error: error => { this.updatingFreshnessIds.delete(item.id); this.message = error?.error?.message || 'Could not update freshness.'; } }); }
