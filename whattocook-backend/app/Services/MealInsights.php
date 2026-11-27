@@ -162,7 +162,8 @@ class MealInsights
         $today ??= CarbonImmutable::today();
 
         return $pantry
-            ->filter(fn (PantryItem $item) => $item->expiry_date !== null && in_array($item->freshness_status, ['fresh', 'review', null], true))
+            // Staples ("always have") are never "use it up" items.
+            ->filter(fn (PantryItem $item) => ! $item->is_staple && $item->expiry_date !== null && in_array($item->freshness_status, ['fresh', 'review', null], true))
             ->map(fn (PantryItem $item) => [
                 'name' => $item->name,
                 'expiry_date' => $item->expiry_date->toDateString(),

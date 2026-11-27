@@ -12,6 +12,12 @@ class IngredientCatalogSeeder extends Seeder
     public function run(): void
     {
         $items = [
+            // Pantry staples not otherwise in this curated list (oil, vinegar, salt, garlic, onion, soy sauce
+            // already are). Existing databases get them from migration 2026_11_28_000002.
+            ['black pepper', ['pepper', 'paminta', 'peppercorns'], 'seasoning', ['g', 'tsp']],
+            ['fish sauce', ['patis'], 'seasoning', ['ml', 'tbsp']],
+            ['ginger', ['luya'], 'produce', ['thumb', 'g']],
+            ['bay leaves', ['laurel', 'bay leaf'], 'seasoning', ['pcs']],
             [
                 'rice',
                 ['brown rice', 'white rice', 'bigas', 'kanin'],

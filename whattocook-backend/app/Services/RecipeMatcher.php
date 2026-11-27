@@ -71,7 +71,13 @@ class RecipeMatcher
     /** Returns stock in the recipe ingredient's unit for plan preview and cooking preflight. */
     public function availabilityFor(string $ingredientName, ?string $unit, Collection $pantry): array
     {
-        $matchingItems = $this->matchingLots($ingredientName, $pantry);
+        // A staple lot only ever stands for its own ingredient: it is never pooled into a loosely
+        // matched one (1000 ml "oil" must not make "sesame oil" look ready, since cooking never
+        // deducts staples and would then fail with "Not enough").
+        $matchingItems = array_values(array_filter(
+            $this->matchingLots($ingredientName, $pantry),
+            fn (PantryItem $item) => ! $item->is_staple || $this->sameIngredient($item->name, $ingredientName),
+        ));
         $compatibleItems = array_values(array_filter(
             $matchingItems,
             fn (PantryItem $item) => $this->unitsAreCompatible($unit, $item->unit) || $this->packageConversionFor($item, $unit) !== null,
@@ -93,7 +99,9 @@ class RecipeMatcher
         }
 
         return [
-            // Any staple lot ("always have") covers the ingredient regardless of quantity or unit.
+            // A staple lot ("always have") covers the ingredient regardless of quantity or unit, but only
+            // when it is the same ingredient: the fuzzy word-overlap match would let "fish sauce" cover
+            // "fresh fish" or "oil" cover "sesame oil".
             'is_staple' => array_filter($matchingItems, fn (PantryItem $item) => (bool) $item->is_staple) !== [],
             'has_stock' => $matchingItems !== [],
             'quantity' => $quantity,
@@ -101,6 +109,26 @@ class RecipeMatcher
             'pantry_units' => array_values($units),
             'package_items' => $packageItems,
         ];
+    }
+
+    private const PREP_WORDS = ['minced', 'chopped', 'crushed', 'sliced', 'diced', 'ground', 'fresh', 'dried', 'grated', 'peeled', 'whole', 'large', 'small', 'medium', 'clove', 'cloves', 'of', 'pinch', 'piece', 'pieces', 'to', 'taste'];
+
+    /** Same ingredient for staple purposes: equal after dropping preparation words and plurals. */
+    public function sameIngredient(string $a, string $b): bool
+    {
+        return $this->ingredientCore($a) !== '' && $this->ingredientCore($a) === $this->ingredientCore($b);
+    }
+
+    private function ingredientCore(string $name): string
+    {
+        $words = array_filter(explode(' ', preg_replace('/[^a-z ]/', ' ', $this->normalise($name)) ?? ''), fn ($word) => $word !== '' && ! in_array($word, self::PREP_WORDS, true));
+
+        return implode(' ', array_map(fn (string $word) => match (true) {
+            in_array($word, ['leaves', 'loaves', 'halves'], true) => substr($word, 0, -3).'f', // leaves -> leaf (not olives)
+            str_ends_with($word, 'oes') => substr($word, 0, -2),               // tomatoes -> tomato
+            strlen($word) > 3 && str_ends_with($word, 's') && ! str_ends_with($word, 'ss') => substr($word, 0, -1),
+            default => $word,
+        }, $words));
     }
 
     /**

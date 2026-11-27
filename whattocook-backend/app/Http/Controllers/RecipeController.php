@@ -118,7 +118,8 @@ class RecipeController extends Controller
             'family_id' => 'nullable|integer|exists:families,id',
             'include_match' => 'nullable|boolean',
             // "What are you craving?" (MealInsights::TAGS) and "Healthiest first".
-            'craving' => 'nullable|in:'.implode(',', MealInsights::TAGS),
+            // "almost" = missing only 1-2 ingredients from the pantry (one small shopping trip away).
+            'craving' => 'nullable|in:'.implode(',', [...MealInsights::TAGS, 'almost']),
             'sort' => 'nullable|in:name,healthiest',
             'today' => 'nullable|date_format:Y-m-d',
         ]);
@@ -154,7 +155,16 @@ class RecipeController extends Controller
         $expiringNames = $craving === 'use_it_up' || ($filters['include_match'] ?? false)
             ? array_map(fn (array $item) => strtolower($item['name']), $this->insights->expiringItems($this->pantryForSearch($request, $familyId), $this->userToday($filters['today'] ?? null)))
             : [];
-        if ($craving) {
+        if ($craving === 'almost') {
+            $searchPantry = $this->pantryForSearch($request, $familyId);
+            $safeRecipes = $safeRecipes
+                ->filter(function (Recipe $recipe) use ($matcher, $searchPantry) {
+                    $missing = $matcher->match($recipe, $searchPantry)['missing_ingredients']->count();
+
+                    return $missing >= 1 && $missing <= 2;
+                })
+                ->values();
+        } elseif ($craving) {
             $safeRecipes = $safeRecipes
                 ->filter(fn (Recipe $recipe) => in_array($craving, $this->insights->tags($recipe, $expiringNames)['tags'], true))
                 ->values();

@@ -79,6 +79,12 @@ class MealInsightsApiTest extends TestCase
         $this->assertSame(['Chopsuey', 'Pancit'], array_column(array_column($quick->json('data'), 'recipe'), 'name'));
 
         $this->actingAs($user, 'sanctum')->getJson('/api/recipes?craving=spicy')->assertStatus(422);
+
+        // "Almost there": missing only 1-2 ingredients. Chopsuey needs cabbage, carrot, broccoli; the user has cabbage.
+        PantryItem::create(['user_id' => $user->id, 'name' => 'cabbage', 'quantity' => '5', 'quantity_value' => 5, 'unit' => 'pc', 'freshness_status' => 'fresh']);
+        $almost = $this->actingAs($user, 'sanctum')->getJson('/api/recipes?include_match=1&craving=almost')->assertOk();
+        $this->assertSame(['Adobo', 'Chopsuey', 'Pancit'], array_column(array_column($almost->json('data'), 'recipe'), 'name'));
+        $this->assertTrue(collect($almost->json('data'))->every(fn ($card) => count($card['missing_ingredients']) >= 1 && count($card['missing_ingredients']) <= 2));
     }
 
     public function test_recipe_detail_includes_health_breakdown_without_dropping_fields(): void

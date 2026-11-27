@@ -48,9 +48,15 @@ class PantryController extends Controller
             throw ValidationException::withMessages(['expiry_date' => ['The expiry date must be on or after the purchase date.']]);
         }
 
+        $isStaple = ! empty($data['is_staple']);
         $hasPrintedExpiry = ! empty($data['expiry_date']);
         $source = $data['purchase_source'] ?? 'unknown';
         $estimated = $freshness->estimate($data['name'], $data['unit'] ?? null, $data['storage_type'] ?? null, $source);
+        if ($isStaple && ! $hasPrintedExpiry) {
+            // A staple ("always have") is not perishable stock: no estimated expiry, no next-day review
+            // (otherwise garlic or toyo flagged as a staple shows "Expired" the day after).
+            $estimated = ['expiry_date' => null, 'review_date' => null, 'status' => 'fresh', 'confidence' => 'high'];
+        }
         $expiryDate = $data['expiry_date'] ?? $estimated['expiry_date'];
 
         if ($expiryDate === null) {
@@ -73,6 +79,7 @@ class PantryController extends Controller
                     'expiry_date' => null,
                     'freshness_review_date' => null,
                     'freshness_status' => 'fresh',
+                    'is_staple' => $existing->is_staple || $isStaple,
                 ]);
 
                 return response()->json(['item' => $existing->fresh(), 'message' => 'Pantry stock added to the existing item.'], 201);
@@ -91,7 +98,7 @@ class PantryController extends Controller
             'freshness_review_date' => $data['freshness_review_date'] ?? ($hasPrintedExpiry ? $data['expiry_date'] : $estimated['review_date']),
             'freshness_status' => $hasPrintedExpiry ? 'fresh' : $estimated['status'],
             'freshness_confidence' => $hasPrintedExpiry ? 'high' : $estimated['confidence'],
-            'is_expiry_estimated' => ! $hasPrintedExpiry,
+            'is_expiry_estimated' => ! $hasPrintedExpiry && ! $isStaple,
         ]);
 
         return response()->json(['item' => $item, 'message' => 'Pantry item added successfully.'], 201);
@@ -104,6 +111,25 @@ class PantryController extends Controller
         $this->rejectScopeChange($request, $item->family_id);
         unset($data['family_id']);
 
+        // The edit form re-sends the stored (estimated) dates; for a staple that is not a printed date.
+        $becomesStaple = (bool) ($data['is_staple'] ?? $item->is_staple);
+        if ($becomesStaple && $item->is_expiry_estimated && array_key_exists('expiry_date', $data)
+            && $data['expiry_date'] === $item->expiry_date?->toDateString()) {
+            unset($data['expiry_date'], $data['freshness_review_date']);
+        }
+        if (($data['is_staple'] ?? false) && ! array_key_exists('expiry_date', $data)) {
+            // Marking something a staple drops its estimated expiry/review (a printed date the user
+            // types is kept), so it can't turn "Expired" and be bulk-removed.
+            $data['expiry_date'] = $item->is_expiry_estimated ? null : $item->expiry_date?->toDateString();
+            $data['freshness_review_date'] = null;
+            if ($data['expiry_date'] === null) {
+                $data['is_expiry_estimated'] = false;
+            }
+            if (in_array($item->freshness_status, ['review', 'fresh'], true)) {
+                $data['freshness_status'] = 'fresh';
+            }
+        }
+        $staple = (bool) ($data['is_staple'] ?? $item->is_staple);
         $purchaseDate = $data['purchase_date'] ?? $item->purchase_date?->toDateString();
         $expiryDate = array_key_exists('expiry_date', $data) ? $data['expiry_date'] : $item->expiry_date?->toDateString();
         if (array_key_exists('expiry_date', $data) && $data['expiry_date'] !== null) {
@@ -112,7 +138,8 @@ class PantryController extends Controller
             $data['freshness_status'] = 'fresh';
             $data['freshness_confidence'] = 'high';
             $data['is_expiry_estimated'] = false;
-        } elseif ($expiryDate === null) {
+        } elseif ($expiryDate === null && ! $staple) {
+            // (Staples keep no expiry: see above.)
             $estimate = $freshness->estimate(
                 $data['name'] ?? $item->name,
                 $data['unit'] ?? $item->unit,
