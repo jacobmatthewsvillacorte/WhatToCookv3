@@ -86,6 +86,7 @@
 | --- | --- |
 | `GET, POST, PUT, DELETE /shopping-list` | CRUD |
 | `DELETE /shopping-list/purchased` | Clear purchased items |
+| `DELETE /shopping-list/clear` (`?family_id=`) | Delete every item in the list, bought or not |
 | `POST /shopping-list/{id}/confirm-purchase` | Record the purchase into the pantry (`ConfirmedPurchaseService`) |
 | `GET, POST, PUT, DELETE /meal-history` | History |
 

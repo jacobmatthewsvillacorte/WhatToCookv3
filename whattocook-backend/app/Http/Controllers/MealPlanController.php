@@ -84,7 +84,7 @@ class MealPlanController extends Controller
         ]);
     }
 
-    public function index(Request $request)
+    public function index(Request $request, RecipeMatcher $matcher)
     {
         $filters = $request->validate([
             'family_id' => 'nullable|integer|exists:families,id',
@@ -95,11 +95,35 @@ class MealPlanController extends Controller
             $this->canUseFamily($request, $filters['family_id']);
         }
 
-        return response()->json($this->visibleTo($request)
+        $plans = $this->visibleTo($request)
             ->when(array_key_exists('family_id', $filters), fn ($query) => $filters['family_id'] === null ? $query->whereNull('family_id') : $query->where('family_id', $filters['family_id']))
             ->when($filters['start_date'] ?? null, fn ($query, $date) => $query->whereDate('planned_date', '>=', $date))
             ->when($filters['end_date'] ?? null, fn ($query, $date) => $query->whereDate('planned_date', '<=', $date))
-            ->with('recipe.ingredients')->orderBy('planned_date')->orderBy('meal_type')->get());
+            ->with('recipe.ingredients')->orderBy('planned_date')->orderBy('meal_type')->get();
+
+        $pantryByFamily = collect($plans->pluck('family_id')->filter()->unique()->all())
+            ->mapWithKeys(fn ($familyId) => [$familyId => PantryItem::where('family_id', $familyId)->whereIn('freshness_status', ['fresh', 'review'])->get()]);
+        $personalPantry = PantryItem::where('user_id', $request->user()->id)->whereNull('family_id')->whereIn('freshness_status', ['fresh', 'review'])->get();
+
+        $payload = $plans->map(function (MealPlan $plan) use ($request, $matcher, $pantryByFamily, $personalPantry) {
+            if ($plan->completed_at) {
+                $readiness = 'cooked';
+                $canCook = false;
+            } else {
+                $pantry = $plan->family_id ? ($pantryByFamily[$plan->family_id] ?? collect()) : $personalPantry;
+                $match = $matcher->match($plan->recipe, $pantry, $this->servingEquivalent($plan));
+                $ingredients = $this->preflightIngredients($match);
+                $canCook = $ingredients->whereIn('status', ['low_stock', 'missing', 'needs_review'])->isEmpty();
+                $readiness = $canCook ? 'ready' : 'attention';
+            }
+
+            return $plan->toArray() + [
+                'readiness_status' => $readiness,
+                'can_cook_from_pantry' => $canCook,
+            ];
+        });
+
+        return response()->json($payload);
     }
 
     public function store(Request $request)

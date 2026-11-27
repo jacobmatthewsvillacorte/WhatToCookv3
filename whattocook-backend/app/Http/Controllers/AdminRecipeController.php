@@ -10,8 +10,8 @@ use App\Services\UsdaFoodDataService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
@@ -82,8 +82,11 @@ class AdminRecipeController extends Controller
 
     public function edit(Recipe $recipe): View
     {
+        // Nutrition is previewed in the form and calculated server-side on save (updateRecipeMacros).
+        $recipe->load('ingredients.nutritionFood');
+
         return view('admin.recipes.edit', [
-            'recipe' => $recipe->load('ingredients.nutritionFood'),
+            'recipe' => $recipe,
             'ingredients' => $recipe->ingredients
                 ->map(fn ($ingredient) => array_merge(
                     $ingredient->only(['name', 'quantity', 'unit', 'nutrition_grams', 'is_substitute']),
@@ -130,11 +133,31 @@ class AdminRecipeController extends Controller
     {
         $data = $request->validate(['query' => ['required', 'string', 'min:2', 'max:255']]);
 
+        if (! filled(config('services.usda.key'))) {
+            return response()->json([
+                'message' => 'USDA nutrition service is not configured. Add USDA_API_KEY to the backend .env file.',
+            ], 503);
+        }
+
         return response()->json(['foods' => $usda->normalizedSearch($data['query'], 8)]);
     }
 
     private function validated(Request $request, ?Recipe $recipe = null): array
     {
+        // Explain PHP upload failures in plain words instead of a generic "failed to upload".
+        $uploadedImage = $request->file('image_file');
+        if ($uploadedImage && $uploadedImage->getError() !== UPLOAD_ERR_OK) {
+            $message = match ($uploadedImage->getError()) {
+                UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE => 'The image is too large. Choose an image no larger than 5 MB.',
+                UPLOAD_ERR_PARTIAL => 'The image upload was interrupted. Please try again.',
+                UPLOAD_ERR_NO_TMP_DIR => 'The server is missing its temporary upload folder.',
+                UPLOAD_ERR_CANT_WRITE => 'The server could not save the uploaded image.',
+                default => 'The image could not be uploaded. Please choose another file.',
+            };
+
+            throw ValidationException::withMessages(['image_file' => [$message]]);
+        }
+
         $ingredients = collect($request->input('ingredients', []))
             ->filter(fn ($ingredient) => filled($ingredient['name'] ?? null))
             ->values()

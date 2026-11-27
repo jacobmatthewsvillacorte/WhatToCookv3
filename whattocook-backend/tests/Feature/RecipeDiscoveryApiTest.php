@@ -31,6 +31,10 @@ class RecipeDiscoveryApiTest extends TestCase
         $safe = $this->recipe('Ginger Vegetable Stew', [
             ['name' => 'ginger', 'quantity' => '1', 'unit' => 'thumb'],
         ]);
+        // Only uploaded images are served (external URLs were removed by design); the cached
+        // search result must still carry the image URL on a repeat request.
+        $safe->update(['image' => 'recipes/ginger-vegetable-stew.jpg']);
+        $imageUrl = url('/storage/recipes/ginger-vegetable-stew.jpg');
         $unsafe = $this->recipe('Peanut Ginger Stew', [
             ['name' => 'ginger', 'quantity' => '1', 'unit' => 'thumb'],
             ['name' => 'peanut butter', 'quantity' => '1', 'unit' => 'tbsp'],
@@ -40,8 +44,16 @@ class RecipeDiscoveryApiTest extends TestCase
             ->assertOk()
             ->assertJsonCount(1, 'data')
             ->assertJsonPath('data.0.recipe.id', $safe->id)
+            ->assertJsonPath('data.0.recipe.name', $safe->name)
+            ->assertJsonPath('data.0.recipe.image_url', $imageUrl)
             ->assertJsonPath('data.0.match_percentage', 100)
             ->assertJsonMissing(['id' => $unsafe->id]);
+
+        $this->actingAs($user, 'sanctum')->getJson('/api/recipes?q=ginger&include_match=1')
+            ->assertOk()
+            ->assertJsonPath('data.0.recipe.id', $safe->id)
+            ->assertJsonPath('data.0.recipe.name', $safe->name)
+            ->assertJsonPath('data.0.recipe.image_url', $imageUrl);
     }
 
     public function test_family_menu_search_uses_only_shared_stock_and_household_safety_rules(): void
@@ -89,7 +101,13 @@ class RecipeDiscoveryApiTest extends TestCase
             ->assertJsonMissing(['id' => $shrimp->id])->assertJsonMissing(['id' => $paste->id]);
         $this->actingAs($user, 'sanctum')->getJson('/api/recipes/recommendations')
             ->assertOk()->assertJsonCount(1, 'recommendations')->assertJsonPath('recommendations.0.recipe.id', $safe->id)
+            ->assertJsonPath('recommendations.0.recipe.name', $safe->name)
             ->assertJsonMissing(['id' => $shrimp->id])->assertJsonMissing(['id' => $paste->id]);
+
+        $this->actingAs($user, 'sanctum')->getJson('/api/recipes/recommendations')
+            ->assertOk()
+            ->assertJsonPath('recommendations.0.recipe.id', $safe->id)
+            ->assertJsonPath('recommendations.0.recipe.name', $safe->name);
     }
 
     private function recipe(string $name, array $ingredients): Recipe

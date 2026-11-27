@@ -4,3 +4,5 @@
 .export-tools { display: flex; justify-content: space-between; align-items: center; gap: var(--wtc-space-3); margin: 0 0 var(--wtc-space-3); }
 @media (max-width: 30rem) { .purchase-tools, .export-tools { align-items: stretch; flex-direction: column; } .purchase-tools ion-button { width: 100%; margin: 0; } .export-tools > div { display: flex; justify-content: space-between; }; }
 @media (min-width: 52rem) { .shopping-page { max-width: 52rem; } .shopping-add-card ion-grid { max-width: 38rem; }; }
+.purchase-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--wtc-space-2); }
+@media (max-width: 30rem) { .purchase-actions { flex-direction: column; } }

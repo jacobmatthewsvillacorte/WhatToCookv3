@@ -36,6 +36,18 @@ The numbers that matter are the A/B ones: the matcher rewrite made recommendatio
 | 6 | Cache and rate limiter hit the `cache` DB table on every request | `CACHE_STORE=file` in `.env.example` | `.env.example` |
 | 7 | SQLite rollback journal, no busy timeout | WAL, `synchronous=NORMAL`, 5 s busy timeout | `config/database.php` |
 
+## Result caches (added by Jason)
+
+On top of the catalogue cache, two short-lived caches avoid redoing identical work:
+
+| Where | What | Lifetime | Key / invalidation |
+| --- | --- | --- | --- |
+| `RecipeController::recommendations` and `::index` (search) | Finished match results, stored as plain arrays | 30 s | Hash of user, scope, pantry rows, diner profiles, and recipe/pantry change stamps. Any change produces a new key |
+| `ApiService.pantry()` (frontend) | Pantry list per scope | 30 s | Cleared on every pantry write, purchase confirmation and cooking |
+| `HouseholdContextService.refresh()` (frontend) | Family list | 30 s | Cleared by `invalidateFamilies()` after invites/removals, and on sign-out |
+
+Building the result-cache key costs 3 fixed queries per request; `PerformanceBudgetTest` allows for them and checks that a repeat request within 30 s stays under 12 queries.
+
 ## Known limits (next wins, biggest first)
 
 1. **Recommendation CPU.** Remaining cost is matching plus building JSON. The response repeats each ingredient in up to three lists (`ingredients`, `available_ingredients`, `missing_ingredients`). Return the full list once, or slim the payload for the list view, to cut both JSON time and bytes. Needs a frontend change.

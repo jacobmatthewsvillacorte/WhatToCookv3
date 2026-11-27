@@ -24,7 +24,7 @@ The pantry is loaded once for the active scope (personal or family), only `fresh
 
 - **Name match** (`isIngredientMatch`): normalised names match if equal, if one contains the other (`chicken breast` / `chicken`), or if they share a word longer than 2 letters. This is deliberately loose for *pantry coverage*. It is **not** the safety check: safety uses the stricter word-aware `FoodSafetyTaxonomy`, so "eggplant" never trips an egg allergy.
 - **Lots:** several pantry rows for one ingredient are summed in the recipe unit.
-- **Units:** weight converts within g/kg, volume within mL/L. Anything else needs a `ingredient_package_conversions` row for that scope, or the ingredient is *Needs review*. The matcher never guesses.
+- **Units:** weight converts within g/kg; volume within mL/L/cup (240 mL)/tbsp (15 mL)/tsp (5 mL); pc/piece/item are one count group. Anything else needs a `ingredient_package_conversions` row for that scope, or the ingredient is *Needs review*. The matcher never guesses.
 - **Same logic for cooking:** `matchingPantryItemsFor` and `quantityFromUnit` are used again at cook time so deduction removes exactly what preflight promised.
 
 ## Latency fixes in this layer

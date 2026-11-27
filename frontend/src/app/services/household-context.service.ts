@@ -30,6 +30,7 @@ export class HouseholdContextService {
   });
 
   readonly state$ = this.stateSubject.asObservable();
+  private refreshExpiresAt = 0;
 
   constructor(private api: ApiService) {}
 
@@ -39,9 +40,15 @@ export class HouseholdContextService {
 
   /** Removes all account-specific context, such as when signing out. */
   clear(): void {
+    this.invalidateFamilies();
+    this.publishState(null, [], null);
+  }
+
+  /** Forces a fresh family list after create, join, invite, or membership changes. */
+  invalidateFamilies(): void {
     this.refreshVersion++;
     this.inFlightRefresh = undefined;
-    this.publishState(null, [], null);
+    this.refreshExpiresAt = 0;
   }
 
   /** Loads accepted households and resolves the user's chosen plan context. */
@@ -55,6 +62,11 @@ export class HouseholdContextService {
       return this.inFlightRefresh.observable;
     }
 
+    // Reuse the last result for 30 s; family lists change rarely and many pages ask on open.
+    if (this.stateSubject.value.userId === userId && this.refreshExpiresAt > Date.now()) {
+      return of(this.stateSubject.value);
+    }
+
     const version = ++this.refreshVersion;
     let observable: Observable<HouseholdContextState>;
     observable = this.api.families().pipe(
@@ -66,6 +78,7 @@ export class HouseholdContextService {
         const activeFamily = savedContext === 'personal'
           ? null
           : families.find(family => family.id === savedContext) || null;
+        this.refreshExpiresAt = Date.now() + 30000;
         return this.publishState(userId, families, activeFamily);
       }),
       finalize(() => {
@@ -81,6 +94,7 @@ export class HouseholdContextService {
 
   /** Selects a household already returned for the current user. */
   select(userId: number | undefined, family: Family | null): void {
+    this.refreshExpiresAt = 0;
     if (!userId) {
       this.publishState(null, [], null);
       return;

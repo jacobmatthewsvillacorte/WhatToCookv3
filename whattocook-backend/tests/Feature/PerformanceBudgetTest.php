@@ -39,12 +39,15 @@ class PerformanceBudgetTest extends TestCase
         $this->actingAs($user, 'sanctum')->getJson('/api/recipes/recommendations')->assertOk();
 
         // Auth + profile + pantry + catalog(2) + one conversion lookup per
-        // distinct pantry item (cached per request). Budget is deliberately tight.
-        $this->assertLessThanOrEqual(5 + 30, $queries, "recommendations ran $queries queries");
+        // distinct pantry item (cached per request), plus 3 fixed queries for the
+        // 30-second result-cache key (recipe/pantry change stamps). The point is that
+        // this stays flat; it must not grow with recipes x pantry.
+        $this->assertLessThanOrEqual(5 + 3 + 30, $queries, "recommendations ran $queries queries");
 
+        // A repeat request inside 30 s is served from the result cache and must skip the matching work.
         $queries = 0;
         $this->actingAs($user, 'sanctum')->getJson('/api/recipes/recommendations')->assertOk();
-        $this->assertLessThanOrEqual(35, $queries);
+        $this->assertLessThanOrEqual(12, $queries, "cached recommendations ran $queries queries");
     }
 
     public function test_catalog_cache_is_flushed_when_a_recipe_changes(): void
