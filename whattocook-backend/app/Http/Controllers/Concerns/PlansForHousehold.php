@@ -6,6 +6,8 @@ use App\Models\HouseholdProfile;
 use App\Models\MealPlan;
 use App\Models\PantryItem;
 use App\Models\Recipe;
+use App\Services\LowSugarMealPolicy;
+use App\Services\SecondaryDishPlanner;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
 
@@ -16,6 +18,16 @@ use Illuminate\Validation\ValidationException;
  */
 trait PlansForHousehold
 {
+    protected function lowSugar(): LowSugarMealPolicy
+    {
+        return app(LowSugarMealPolicy::class);
+    }
+
+    protected function secondaryDishFor(?Recipe $main): array
+    {
+        return app(SecondaryDishPlanner::class)->forRecipe($main);
+    }
+
     /** De-duplicates diner ids and rejects any that are not selectable in the family. */
     protected function validatedDiners(?int $familyId, array $dinerIds): array
     {

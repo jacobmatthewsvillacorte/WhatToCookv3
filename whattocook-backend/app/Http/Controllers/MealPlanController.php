@@ -228,7 +228,7 @@ class MealPlanController extends Controller
             ]);
             $this->recordMealHistory($request, $mealPlan, $completion['notes'] ?? null);
 
-            return $mealPlan->fresh()->load('recipe');
+            return $mealPlan->fresh()->load('recipe.ingredients');
         });
 
         return response()->json(['meal_plan' => $plan, 'message' => 'Meal cooked and pantry stock deducted.']);
@@ -293,7 +293,7 @@ class MealPlanController extends Controller
             ]);
             $this->recordMealHistory($request, $mealPlan, $completion['notes'] ?? null);
 
-            return $mealPlan->fresh()->load('recipe');
+            return $mealPlan->fresh()->load('recipe.ingredients');
         });
 
         return response()->json([
@@ -351,7 +351,7 @@ class MealPlanController extends Controller
         $selectedDiners = $data['diner_profile_ids'] ?? $existing?->diner_profile_ids ?? [];
         if ($familyId) {
             $profiles = HouseholdProfile::selectableForFamily($familyId)->whereIn('id', $selectedDiners)->get();
-            $carbSide = $this->carbSideForProfiles($profiles);
+            $carbSide = $this->lowSugar()->carbSide($profiles, $data['carb_choice'] ?? $existing?->carb_choice ?? 'white_rice');
             $previous = collect($existing?->carb_side['per_member'] ?? [])->keyBy('member_profile_id');
             $requested = array_key_exists('carb_side', $data) ? collect($data['carb_side']['per_member'])->keyBy('member_profile_id') : collect();
             if ($requested->keys()->diff($selectedDiners)->isNotEmpty()) {
@@ -374,9 +374,7 @@ class MealPlanController extends Controller
                     ? 'Unavailable from current recipe nutrition data; selected carb side is not included.'
                     : 'Main dish estimate: about '.$selectedRecipe->carbs.' g per serving; selected carb side is not included.';
             }
-            $data['diabetic_friendly_note'] = $this->hasLowSugarDiner($profiles)
-                ? 'Meals are filtered to avoid obvious sugary ingredients. Carb suggestions are general options, not medical advice; follow your care team’s guidance.'
-                : null;
+            $data['diabetic_friendly_note'] = $this->lowSugar()->diabeticFriendlyNote($profiles);
         }
         // Changing a shared meal's date or diners can change its child-safety
         // and dietary eligibility even when the recipe itself is unchanged.
@@ -522,59 +520,17 @@ class MealPlanController extends Controller
             ['0-5_months', '6-11_months', '12-23_months', '2-5_years'],
             true,
         ));
+        $lowSugarDiner = $this->lowSugar()->hasLowSugarDiner($profiles);
         return \App\Services\RecipeCatalog::all()
             ->filter(fn (Recipe $recipe) => $this->foodSafety->recipeIsSafe($recipe, $profiles))
             ->filter(fn (Recipe $recipe) => ! $hasYoungChild || ! $this->hasYoungChildConflict($recipe))
-            ->filter(fn (Recipe $recipe) => ! $familyId || $this->hasProteinAndVegetables($recipe))
-            ->filter(fn (Recipe $recipe) => ! $familyId || ! $this->hasLowSugarDiner($profiles) || ! $this->hasSugaryItems($recipe))
+            ->filter(fn (Recipe $recipe) => $this->lowSugar()->allows($recipe, $lowSugarDiner))
             ->values();
     }
 
-    private function carbSideForProfiles($profiles): array
-    {
-        return [
-            'default' => '1 cup steamed rice',
-            'optional' => true,
-            'per_member' => $profiles->map(function (HouseholdProfile $profile) {
-                $restricted = $this->isLowSugarProfile($profile);
-                return [
-                    'member_profile_id' => $profile->id,
-                    'member' => $profile->name,
-                    'carb' => $restricted ? '1/2 cup brown rice, kamote, corn, cauliflower rice, or skip and add extra vegetables' : '1 cup steamed rice (or kamote, saba banana, corn, potato, pandesal, or noodles)',
-                    'optional' => true,
-                    'diabetic_friendly' => $restricted,
-                    'included' => true,
-                ];
-            })->values()->all(),
-        ];
-    }
 
-    private function hasLowSugarDiner($profiles): bool
-    {
-        return $profiles->contains(fn (HouseholdProfile $profile) => $this->isLowSugarProfile($profile));
-    }
 
-    private function isLowSugarProfile(HouseholdProfile $profile): bool
-    {
-        $legacy = collect($profile->health_conditions ?? [])->map(fn ($value) => strtolower((string) $value));
-        return in_array($profile->health_condition, ['diabetic', 'low_sugar'], true)
-            || $legacy->contains(fn ($value) => str_contains($value, 'diabet') || str_contains($value, 'low sugar'));
-    }
 
-    private function hasProteinAndVegetables(Recipe $recipe): bool
-    {
-        $names = $recipe->ingredients->pluck('name')->map(fn ($name) => strtolower((string) $name));
-        $protein = $names->contains(fn ($name) => preg_match('/chicken|pork|beef|oxtail|fish|bangus|tilapia|salmon|tuna|shrimp|egg|tofu|beans|mung|lentil/', $name));
-        $vegetable = $names->contains(fn ($name) => preg_match('/kangkong|spinach|papaya|radish|labanos|eggplant|string beans|green beans|tomato|carrot|cabbage|cauliflower|snow peas|squash|malunggay|taro leaves|broccoli|ampalaya|pechay|bok choy|okra|chayote|sayote|upo/', $name));
-        $stapleCarb = $names->contains(fn ($name) => preg_match('/\brace\b|noodle|pasta|pandesal|bread|potato|corn|sweet potato|\bbanana\b(?! blossom)/', $name));
-        return $protein && $vegetable && ! $stapleCarb;
-    }
 
-    private function hasSugaryItems(Recipe $recipe): bool
-    {
-        return $recipe->ingredients->pluck('name')->push($recipe->name)->contains(
-            fn ($name) => preg_match('/(?<!free )\b(sugar|honey|syrup|sweetened|condensed milk|soft drink|soda|dessert|cake|candy|sweet and sour|sweet chili|teriyaki|ketchup|barbecue sauce|bbq sauce)\b/i', (string) $name),
-        );
-    }
 
 }

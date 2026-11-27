@@ -13,6 +13,7 @@ class DeterministicMealRanker
     public function __construct(
         private readonly FoodSafetyTaxonomy $foodSafety,
         private readonly ChildMealPlanner $childPlanner,
+        private readonly LowSugarMealPolicy $lowSugar,
     ) {}
 
     public function rank(Collection $recipes, Collection $profiles, Collection $pantry, Collection $history, array $options, array $alreadyChosen = [], ?Carbon $mealDate = null): Collection
@@ -28,20 +29,14 @@ class DeterministicMealRanker
             ['0-5_months', '6-11_months', '12-23_months', '2-5_years'],
             true,
         ));
-        $hasLowSugarDiner = $profiles->contains(function ($profile) {
-            $condition = strtolower((string) ($profile->health_condition ?? 'none'));
-            $legacyConditions = collect($profile->health_conditions ?? [])->map(fn ($value) => strtolower((string) $value));
-
-            return in_array($condition, ['diabetic', 'low_sugar'], true)
-                || $legacyConditions->contains(fn ($value) => str_contains($value, 'diabet') || str_contains($value, 'low sugar'));
-        });
+        $hasLowSugarDiner = $this->lowSugar->hasLowSugarDiner($profiles);
         $strict = ($options['time_preference'] ?? 'flexible') === 'strict';
         $budget = $this->budget($options['cooking_time_budget'] ?? '60');
 
         return $recipes->filter(function (Recipe $recipe) use ($profiles, $isYoungChild, $hasLowSugarDiner) {
             $terms = $this->terms($recipe);
             if (! $this->foodSafety->recipeIsSafe($recipe, $profiles)) return false;
-            if ($hasLowSugarDiner && $terms->contains(fn ($text) => preg_match('/(?<!free )\b(sugar|honey|syrup|sweetened|condensed milk|soft drink|soda|dessert|cake|candy|sweet and sour|sweet chili|teriyaki|ketchup|barbecue sauce|bbq sauce)\b/', $text))) return false;
+            if ($hasLowSugarDiner && $terms->contains(fn ($text) => $this->lowSugar->isSugaryText($text))) return false;
             // Conservative child rule: recipes with alcohol or explicitly very spicy ingredients are not auto-selected.
             return ! $isYoungChild || ! $terms->contains(fn ($text) => str_contains($text, 'alcohol') || str_contains($text, 'siling labuyo'));
         })->filter(fn (Recipe $recipe) => ! $strict || $this->minutes($recipe) <= $budget)
@@ -51,7 +46,7 @@ class DeterministicMealRanker
                 $nutrition = min(30, (($recipe->protein ?? 0) / 2) + (($recipe->calories ?? 0) >= 180 && ($recipe->calories ?? 0) <= 650 ? 8 : 0));
                 $lowSugarPriority = $hasLowSugarDiner
                     && (int) ($recipe->protein ?? 0) >= 15
-                    && $terms->contains(fn ($text) => preg_match('/kangkong|spinach|cabbage|cauliflower|eggplant|string beans|ampalaya|pechay|malunggay|broccoli/', $text))
+                    && $terms->contains(fn ($text) => preg_match(LowSugarMealPolicy::LEAFY_VEGETABLE_PATTERN, $text))
                     ? 6 : 0;
                 $expiryHits = $pantry->filter(fn (PantryItem $item) => $item->expiry_date && Carbon::parse($item->expiry_date)->betweenIncluded(now(), now()->copy()->addDays(3)))
                     ->filter(fn ($item) => $ingredientNames->contains(fn ($name) => str_contains(strtolower($item->name), $name) || str_contains($name, strtolower($item->name))))->count();

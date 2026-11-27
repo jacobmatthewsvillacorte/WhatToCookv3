@@ -74,6 +74,8 @@ describe('PlanReviewPage', () => {
       planned_date: '2099-08-04',
       meal_type: 'dinner',
       servings: 3,
+      carb_choice: 'white_rice',   // Josh's carb side: editing a meal keeps its carb choice (default white rice)
+      include_carb: true,
       diner_profile_ids: [diner.id],
     });
     expect(component.editor).toBeUndefined();

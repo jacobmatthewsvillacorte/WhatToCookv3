@@ -62,9 +62,9 @@ class MealPlanBatchController extends Controller
                 $childPlan = $familyId ? $childPlanner->plan($profiles, $date, $data['child_meal_modes'] ?? []) : null;
                 $profilesForDay = $familyId ? $profiles : collect([$ownProfile]);
                 $recipes = $ranker->rank($catalog, $profilesForDay, $pantry, $history, $data, $chosen, $date);
-                if ($familyId) {
-                    $recipes = $recipes->filter(fn (Recipe $candidate) => $this->hasProteinAndVegetables($candidate));
-                }
+                // Low-sugar diners get protein + vegetable dishes only; other households keep every safe recipe.
+                $lowSugarDay = $this->lowSugar()->hasLowSugarDiner($profilesForDay);
+                $recipes = $recipes->filter(fn (Recipe $candidate) => $this->lowSugar()->allows($candidate, $lowSugarDay))->values();
                 if ($recipes->isEmpty()) {
                     throw ValidationException::withMessages(['recipes' => ["No safe recipes are available for {$dateKey} and its selected diners."]]);
                 }
@@ -97,14 +97,14 @@ class MealPlanBatchController extends Controller
                         'diner_profile_ids' => $dinerIds ?: null,
                         'child_meal_plan' => $childPlan,
                         'selection_reason' => $why,
-                        'secondary_dish' => $familyId ? $this->secondaryDish($recipe) : null,
+                        'secondary_dish' => $familyId ? $this->secondaryDishFor($recipe) : null,
                         'carb_choice' => 'white_rice',
                         'include_carb' => true,
-                        'carb_side' => $familyId ? $this->carbSide($profilesForDay) : null,
+                        'carb_side' => $familyId ? $this->lowSugar()->carbSide($profilesForDay) : null,
                         'estimated_carbs' => $recipe->carbs === null
                             ? 'Unavailable from current recipe nutrition data; selected carb side is not included.'
                             : 'Main dish estimate: about '.$recipe->carbs.' g per serving; selected carb side is not included.',
-                        'diabetic_friendly_note' => $familyId && $this->hasLowSugarDiner($profilesForDay)
+                        'diabetic_friendly_note' => $familyId && $this->lowSugar()->hasLowSugarDiner($profilesForDay)
                             ? 'Meals are filtered to avoid obvious sugary ingredients. Carb suggestions are general options, not medical advice; follow your care team’s guidance.'
                             : null,
                     ]);
@@ -167,7 +167,7 @@ class MealPlanBatchController extends Controller
         if ($familyId) {
             $profiles = HouseholdProfile::selectableForFamily($familyId)->whereIn('id', $diners)->get();
             $choice = $data['carb_choice'] ?? $mealPlan->carb_choice ?? 'white_rice';
-            $freshSide = $this->carbSide($profiles, $choice);
+            $freshSide = $this->lowSugar()->carbSide($profiles, $choice);
             $existingInclusion = collect($mealPlan->carb_side['per_member'] ?? [])->keyBy('member_profile_id');
             foreach ($freshSide['per_member'] as &$memberOption) {
                 if (isset($existingInclusion[$memberOption['member_profile_id']]['included'])) {
@@ -191,7 +191,7 @@ class MealPlanBatchController extends Controller
                 unset($memberOption);
             }
             $data['carb_side'] = $freshSide;
-            $data['diabetic_friendly_note'] = $this->hasLowSugarDiner($profiles)
+            $data['diabetic_friendly_note'] = $this->lowSugar()->hasLowSugarDiner($profiles)
                 ? 'Meals are filtered to avoid obvious sugary ingredients. Carb suggestions are general options, not medical advice; follow your care team’s guidance.'
                 : null;
         }
@@ -199,7 +199,7 @@ class MealPlanBatchController extends Controller
         // One lookup in the cached catalogue (ingredients already loaded) instead of two queries.
         $selectedRecipe = \App\Services\RecipeCatalog::all()->firstWhere('id', $recipeId);
         if ($familyId) {
-            $data['secondary_dish'] = $this->secondaryDish($selectedRecipe);
+            $data['secondary_dish'] = $this->secondaryDishFor($selectedRecipe);
         }
         if (array_key_exists('recipe_id', $data) || ! $mealPlan->estimated_carbs) {
             $data['estimated_carbs'] = $selectedRecipe?->carbs === null
@@ -404,13 +404,8 @@ class MealPlanBatchController extends Controller
                         $requirements[$key] ??= ['name' => $carb['name'], 'unit' => $normalised['unit'], 'required_quantity' => 0.0, 'needs_review' => false, 'substitutes' => []];
                         $requirements[$key]['required_quantity'] += $normalised['quantity'];
                     }
-                } elseif (! $plan->carb_side) {
-                    $carb = ['name' => 'white rice', 'quantity' => 1, 'unit' => 'cup'];
-                    $normalised = $this->normaliseRequirement($carb['name'], $carb['unit'], $carb['quantity'] * $this->servingEquivalent($plan));
-                    $key = $normalised['key'];
-                    $requirements[$key] ??= ['name' => $carb['name'], 'unit' => $normalised['unit'], 'required_quantity' => 0.0, 'needs_review' => false, 'substitutes' => []];
-                    $requirements[$key]['required_quantity'] += $normalised['quantity'];
                 }
+                // Plans without a chosen family carb side (e.g. personal plans) add no carb to shortages.
             }
         }
         $items = collect($requirements)->map(function (array $requirement) use ($matcher, $pantry) {
@@ -433,113 +428,11 @@ class MealPlanBatchController extends Controller
         ];
     }
 
-    private function carbSide($profiles, string $choice = 'white_rice'): array
-    {
-        $labels = [
-            'white_rice' => ['1 cup steamed rice', '1 cup steamed rice'],
-            'brown_rice' => ['1 cup steamed brown rice', '1/2 cup steamed brown rice'],
-            'quinoa' => ['1 cup cooked quinoa', '1/2 cup cooked quinoa'],
-            'sweet_potato' => ['1 medium kamote', '1/2 medium kamote'],
-            'potato' => ['1 medium potato', '1/2 medium potato'],
-            'corn' => ['1 ear of corn', '1/2 ear of corn'],
-        ];
-        [$regularCarb, $lowerCarb] = $labels[$choice] ?? $labels['white_rice'];
 
-        return [
-            'default' => $regularCarb,
-            'optional' => true,
-            'per_member' => $profiles->map(function (HouseholdProfile $profile) use ($regularCarb, $lowerCarb) {
-                $restricted = $this->isLowSugarProfile($profile);
 
-                return [
-                    'member_profile_id' => $profile->id,
-                    'member' => $profile->name,
-                    'carb' => $restricted
-                        ? $lowerCarb.' or skip and add extra vegetables'
-                        : $regularCarb,
-                    'optional' => true,
-                    'diabetic_friendly' => $restricted,
-                    'included' => true,
-                ];
-            })->values()->all(),
-        ];
-    }
 
-    private function secondaryDish(?Recipe $main): array
-    {
-        $mainIngredients = $main?->ingredients->pluck('name')->map(fn ($name) => strtolower((string) $name))->all() ?? [];
-        $instructions = strtolower(($main?->name ?? '').' '.($main?->instructions ?? ''));
-        $mainMethod = match (true) {
-            str_contains($instructions, 'grill'), str_contains($instructions, 'inasal') => 'grill',
-            str_contains($instructions, 'fry'), str_contains($instructions, 'pan-fry') => 'fry',
-            str_contains($instructions, 'kinilaw'), str_contains($instructions, 'raw') => 'no_cook',
-            str_contains($instructions, 'steam') => 'steam',
-            str_contains($instructions, 'boil'), str_contains($instructions, 'simmer') => 'boil',
-            str_contains($instructions, 'saute'), str_contains($instructions, 'sauté'), str_contains($instructions, 'stir-fry') => 'saute',
-            default => 'other',
-        };
-        $dishes = [
-            ['name' => 'Ensaladang Pipino at Kamatis', 'type' => 'salad', 'main_ingredient' => 'cucumber', 'method' => 'no_cook', 'ingredients' => [['name' => 'cucumber', 'quantity' => '1', 'unit' => 'pc'], ['name' => 'tomatoes', 'quantity' => '2', 'unit' => 'pcs'], ['name' => 'red onion', 'quantity' => '1/4', 'unit' => 'pc'], ['name' => 'calamansi', 'quantity' => '2', 'unit' => 'pcs']], 'steps' => ['Wash and slice the cucumber, tomatoes, and onion.', 'Toss with calamansi juice and serve chilled.']],
-            ['name' => 'Steamed Pechay', 'type' => 'vegetable', 'main_ingredient' => 'pechay', 'method' => 'steam', 'ingredients' => [['name' => 'pechay', 'quantity' => '1', 'unit' => 'bundle'], ['name' => 'garlic', 'quantity' => '2', 'unit' => 'cloves']], 'steps' => ['Wash the pechay and trim the ends.', 'Steam until just tender, then top with chopped garlic.']],
-            ['name' => 'Nilagang Sayote at Karot', 'type' => 'vegetable soup', 'main_ingredient' => 'sayote', 'method' => 'boil', 'ingredients' => [['name' => 'sayote', 'quantity' => '1', 'unit' => 'pc'], ['name' => 'carrot', 'quantity' => '1', 'unit' => 'pc'], ['name' => 'water', 'quantity' => '3', 'unit' => 'cups']], 'steps' => ['Slice the sayote and carrot.', 'Boil in water until tender and season lightly with salt.']],
-            ['name' => 'Ginisang Kangkong', 'type' => 'vegetable', 'main_ingredient' => 'kangkong', 'method' => 'saute', 'ingredients' => [['name' => 'kangkong', 'quantity' => '1', 'unit' => 'bundle'], ['name' => 'garlic', 'quantity' => '3', 'unit' => 'cloves'], ['name' => 'water', 'quantity' => '2', 'unit' => 'tbsp']], 'steps' => ['Wash and cut the kangkong.', 'Soften garlic in a pan, add kangkong and water, then cover until just wilted.']],
-            ['name' => 'Grilled Talong', 'type' => 'vegetable', 'main_ingredient' => 'eggplant', 'method' => 'grill', 'ingredients' => [['name' => 'eggplant', 'quantity' => '2', 'unit' => 'pcs'], ['name' => 'calamansi', 'quantity' => '2', 'unit' => 'pcs']], 'steps' => ['Grill the eggplants until soft and lightly charred.', 'Cool, peel, and serve with calamansi.']],
-            ['name' => 'Ensaladang Papaya', 'type' => 'salad', 'main_ingredient' => 'green papaya', 'method' => 'no_cook', 'ingredients' => [['name' => 'green papaya', 'quantity' => '1/2', 'unit' => 'pc'], ['name' => 'tomatoes', 'quantity' => '1', 'unit' => 'pc'], ['name' => 'calamansi', 'quantity' => '3', 'unit' => 'pcs']], 'steps' => ['Peel and shred the green papaya, then slice the tomato.', 'Toss with calamansi juice and serve fresh.']],
-            ['name' => 'Ensaladang Labanos', 'type' => 'salad', 'main_ingredient' => 'radish', 'method' => 'no_cook', 'ingredients' => [['name' => 'radish', 'quantity' => '1', 'unit' => 'pc'], ['name' => 'tomatoes', 'quantity' => '1', 'unit' => 'pc'], ['name' => 'cane vinegar', 'quantity' => '2', 'unit' => 'tbsp']], 'steps' => ['Thinly slice the radish and tomato.', 'Toss with vinegar and a pinch of salt, then chill briefly.']],
-            ['name' => 'Steamed Kalabasa', 'type' => 'vegetable', 'main_ingredient' => 'squash', 'method' => 'steam', 'ingredients' => [['name' => 'squash', 'quantity' => '400', 'unit' => 'g'], ['name' => 'garlic', 'quantity' => '2', 'unit' => 'cloves']], 'steps' => ['Cut the squash into serving pieces.', 'Steam until tender and finish with chopped garlic.']],
-            ['name' => 'Steamed Okra', 'type' => 'vegetable', 'main_ingredient' => 'okra', 'method' => 'steam', 'ingredients' => [['name' => 'okra', 'quantity' => '250', 'unit' => 'g'], ['name' => 'calamansi', 'quantity' => '2', 'unit' => 'pcs']], 'steps' => ['Wash the okra and trim the stems.', 'Steam until tender and serve with calamansi.']],
-            ['name' => 'Sabaw na Upo at Kamatis', 'type' => 'vegetable soup', 'main_ingredient' => 'upo', 'method' => 'boil', 'ingredients' => [['name' => 'upo', 'quantity' => '300', 'unit' => 'g'], ['name' => 'tomatoes', 'quantity' => '2', 'unit' => 'pcs'], ['name' => 'water', 'quantity' => '3', 'unit' => 'cups']], 'steps' => ['Peel and slice the upo; chop the tomatoes.', 'Simmer in water until the upo is tender and season lightly.']],
-            ['name' => 'Nilagang Repolyo at Karot', 'type' => 'vegetable soup', 'main_ingredient' => 'cabbage', 'method' => 'boil', 'ingredients' => [['name' => 'cabbage', 'quantity' => '1/4', 'unit' => 'head'], ['name' => 'carrot', 'quantity' => '1', 'unit' => 'pc'], ['name' => 'water', 'quantity' => '3', 'unit' => 'cups']], 'steps' => ['Slice the cabbage and carrot.', 'Boil until tender and season lightly with salt.']],
-            ['name' => 'Ginisang Repolyo', 'type' => 'vegetable', 'main_ingredient' => 'cabbage', 'method' => 'saute', 'ingredients' => [['name' => 'cabbage', 'quantity' => '1/2', 'unit' => 'head'], ['name' => 'garlic', 'quantity' => '3', 'unit' => 'cloves'], ['name' => 'water', 'quantity' => '2', 'unit' => 'tbsp']], 'steps' => ['Slice the cabbage and mince the garlic.', 'Soften the garlic in a pan, add cabbage and water, then cook until just tender.']],
-            ['name' => 'Ginisang Ampalaya', 'type' => 'vegetable', 'main_ingredient' => 'ampalaya', 'method' => 'saute', 'ingredients' => [['name' => 'ampalaya', 'quantity' => '1', 'unit' => 'pc'], ['name' => 'onion', 'quantity' => '1/2', 'unit' => 'pc'], ['name' => 'tomatoes', 'quantity' => '1', 'unit' => 'pc']], 'steps' => ['Halve and thinly slice the ampalaya; rinse if desired.', 'Saute onion and tomato, add ampalaya, and cook until tender-crisp.']],
-            ['name' => 'Inihaw na Talong', 'type' => 'vegetable', 'main_ingredient' => 'eggplant', 'method' => 'grill', 'ingredients' => [['name' => 'eggplant', 'quantity' => '2', 'unit' => 'pcs'], ['name' => 'tomatoes', 'quantity' => '1', 'unit' => 'pc']], 'steps' => ['Grill the eggplants until soft and lightly charred.', 'Peel, chop, and serve with sliced tomato.']],
-        ];
-        $preferredMethods = match ($mainMethod) {
-            'grill', 'fry', 'saute' => ['boil', 'no_cook', 'steam'],
-            'boil' => ['no_cook', 'steam', 'saute'],
-            'no_cook' => ['steam', 'boil', 'saute'],
-            'steam' => ['saute', 'no_cook', 'boil'],
-            default => ['no_cook', 'steam', 'boil', 'saute'],
-        };
-        usort($dishes, fn (array $a, array $b) => array_search($a['method'], $preferredMethods, true) <=> array_search($b['method'], $preferredMethods, true));
-        foreach ($dishes as $dish) {
-            $overlapsMainIngredient = collect($mainIngredients)->contains(fn ($name) => str_contains($name, $dish['main_ingredient']));
-            if ($dish['method'] !== $mainMethod && ! $overlapsMainIngredient) {
-                unset($dish['main_ingredient'], $dish['method']);
-                return $dish;
-            }
-        }
-        return ['name' => 'Ensaladang Pipino at Kamatis', 'type' => 'salad', 'ingredients' => [['name' => 'cucumber', 'quantity' => '1', 'unit' => 'pc'], ['name' => 'tomatoes', 'quantity' => '2', 'unit' => 'pcs']], 'steps' => ['Wash and slice the vegetables.', 'Toss together and serve fresh.']];
-    }
 
-    private function hasLowSugarDiner($profiles): bool
-    {
-        return $profiles->contains(fn (HouseholdProfile $profile) => $this->isLowSugarProfile($profile));
-    }
 
-    private function isLowSugarProfile(HouseholdProfile $profile): bool
-    {
-        $legacy = collect($profile->health_conditions ?? [])->map(fn ($value) => strtolower((string) $value));
-        return in_array($profile->health_condition, ['diabetic', 'low_sugar'], true)
-            || $legacy->contains(fn ($value) => str_contains($value, 'diabet') || str_contains($value, 'low sugar'));
-    }
-
-    private function hasProteinAndVegetables(Recipe $recipe): bool
-    {
-        $names = $recipe->ingredients->pluck('name')->map(fn ($name) => strtolower((string) $name));
-        $hasProtein = $names->contains(fn ($name) => preg_match('/chicken|pork|beef|oxtail|fish|bangus|tilapia|salmon|tuna|shrimp|egg|tofu|beans|mung|lentil/', $name));
-        $hasVegetable = $names->contains(fn ($name) => preg_match('/kangkong|spinach|papaya|radish|labanos|eggplant|string beans|green beans|tomato|carrot|cabbage|cauliflower|snow peas|squash|malunggay|taro leaves|broccoli|ampalaya|pechay|bok choy|okra|chayote|sayote|upo/', $name));
-        $containsStapleCarb = $names->contains(fn ($name) => preg_match('/\brace\b|noodle|pasta|pandesal|bread|potato|corn|sweet potato|\bbanana\b(?! blossom)/', $name));
-
-        return $hasProtein && $hasVegetable && ! $containsStapleCarb;
-    }
-
-    private function hasSugaryItems(Recipe $recipe): bool
-    {
-        return $recipe->ingredients->pluck('name')->push($recipe->name)->contains(
-            fn ($name) => preg_match('/(?<!free )\b(sugar|honey|syrup|sweetened|condensed milk|soft drink|soda|dessert|cake|candy|sweet and sour|sweet chili|teriyaki|ketchup|barbecue sauce|bbq sauce)\b/i', (string) $name),
-        );
-    }
 
     private function generationData(Request $request): array
     {
@@ -663,12 +556,12 @@ class MealPlanBatchController extends Controller
             ['0-5_months', '6-11_months', '12-23_months', '2-5_years'],
             true,
         ));
+        $lowSugarDiner = $this->lowSugar()->hasLowSugarDiner($profiles);
 
         return \App\Services\RecipeCatalog::all()
             ->filter(fn (Recipe $recipe) => $this->foodSafety->recipeIsSafe($recipe, $profiles))
             ->filter(fn (Recipe $recipe) => ! $hasYoungChild || ! $this->hasYoungChildConflict($recipe))
-            ->filter(fn (Recipe $recipe) => ! $familyId || $this->hasProteinAndVegetables($recipe))
-            ->filter(fn (Recipe $recipe) => ! $familyId || ! $this->hasLowSugarDiner($profiles) || ! $this->hasSugaryItems($recipe))
+            ->filter(fn (Recipe $recipe) => $this->lowSugar()->allows($recipe, $lowSugarDiner))
             ->map(function (Recipe $recipe) use ($likes, $dislikes, $pantryNames) {
             $terms = $recipe->ingredients->pluck('name')->push($recipe->name)->map(fn ($value) => strtolower($value));
             $hits = $recipe->ingredients->filter(fn ($ingredient) => $pantryNames->contains(fn ($item) => str_contains($item, strtolower($ingredient->name)) || str_contains(strtolower($ingredient->name), $item)))->count();
