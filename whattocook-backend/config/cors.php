@@ -32,7 +32,9 @@ return [
 
     'exposed_headers' => [],
 
-    'max_age' => 0,
+    // Let browsers/WebViews reuse a preflight answer for 2 hours (Chrome's cap) instead of
+    // re-asking before every call. Only affects the OPTIONS handshake, never response bodies.
+    'max_age' => 7200,
 
     // Authentication uses a Bearer token, not a cross-site cookie.
     'supports_credentials' => false,

@@ -56,6 +56,21 @@ Building the result-cache key costs 3 fixed queries per request; `PerformanceBud
 4. **`whereDate` on `planned_date`** cannot use an index; see the gotcha in doc 10.
 5. **Sanctum** updates `last_used_at` on every authenticated request: a write per read on SQLite. On a production database it is cheap; on SQLite consider a throttled update.
 
+## Local development latency (fixed 2026-11-28)
+
+Every API call used to take ~500 ms locally, even `/api/logout`. None of it was our code:
+
+| Cause | Cost | Fix |
+|---|---|---|
+| PHP OPcache off: Laravel recompiled on every request | ~240 ms | `php.ini`: `zend_extension=opcache`, `opcache.enable_cli=1`, `opcache.revalidate_freq=2` |
+| `localhost` -> IPv6 `::1` first, then retry on IPv4 (Windows) | ~210 ms | Browser calls go through the `ng serve` proxy (`frontend/proxy.conf.json`) |
+| CORS preflight before every call (`max_age = 0`, app and API on different ports) | x2 requests | Proxy makes calls same-origin; `config/cors.php` `max_age = 7200` for the phone |
+| Rate limiter writing the SQLite `cache` table every request | small | `CACHE_STORE=file` in `.env` |
+| Config/route parsing each request | ~18 ms on `/up` (34 → 16 ms) | Optional: `./dev.ps1 -Fast` (`php artisan optimize`) |
+
+Result: ~460-500 ms per browser call (request + preflight) down to ~47-58 ms (about 9-10x), measured with HTTP-200-only timings spaced under the 60/min rate limit; response bodies verified byte-identical (12/12) and no schema change.
+Avoid `opcache.revalidate_freq=0` on Windows: it re-checks every file's timestamp per request (+50 ms).
+
 ## How to measure
 
 ```dotenv

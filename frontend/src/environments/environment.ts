@@ -4,8 +4,11 @@
 
 export const environment = {
   production: false,
-  // The phone and computer must be on the same Wi-Fi network for local Android testing.
-  apiBaseUrl: 'http://127.0.0.1:8000/api',
+  // Browser dev: same-origin '/api' is proxied by `ng serve` (proxy.conf.json) to Laravel on 127.0.0.1:8000.
+  // Same origin means no CORS preflight per call, and no slow localhost -> IPv6 fallback on Windows.
+  apiBaseUrl: '/api',
+  // Android device: must be the PC's Wi-Fi IP (on the phone, "localhost" is the phone itself).
+  // Start Laravel with: php artisan serve --host=0.0.0.0 --port=8000 (or ./dev.ps1 -Phone).
   androidApiBaseUrl: 'http://172.20.10.11:8000/api'
 };
 /*

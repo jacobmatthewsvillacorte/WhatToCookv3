@@ -28,6 +28,48 @@ describe('PantryPage', () => {
     fixture.detectChanges();
   });
 
+  it('does not send a second DELETE while the first is still in flight', () => {
+    const api = TestBed.inject(ApiService);
+    const pending = new Subject<unknown>();
+    const remove = spyOn(api, 'deletePantry').and.returnValue(pending);
+    spyOn(window, 'confirm').and.returnValue(true);
+    spyOn(component, 'loadPantryItems');
+    const item = { id: 94, name: 'Salt' } as any;
+
+    component.deletePantryItem(item);
+    component.deletePantryItem(item);   // e.g. list card and edit form, or an impatient double click
+
+    expect(remove).toHaveBeenCalledTimes(1);
+    expect(component.isDeleting(94)).toBeTrue();
+    pending.next({}); pending.complete();
+    expect(component.isDeleting(94)).toBeFalse();
+    expect(component.message).toBe('Pantry item deleted.');
+  });
+
+  it('treats a 404 on delete as already deleted instead of showing an error', () => {
+    const api = TestBed.inject(ApiService);
+    spyOn(api, 'deletePantry').and.returnValue(throwError(() => ({ status: 404 })));
+    spyOn(window, 'confirm').and.returnValue(true);
+    const reload = spyOn(component, 'loadPantryItems');
+
+    component.deletePantryItem({ id: 94, name: 'Salt' } as any);
+
+    expect(component.message).toBe('Pantry item deleted.');
+    expect(reload).toHaveBeenCalled();
+    expect(component.isDeleting(94)).toBeFalse();
+  });
+
+  it('still reports real delete failures', () => {
+    const api = TestBed.inject(ApiService);
+    spyOn(api, 'deletePantry').and.returnValue(throwError(() => ({ status: 500 })));
+    spyOn(window, 'confirm').and.returnValue(true);
+
+    component.deletePantryItem({ id: 7, name: 'Rice' } as any);
+
+    expect(component.message).toBe('Could not delete the pantry item.');
+    expect(component.isDeleting(7)).toBeFalse();
+  });
+
   it('should create', () => {
     expect(component).toBeTruthy();
   });

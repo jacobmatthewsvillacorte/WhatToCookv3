@@ -19,7 +19,13 @@ npm install
 npm start                      # http://localhost:4200
 ```
 
-The browser build talks to `http://127.0.0.1:8000/api` (`frontend/src/environments/environment.ts`).
+Or start both with one command from the repo root: `./dev.ps1` (browser), `./dev.ps1 -Phone` (Android over Wi-Fi), `./dev.ps1 -Fast` (adds Laravel caches).
+
+How the pieces connect:
+
+- **Browser:** open `http://localhost:4200`. The app calls `/api/...` on the same origin, and `ng serve` proxies it to Laravel on `127.0.0.1:8000` (`frontend/proxy.conf.json`). Same origin means no CORS preflight per call, and no slow `localhost`-to-IPv6 fallback on Windows.
+- **Android phone:** on the phone, `localhost` is the phone itself. Start Laravel with `php artisan serve --host=0.0.0.0 --port=8000` and set `androidApiBaseUrl` in `environment.ts` to `http://<your PC's Wi-Fi IP>:8000/api`. Android emulator: `http://10.0.2.2:8000/api`.
+- **Enable PHP OPcache** (`zend_extension=opcache`, `opcache.enable_cli=1` in `php.ini`). Without it every API call is ~250 ms slower on Windows. See [14-performance-budget.md](14-performance-budget.md).
 
 ## Run tests
 
