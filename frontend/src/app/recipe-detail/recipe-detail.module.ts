@@ -5,4 +5,5 @@ import { IonicModule } from '@ionic/angular';
 import { RecipeDetailPageRoutingModule } from './recipe-detail-routing.module';
 import { RecipeDetailPage } from './recipe-detail.page';
 import { StateComponent } from '../shared/state/state.component';
-@NgModule({ imports: [StateComponent, CommonModule, FormsModule, IonicModule, RecipeDetailPageRoutingModule], declarations: [RecipeDetailPage] }) export class RecipeDetailPageModule {}
+import { HealthBadgeComponent } from '../shared/health-badge/health-badge.component';
+@NgModule({ imports: [StateComponent, HealthBadgeComponent,CommonModule, FormsModule, IonicModule, RecipeDetailPageRoutingModule], declarations: [RecipeDetailPage] }) export class RecipeDetailPageModule {}

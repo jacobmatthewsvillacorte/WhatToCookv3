@@ -1,33 +1,34 @@
 <ion-content>
   <main class="page wtc-tab-page wtc-page--wide">
     <p class="wtc-notice" *ngIf="message" role="status">{{ message }}</p>
-    <app-state *ngIf="loading" kind="loading" heading="Loading your meal plan" message="Getting your meals, diners, and recipe options ready."></app-state>
+      <header class="planner-top">
+        <h1>Plan</h1>
+        <div class="planner-top__actions">
+          <ion-button fill="outline" size="small" (click)="openShoppingList()"><ion-icon slot="start" name="cart-outline" aria-hidden="true"></ion-icon>Grocery list</ion-button>
+          <ion-button fill="clear" size="small" (click)="load()" aria-label="Refresh planner"><ion-icon slot="icon-only" name="refresh-outline" aria-hidden="true"></ion-icon></ion-button>
+        </div>
+      </header>
+
+    <app-state *ngIf="loading" kind="loading" skeleton="plan" heading="Loading your meal plan" message="Getting your meals, diners, and recipe options ready."></app-state>
 
     <app-state *ngIf="!loading && loadError" kind="error" heading="We couldn't load your plan" [message]="loadError" actionLabel="Try again" (action)="load()"></app-state>
 
     <ng-container *ngIf="!loading && !loadError">
-      <section class="planner-heading">
-        <div class="planner-heading__copy"><p class="wtc-eyebrow wtc-eyebrow--brand">MEAL PLANNING</p><h1>Weekly plan</h1><p class="intro">See what is coming up, what your pantry can cover, and what to add to your grocery list.</p></div>
-        <ion-item lines="none" class="context-picker">
-          <ion-icon name="people-outline" slot="start"></ion-icon>
-          <ion-select label="Planning for" [(ngModel)]="contextId" (ionChange)="changeContext()">
-            <ion-select-option value="personal">My personal plan</ion-select-option>
-            <ion-select-option *ngFor="let family of families" [value]="family.id">{{ family.name }}</ion-select-option>
-          </ion-select>
-          <ion-button slot="end" fill="clear" size="small" (click)="load()" aria-label="Refresh planner" title="Refresh planner"><ion-icon name="refresh-outline"></ion-icon></ion-button>
-        </ion-item>
-      </section>
 
-      <section class="week-summary" aria-label="Current week">
-        <div><p class="wtc-eyebrow wtc-eyebrow--brand">THIS WEEK</p><h2>{{ periodLabel() }}</h2><p>{{ plannedMealCount }} planned meal{{ plannedMealCount === 1 ? '' : 's' }}</p></div>
-        <ion-button fill="clear" size="small" (click)="currentPeriod()">Today</ion-button>
-      </section>
+      <ion-select class="context-select" label="Planning for" labelPlacement="stacked" interface="action-sheet" [(ngModel)]="contextId" (ionChange)="changeContext()">
+        <ion-select-option value="personal">Just me</ion-select-option>
+        <ion-select-option *ngFor="let family of families" [value]="family.id">{{ family.name }}</ion-select-option>
+      </ion-select>
 
-      <div class="week-nav" aria-label="Week navigation">
-        <ion-button fill="clear" (click)="previousPeriod()" aria-label="Previous period"><ion-icon name="chevron-back-outline"></ion-icon></ion-button>
-        <span>Choose a day</span>
-        <ion-button fill="clear" (click)="nextPeriod()" aria-label="Next period"><ion-icon name="chevron-forward-outline"></ion-icon></ion-button>
-      </div>
+      <!-- One week header: previous / range + count / next, with Today. Replaces three stacked boxes. -->
+      <section class="week-bar" aria-label="Week">
+        <ion-button fill="clear" (click)="previousPeriod()" aria-label="Previous week"><ion-icon slot="icon-only" name="chevron-back-outline" aria-hidden="true"></ion-icon></ion-button>
+        <div class="week-bar__label">
+          <h2>{{ periodLabel() }}</h2>
+          <p>{{ plannedMealCount }} meal{{ plannedMealCount === 1 ? '' : 's' }} planned · <button type="button" class="today-link" (click)="currentPeriod()">Today</button></p>
+        </div>
+        <ion-button fill="clear" (click)="nextPeriod()" aria-label="Next week"><ion-icon slot="icon-only" name="chevron-forward-outline" aria-hidden="true"></ion-icon></ion-button>
+      </section>
 
       <div class="day-navigator" role="tablist" aria-label="Days in this week">
         <button *ngFor="let day of days" type="button" role="tab" aria-controls="selected-day-agenda" [attr.aria-selected]="dateOnly(day) === dateOnly(selectedDay || day)" [attr.tabindex]="dateOnly(day) === dateOnly(selectedDay || day) ? 0 : -1" [class.is-selected]="dateOnly(day) === dateOnly(selectedDay || day)" [class.has-plans]="plannedCount(day) > 0" (click)="selectDay(day)">
@@ -35,21 +36,16 @@
         </button>
       </div>
 
-      <section class="week-actions" aria-label="Weekly plan actions">
-        <p><ion-icon name="leaf-outline" aria-hidden="true"></ion-icon> Pantry readiness updates from each meal's ingredient check.</p>
-        <ion-button fill="outline" size="small" (click)="openShoppingList()"><ion-icon slot="start" name="cart-outline"></ion-icon>Grocery list</ion-button>
-      </section>
-
       <p class="wtc-notice wtc-notice--warning" *ngIf="household && !diners.length">Add diner profiles in Family before scheduling shared meals.</p>
 
       <section id="selected-day-agenda" class="agenda" *ngIf="selectedDay && !showAllPlannedDays" role="tabpanel" aria-label="Selected day agenda">
-        <header><div><p class="wtc-eyebrow wtc-eyebrow--brand">SELECTED DAY</p><h2>{{ selectedDayLabel(selectedDay) }}</h2></div><ion-badge *ngIf="selectedDayPlans.length" color="success">{{ selectedDayPlans.length }} planned</ion-badge></header>
+        <header><div><h2>{{ selectedDayLabel(selectedDay) }}</h2></div><ion-badge *ngIf="selectedDayPlans.length" color="success">{{ selectedDayPlans.length }} planned</ion-badge></header>
         <div class="slot" *ngFor="let type of mealTypes">
             <span class="meal-type">{{ type }}</span>
             <ng-container *ngIf="planFor(selectedDay, type) as plan; else addMeal">
               <button type="button" class="planned" (click)="openSlot(selectedDay, type, plan)">
                 <strong>{{ recipeName(plan) }}</strong>
-                <small *ngIf="plan.secondary_dish">Secondary dish: {{ plan.secondary_dish.name }}</small>
+                <small *ngIf="plan.secondary_dish">With {{ plan.secondary_dish.name }}</small>
                 <small>{{ servingsFor(plan) }} servings · {{ dinersFor(plan) }} · {{ plan.include_carb === false ? 'No carb side' : 'With ' + carbLabel(plan.carb_choice) }}</small>
                 <span class="readiness" [class]="'readiness readiness--' + readiness(plan)"><ion-icon [name]="readiness(plan) === 'ready' ? 'checkmark-circle' : readiness(plan) === 'attention' ? 'cart-outline' : readiness(plan) === 'cooked' ? 'checkmark-done-outline' : 'help-circle-outline'"></ion-icon>{{ readinessLabel(plan) }}</span>
               </button>
@@ -118,13 +114,13 @@
         </ion-item>
         <ion-item><ion-input label="Servings" labelPlacement="stacked" type="number" min="1" [(ngModel)]="draft.servings"></ion-input></ion-item>
         <ion-item><ion-select label="Optional carbohydrate side" labelPlacement="stacked" [(ngModel)]="draft.carbChoice" [disabled]="!draft.includeCarb"><ion-select-option *ngFor="let option of carbChoices" [value]="option.value">{{ option.label }}</ion-select-option></ion-select></ion-item>
-        <ion-item><ion-checkbox slot="start" [(ngModel)]="draft.includeCarb"></ion-checkbox><ion-label>Include carbohydrate side</ion-label></ion-item>
+        <ion-item><ion-checkbox slot="start" [(ngModel)]="draft.includeCarb" aria-label="Include carbohydrate side"></ion-checkbox><ion-label>Include carbohydrate side</ion-label></ion-item>
       </ion-list>
       <ng-container *ngIf="household">
         <h2>Who is eating?</h2>
         <ion-list>
           <ion-item *ngFor="let diner of diners">
-            <ion-checkbox slot="start" [checked]="draft.dinerIds.includes(diner.id)" (ionChange)="toggleDiner(diner.id)"></ion-checkbox>
+            <ion-checkbox slot="start" [checked]="draft.dinerIds.includes(diner.id)" (ionChange)="toggleDiner(diner.id)" [attr.aria-label]="diner.name + ' is eating'"></ion-checkbox>
             <ion-label>{{ diner.name }}<p *ngIf="diner.relation">{{ diner.relation }}</p></ion-label>
           </ion-item>
         </ion-list>

@@ -133,6 +133,27 @@ describe('PlanSetupPage', () => {
     expect(api.generateMealPlanBatch).not.toHaveBeenCalled();
   });
 
+  it('moves the end date with the start date, keeping the chosen plan length', () => {
+    component.startDate = '2099-08-03';
+    component.setPlanLength(2);
+    expect(component.endDate).toBe('2099-08-16');
+
+    component.startDate = '2099-09-01';
+    component.onStartDateChanged();
+
+    expect(component.endDate).toBe('2099-09-14');
+
+    // A hand-picked end date survives a start change, unless it would end before the start.
+    component.endDate = '2099-09-20';
+    component.onEndDateChanged();
+    component.startDate = '2099-09-05';
+    component.onStartDateChanged();
+    expect(component.endDate).toBe('2099-09-20');
+    component.startDate = '2099-09-25';
+    component.onStartDateChanged();
+    expect(component.endDate).toBe('2099-10-08');
+  });
+
   it('uses Filipino catalogue planning inputs without legacy cuisine or equipment fields for a personal plan', () => {
     component.startDate = '2099-08-03';
     component.endDate = '2099-08-03';

@@ -146,6 +146,9 @@
   flex: 1;
 }
 
+/* Names are stored as typed ("cabbage"); show them capitalised without changing the data. */
+.item-copy h3::first-letter { text-transform: uppercase; }
+
 .item-copy h3 {
   overflow: hidden;
   margin: 0 0 2px;
@@ -182,7 +185,7 @@
   margin: 0;
 }
 
-.freshness-actions, .expired-actions {
+.freshness-actions {
   display: flex;
   flex-basis: 100%;
   align-items: center;
@@ -195,7 +198,7 @@
   justify-content: space-between;
 }
 
-.freshness-actions ion-button, .expired-actions ion-button {
+.freshness-actions ion-button {
   --padding-start: 9px;
   --padding-end: 9px;
 }
@@ -442,7 +445,7 @@
 }
 
 .inventory-section {
-  margin-top: 3.5rem;
+  margin-top: var(--wtc-space-8);
 }
 
 .pantry-card {
@@ -450,3 +453,190 @@
   border-radius: var(--wtc-radius-lg);
   box-shadow: none;
 }
+
+// ============================================================================
+// Add / edit sheet (redo 2026-11-28): a real bottom sheet over a dimmed page.
+// Quick add tiles first (scan, speak, receipt), then the manual form with the
+// ingredient name first and one compact quantity stepper.
+// ============================================================================
+.sheet-backdrop {
+  position: fixed;
+  z-index: 19;
+  inset: 0;
+  background: rgba(30, 26, 24, 0.42);
+}
+
+.add-sheet {
+  z-index: 20;
+  max-height: 88vh;
+  padding: var(--wtc-space-2) var(--wtc-space-5) calc(var(--wtc-space-5) + env(safe-area-inset-bottom));
+  box-shadow: 0 -12px 40px rgba(0, 0, 0, 0.18);
+}
+
+.sheet-grabber {
+  width: 40px;
+  height: 5px;
+  margin: 0 auto var(--wtc-space-3);
+  border-radius: var(--wtc-radius-pill);
+  background: var(--wtc-color-border-strong);
+}
+
+.sheet-heading {
+  align-items: center;
+  h2 { margin: 0; font-family: var(--wtc-font-family-display); font-size: var(--wtc-font-size-xl); color: var(--wtc-color-text); }
+}
+
+.sheet-intro { margin: var(--wtc-space-1) 0 var(--wtc-space-4); color: var(--wtc-color-text-muted); font-size: var(--wtc-font-size-sm); }
+
+.input-methods { gap: var(--wtc-space-3); }
+
+.method {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  min-height: 6.5rem;
+  padding: var(--wtc-space-4) var(--wtc-space-2) var(--wtc-space-3);
+  border: 1px solid var(--wtc-color-border);
+  border-radius: var(--wtc-radius-lg);
+  background: var(--wtc-color-surface-muted);
+  color: var(--wtc-color-text);
+  font: inherit;
+  cursor: pointer;
+  transition: border-color .15s ease, background-color .15s ease;
+
+  ion-icon {
+    width: 2.5rem;
+    height: 2.5rem;
+    margin-bottom: var(--wtc-space-1);
+    padding: 0.55rem;
+    border-radius: var(--wtc-radius-pill);
+    background: var(--wtc-color-surface);
+    color: var(--wtc-color-primary);
+  }
+  strong { font-size: var(--wtc-font-size-sm); }
+  span { color: var(--wtc-color-text); font-size: var(--wtc-font-size-xs); }
+
+  &:hover:not(:disabled) { border-color: var(--wtc-color-primary); }
+  &:focus-visible { outline: none; box-shadow: var(--wtc-focus-ring); }
+  &:disabled { opacity: .55; cursor: default; }
+  &.is-recording { border-color: var(--wtc-color-danger); background: var(--wtc-color-danger-soft); }
+  &.is-recording ion-icon { color: var(--wtc-color-danger); }
+}
+
+.processing { display: flex; align-items: center; gap: var(--wtc-space-2); margin: var(--wtc-space-3) 0 0; color: var(--wtc-color-text-muted); font-size: var(--wtc-font-size-sm); }
+
+.manual-heading { margin: var(--wtc-space-5) 0 var(--wtc-space-1); }
+.manual-heading p { color: var(--wtc-color-text-muted); letter-spacing: var(--wtc-letter-spacing-label); }
+
+.qty-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: end;
+  gap: var(--wtc-space-3);
+  margin-top: var(--wtc-space-3);
+
+  ion-select { margin-top: 0; min-height: 3.25rem; }
+}
+
+.sheet-message { margin: var(--wtc-space-2) 0 var(--wtc-space-3); }
+.sheet-close { min-width: 44px; min-height: 44px; }
+#add-sheet-title:focus { outline: none; }
+#pantry-confirmation h3:focus { outline: none; }
+
+.field-label { display: block; margin: 0 0 6px var(--wtc-space-1); color: var(--wtc-color-text-muted); font-size: var(--wtc-font-size-xs); font-weight: 600; }
+
+/* One control: [ − ] 1 [ + ], 48px tall like the other fields. */
+.stepper {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) 44px;
+  align-items: center;
+  height: 3.25rem;
+  border: 1px solid var(--wtc-color-border-strong);
+  border-radius: var(--wtc-radius-md);
+  background: var(--wtc-color-surface);
+  overflow: hidden;
+
+  button {
+    display: grid;
+    place-items: center;
+    height: 100%;
+    border: 0;
+    background: transparent;
+    color: var(--wtc-color-primary);
+    font-size: 1.2rem;
+    cursor: pointer;
+
+    &:focus-visible { outline: 3px solid var(--wtc-color-primary); outline-offset: -3px; }
+    &:active { background: var(--wtc-color-primary-soft); }
+  }
+
+  /* The stepper is the field: drop the global outlined-input box inside it. */
+  ion-input {
+    margin: 0 !important;
+    min-height: 0;
+    --background: transparent;
+    --border-width: 0;
+    --border-color: transparent;
+    --padding-start: 0;
+    --padding-end: 0;
+    --highlight-height: 0;
+    border: 0;
+    box-shadow: none !important;
+    text-align: center;
+    font-weight: 700;
+  }
+}
+
+.details-toggle {
+  display: flex;
+  align-items: center;
+  gap: var(--wtc-space-2);
+  width: 100%;
+  min-height: 44px;
+  margin-top: var(--wtc-space-3);
+  padding: 0 var(--wtc-space-1);
+  border: 0;
+  background: transparent;
+  color: var(--wtc-color-primary);
+  font: inherit;
+  font-size: var(--wtc-font-size-sm);
+  font-weight: 700;
+  text-align: left;
+  cursor: pointer;
+
+  span { flex: 1; }
+  small { color: var(--wtc-color-text-muted); font-weight: 500; }
+  &:focus-visible { outline: none; box-shadow: var(--wtc-focus-ring); border-radius: var(--wtc-radius-sm); }
+}
+
+.sheet-actions {
+  display: grid;
+  gap: var(--wtc-space-1);
+  margin-top: var(--wtc-space-4);
+
+  ion-button { margin: 0; --border-radius: var(--wtc-radius-md); min-height: 3rem; }
+}
+
+// --- Expired items: one bulk action per pantry ------------------------------
+.expired-banner {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--wtc-space-2) var(--wtc-space-3);
+  align-items: start;
+  margin-bottom: var(--wtc-space-3);
+  padding: var(--wtc-space-3) var(--wtc-space-4);
+  border: 1px solid var(--wtc-color-danger);
+  border-radius: var(--wtc-radius-md);
+  background: var(--wtc-color-danger-soft);
+
+  > ion-icon { margin-top: 2px; font-size: 1.25rem; color: var(--wtc-color-danger); }
+  p { margin: 0; color: var(--wtc-color-text); font-size: var(--wtc-font-size-sm); line-height: var(--wtc-line-height-body); }
+  strong { display: block; color: var(--wtc-color-danger); }
+  ion-button { grid-column: 2; justify-self: start; margin: 0; min-height: 44px; }
+}
+
+/* Expired rows are quieter, so fresh food stands out; the status still says "Expired" in words. */
+.pantry-card.is-expired { background: var(--wtc-color-surface-raised); }
+.pantry-card.is-expired .item-copy h3, .pantry-card.is-expired .item-copy p { color: var(--wtc-color-text-muted); }
+
+@media (prefers-reduced-motion: reduce) { .method { transition: none; } }

@@ -11,6 +11,8 @@ import { ApiService, Family } from '../services/api.service';
 import { AuthService } from '../services/auth.service';
 import { HouseholdContextService } from '../services/household-context.service';
 import { StateComponent } from '../shared/state/state.component';
+import { HealthBadgeComponent } from '../shared/health-badge/health-badge.component';
+import { CravingChipsComponent } from '../shared/craving-chips/craving-chips.component';
 
 describe('RecipesPage', () => {
   let component: RecipesPage;
@@ -19,7 +21,7 @@ describe('RecipesPage', () => {
   beforeEach(async () => {
     await TestBed.configureTestingModule({
       declarations: [RecipesPage],
-      imports: [StateComponent, IonicModule.forRoot(), FormsModule, HttpClientTestingModule, RouterTestingModule]
+      imports: [StateComponent, HealthBadgeComponent, CravingChipsComponent, IonicModule.forRoot(), FormsModule, HttpClientTestingModule, RouterTestingModule]
     }).compileComponents();
 
     fixture = TestBed.createComponent(RecipesPage);

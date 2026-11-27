@@ -2,6 +2,7 @@ import { Component } from '@angular/core';
 import { AuthService } from '../services/auth.service';
 import { ApiService, FamilyInvitation } from '../services/api.service';
 import { HouseholdContextService } from '../services/household-context.service';
+import { apiErrorMessage } from '../shared/errors';
 
 @Component({ selector: 'app-more', templateUrl: './more.page.html', styleUrls: ['./more.page.scss'], standalone: false })
 export class MorePage {
@@ -45,7 +46,7 @@ export class MorePage {
         this.invitations = this.invitations.filter(item => item.id !== invitation.id);
         this.message = `You joined ${family.name}. Your household pantry is ready.`;
       },
-      error: error => { this.accepting.delete(invitation.id); this.message = error?.error?.message || 'Could not accept this invitation.'; },
+      error: error => { this.accepting.delete(invitation.id); this.message = apiErrorMessage(error, 'Could not accept this invitation.'); },
     });
   }
 }

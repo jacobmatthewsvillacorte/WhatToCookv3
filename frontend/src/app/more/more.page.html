@@ -1,43 +1,55 @@
 <ion-content>
   <main class="page wtc-tab-page more-page" id="main-content">
-    <div class="profile">
-      <div class="avatar">{{ auth.user?.name?.slice(0, 1) || '?' }}</div>
-      <div>
-        <h1>{{ auth.user?.name }}</h1>
-        <p>{{ auth.user?.email }}</p>
-      </div>
-    </div>
+    <h1 class="more-title">More</h1>
 
-    <app-state *ngIf="loading" kind="loading" [compact]="true" message="Checking household invitations." spinnerLabel="Checking household invitations"></app-state>
+    <a class="profile-row" routerLink="/profile">
+      <span class="avatar" aria-hidden="true">{{ auth.user?.name?.slice(0, 1) || '?' }}</span>
+      <span class="profile-row__text"><strong>{{ auth.user?.name }}</strong><small>{{ auth.user?.email }}</small></span>
+      <span class="profile-row__hint">My profile</span>
+      <ion-icon name="chevron-forward" aria-hidden="true"></ion-icon>
+    </a>
 
+    <!-- No loading block for invitations: the section simply appears if there are any, so the menu doesn't jump. -->
     <app-state *ngIf="!loading && invitationsError" kind="error" [compact]="true" heading="Invitations are unavailable" [message]="invitationsError" actionLabel="Try again" (action)="loadInvitations()"></app-state>
 
-    <ion-card *ngIf="!loading && !invitationsError && invitations.length">
-      <ion-card-header>
-        <ion-card-title>Household invitations</ion-card-title>
-        <ion-card-subtitle>Accept to join a shared pantry and meal plan.</ion-card-subtitle>
-      </ion-card-header>
-      <ion-list>
-        <ion-item *ngFor="let invitation of invitations">
-          <ion-label><h2>{{ invitation.family.name }}</h2><p>Invited by {{ invitation.family.owner?.name || 'the household owner' }}</p></ion-label>
-          <ion-button slot="end" (click)="accept(invitation)" [disabled]="accepting.has(invitation.id)">{{ accepting.has(invitation.id) ? 'Joining…' : 'Accept' }}</ion-button>
-        </ion-item>
-      </ion-list>
-    </ion-card>
-
-    <app-state *ngIf="!loading && !invitationsError && !invitations.length" kind="empty" [compact]="true" iconName="mail-open-outline" message="No household invitations right now."></app-state>
+    <!-- Only shown when there is something to act on; an empty "no invitations" box was noise. -->
+    <section class="menu-group invitations" *ngIf="!loading && !invitationsError && invitations.length" aria-labelledby="invites-heading">
+      <h2 id="invites-heading">Household invitations</h2>
+      <div class="menu-card">
+        <div class="invite" *ngFor="let invitation of invitations">
+          <ion-icon name="mail-outline" aria-hidden="true"></ion-icon>
+          <span><strong>{{ invitation.family.name }}</strong><small>Invited by {{ invitation.family.owner?.name || 'the household owner' }}</small></span>
+          <ion-button size="small" (click)="accept(invitation)" [disabled]="accepting.has(invitation.id)">{{ accepting.has(invitation.id) ? 'Joining…' : 'Accept' }}</ion-button>
+        </div>
+      </div>
+    </section>
 
     <p *ngIf="message" class="wtc-notice" role="status" aria-live="polite">{{ message }}</p>
 
-    <ion-list inset="true" aria-label="Account and household options">
-      <ion-item button routerLink="/family"><ion-icon name="people-outline" slot="start"></ion-icon><ion-label>Family & members</ion-label><ion-icon name="chevron-forward" slot="end"></ion-icon></ion-item>
-      <ion-item button routerLink="/shopping-list"><ion-icon name="cart-outline" slot="start"></ion-icon><ion-label>Shopping list</ion-label><ion-icon name="chevron-forward" slot="end"></ion-icon></ion-item>
-      <ion-item button routerLink="/favorites"><ion-icon name="heart-outline" slot="start"></ion-icon><ion-label>Favorites</ion-label><ion-icon name="chevron-forward" slot="end"></ion-icon></ion-item>
-      <ion-item button routerLink="/meal-history"><ion-icon name="time-outline" slot="start"></ion-icon><ion-label>Meal history</ion-label><ion-icon name="chevron-forward" slot="end"></ion-icon></ion-item>
-      <ion-item button routerLink="/profile"><ion-icon name="person-outline" slot="start"></ion-icon><ion-label>My profile</ion-label><ion-icon name="chevron-forward" slot="end"></ion-icon></ion-item>
-      <ion-item button routerLink="/settings"><ion-icon name="settings-outline" slot="start"></ion-icon><ion-label>Settings & theme</ion-label><ion-icon name="chevron-forward" slot="end"></ion-icon></ion-item>
-    </ion-list>
+    <nav aria-label="Account and household options">
+      <section class="menu-group" aria-labelledby="household-heading">
+        <h2 id="household-heading">Household</h2>
+        <div class="menu-card">
+          <a class="menu-row" routerLink="/family"><span class="row-icon" aria-hidden="true"><ion-icon name="people-outline"></ion-icon></span><span>Family &amp; members<small>Diners, allergies, invite code</small></span><ion-icon class="chevron" name="chevron-forward" aria-hidden="true"></ion-icon></a>
+          <a class="menu-row" routerLink="/shopping-list"><span class="row-icon" aria-hidden="true"><ion-icon name="cart-outline"></ion-icon></span><span>Shopping list</span><ion-icon class="chevron" name="chevron-forward" aria-hidden="true"></ion-icon></a>
+        </div>
+      </section>
 
-    <ion-button expand="block" fill="outline" color="medium" (click)="auth.logout()">Sign out</ion-button>
+      <section class="menu-group" aria-labelledby="cooking-heading">
+        <h2 id="cooking-heading">Cooking</h2>
+        <div class="menu-card">
+          <a class="menu-row" routerLink="/favorites"><span class="row-icon" aria-hidden="true"><ion-icon name="heart-outline"></ion-icon></span><span>Favorites</span><ion-icon class="chevron" name="chevron-forward" aria-hidden="true"></ion-icon></a>
+          <a class="menu-row" routerLink="/meal-history"><span class="row-icon" aria-hidden="true"><ion-icon name="time-outline"></ion-icon></span><span>Meal history</span><ion-icon class="chevron" name="chevron-forward" aria-hidden="true"></ion-icon></a>
+        </div>
+      </section>
+
+      <section class="menu-group" aria-labelledby="app-heading">
+        <h2 id="app-heading">App</h2>
+        <div class="menu-card">
+          <a class="menu-row" routerLink="/settings"><span class="row-icon" aria-hidden="true"><ion-icon name="settings-outline"></ion-icon></span><span>Settings &amp; theme</span><ion-icon class="chevron" name="chevron-forward" aria-hidden="true"></ion-icon></a>
+          <button type="button" class="menu-row menu-row--danger" (click)="auth.logout()"><span class="row-icon" aria-hidden="true"><ion-icon name="log-out-outline"></ion-icon></span><span>Sign out</span></button>
+        </div>
+      </section>
+    </nav>
   </main>
 </ion-content>

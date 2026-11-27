@@ -21,23 +21,28 @@
       <button *ngIf="pantrySearch" type="button" (click)="pantrySearch = ''" aria-label="Clear pantry search"><ion-icon name="close-circle"></ion-icon></button>
     </div>
 
-    <div class="category-chips" aria-label="Filter pantry category">
-      <ion-chip *ngFor="let category of ['All', 'Produce', 'Protein', 'Grains', 'Dairy', 'Pantry']" [class.active]="selectedCategory === category" (click)="selectedCategory = category" tabindex="0" role="button">
-        {{ category }} <span>{{ categoryCount(category) }}</span>
+    <div class="category-chips" role="group" aria-label="Filter pantry category">
+      <ion-chip *ngFor="let category of ['All', 'Produce', 'Protein', 'Grains', 'Dairy', 'Pantry']" [class.active]="selectedCategory === category" (click)="selectedCategory = category" (keydown.enter)="selectedCategory = category" (keydown.space)="$event.preventDefault(); selectedCategory = category" [attr.aria-pressed]="selectedCategory === category" tabindex="0" role="button">
+        {{ category }} <span *ngIf="!loading">{{ categoryCount(category) }}</span>
       </ion-chip>
     </div>
 
-    <p class="wtc-notice" *ngIf="message" role="status">{{ message }}</p>
+    <p class="wtc-notice" *ngIf="message && !addPanelOpen" role="status">{{ message }}</p>
 
-    <app-state *ngIf="loading" kind="loading" heading="Loading your pantry" spinnerLabel="Loading pantry inventory"></app-state>
+    <app-state *ngIf="loading" kind="loading" skeleton="list" heading="Loading your pantry" spinnerLabel="Loading pantry inventory"></app-state>
     <app-state *ngIf="!loading && pantryLoadError" kind="error" heading="We couldn't load your pantry" [message]="pantryLoadError" actionLabel="Try again" (action)="loadFamilies()"></app-state>
 
     <ng-container *ngIf="!loading && !pantryLoadError">
       <ng-container *ngFor="let group of inventoryGroups()">
         <section class="inventory-section" *ngIf="inventoryVisible(group.key) && filteredItems(group.items).length">
-          <div class="wtc-section-heading"><div><h2>{{ group.title }}</h2><p>{{ group.shared ? 'Shared inventory' : 'Personal inventory' }}</p></div><div class="section-heading__actions"><ion-button *ngIf="expiredItems(group.items).length" fill="clear" size="small" color="danger" (click)="deleteExpiredItems(group.items)">Delete expired ({{ expiredItems(group.items).length }})</ion-button><span>{{ filteredItems(group.items).length }} items</span></div></div>
-          <article class="pantry-card" *ngFor="let item of filteredItems(group.items)" [class.attention]="stockState(item) === 'expiring'">
-            <div class="ingredient-icon" [class.warning]="stockState(item) !== 'good'"><ion-icon [name]="itemCategory(item) === 'Protein' ? 'fish-outline' : itemCategory(item) === 'Produce' ? 'leaf-outline' : 'basket-outline'"></ion-icon></div>
+          <div class="wtc-section-heading"><div><h2>{{ group.title }}</h2><p>{{ group.shared ? 'Shared inventory' : 'Personal inventory' }}</p></div><div class="section-heading__actions"><span>{{ filteredItems(group.items).length }} items</span></div></div>
+          <div class="expired-banner" *ngIf="expiredItems(group.items).length" role="status">
+            <ion-icon name="alert-circle-outline" aria-hidden="true"></ion-icon>
+            <p><strong>{{ expiredItems(group.items).length }} expired item{{ expiredItems(group.items).length === 1 ? '' : 's' }}</strong>Recipes and plans ignore them. Remove them to keep the list tidy.</p>
+            <ion-button size="small" fill="outline" color="danger" (click)="deleteExpiredItems(group.items)" [disabled]="removingExpired">{{ removingExpired ? 'Removing…' : 'Remove all' }}</ion-button>
+          </div>
+          <article class="pantry-card" *ngFor="let item of filteredItems(group.items)" [class.attention]="stockState(item) === 'expiring'" [class.is-expired]="isExpired(item)">
+            <div class="ingredient-icon" [class.warning]="stockState(item) !== 'good'"><ion-icon [name]="itemIcon(item)" aria-hidden="true"></ion-icon></div>
             <div class="item-copy"><h3>{{ item.name }}</h3><p>{{ item.quantity || item.quantity_value || '—' }} {{ item.unit || '' }}</p><span class="state" [class.low]="stockState(item) === 'low'" [class.expiring]="stockState(item) === 'expiring'"><ion-icon [name]="stockState(item) === 'good' ? 'checkmark-circle-outline' : 'alert-circle-outline'"></ion-icon>{{ stockLabel(item) }}</span></div>
             <ion-button fill="clear" size="small" (click)="edit(item)" [attr.aria-label]="'Edit ' + item.name"><ion-icon name="ellipsis-horizontal"></ion-icon></ion-button>
             <div class="freshness-actions" *ngIf="canMarkStillFresh(item)">
@@ -46,9 +51,6 @@
               </ion-button>
               <span>Sets expiry to tomorrow</span>
             </div>
-            <div class="expired-actions" *ngIf="isExpired(item)">
-              <ion-button size="small" fill="outline" color="danger" (click)="deletePantryItem(item)" [disabled]="isDeleting(item.id)"><ion-icon name="trash-outline" slot="start"></ion-icon>Delete expired item</ion-button>
-            </div>
           </article>
         </section>
       </ng-container>
@@ -56,34 +58,66 @@
       <section class="empty-results" *ngIf="!allPantryItems().length"><ion-icon name="basket-outline"></ion-icon><h2>Your pantry is empty</h2><p>Add ingredients to see them here.</p><ion-button (click)="startAdd()">Add your first item</ion-button></section>
     </ng-container>
 
-    <section class="add-sheet" *ngIf="addPanelOpen" aria-label="Add ingredient">
-      <div class="sheet-heading"><div><p class="wtc-eyebrow wtc-eyebrow--brand">PANTRY ITEM</p><h2>{{ editingId ? 'Edit ingredient' : 'Add ingredient' }}</h2></div><ion-button fill="clear" (click)="closeAddPanel()" aria-label="Close add ingredient"><ion-icon name="close-outline"></ion-icon></ion-button></div>
-      <p class="sheet-intro">Choose a quick input method, or add the details yourself. You will review before anything is saved.</p>
-
-      <div class="input-methods">
-        <ion-button fill="outline" (click)="scanBarcode()" [disabled]="processingInput || listening"><ion-icon name="barcode-outline" slot="start"></ion-icon>Scan barcode</ion-button>
-        <ion-button *ngIf="!listening" fill="outline" (click)="startVoice()" [disabled]="processingInput"><ion-icon name="mic-outline" slot="start"></ion-icon>Use voice</ion-button>
-        <ion-button *ngIf="listening" color="danger" (click)="stopVoice()"><ion-icon name="stop-circle-outline" slot="start"></ion-icon>Stop voice</ion-button>
-        <ion-button fill="outline" (click)="captureReceipt()" [disabled]="processingInput || listening"><ion-icon name="receipt-outline" slot="start"></ion-icon>Receipt</ion-button>
+    <div class="sheet-backdrop" *ngIf="addPanelOpen" (click)="closeAddPanel()" aria-hidden="true"></div>
+    <section class="add-sheet" *ngIf="addPanelOpen" role="dialog" aria-modal="true" aria-labelledby="add-sheet-title" (keydown)="onSheetKeydown($event)">
+      <div class="sheet-grabber" aria-hidden="true"></div>
+      <div class="sheet-heading">
+        <h2 id="add-sheet-title" tabindex="-1">{{ editingId ? 'Edit ingredient' : 'Add ingredient' }}</h2>
+        <ion-button class="sheet-close" fill="clear" (click)="closeAddPanel()" aria-label="Close"><ion-icon slot="icon-only" name="close-outline"></ion-icon></ion-button>
       </div>
+
+      <p class="wtc-notice sheet-message" *ngIf="message" role="status" aria-live="polite">{{ message }}</p>
+
+      <ng-container *ngIf="!editingId">
+        <p class="sheet-intro">Quick add, then check it. Nothing is saved until you confirm.</p>
+        <div class="input-methods" role="group" aria-label="Quick add">
+          <button type="button" class="method" (click)="scanBarcode()" [disabled]="processingInput || listening">
+            <ion-icon name="barcode-outline" aria-hidden="true"></ion-icon><strong>Scan</strong><span>Barcode</span>
+          </button>
+          <button type="button" class="method" *ngIf="!listening" (click)="startVoice()" [disabled]="processingInput">
+            <ion-icon name="mic-outline" aria-hidden="true"></ion-icon><strong>Speak</strong><span>“2 kg rice”</span>
+          </button>
+          <button type="button" class="method is-recording" *ngIf="listening" (click)="stopVoice()">
+            <ion-icon name="stop-circle-outline" aria-hidden="true"></ion-icon><strong>Stop</strong><span>Listening…</span>
+          </button>
+          <button type="button" class="method" (click)="captureReceipt()" [disabled]="processingInput || listening">
+            <ion-icon name="receipt-outline" aria-hidden="true"></ion-icon><strong>Receipt</strong><span>Take a photo</span>
+          </button>
+        </div>
+        <p class="processing" *ngIf="processingInput" role="status"><ion-spinner name="dots" aria-hidden="true"></ion-spinner>Reading your items…</p>
+      </ng-container>
 
       <section *ngIf="voiceReviewTranscript" class="review-box"><h3>Review what we heard</h3><ion-textarea [(ngModel)]="voiceReviewTranscript" placeholder="Your spoken items appear here" autoGrow="true"></ion-textarea><div><ion-button fill="clear" color="medium" (click)="discardVoiceTranscript()">Discard</ion-button><ion-button (click)="confirmVoiceTranscript()" [disabled]="processingInput || !voiceReviewTranscript.trim()">Confirm voice input</ion-button></div></section>
       <section *ngIf="pendingSuggestion" class="review-box"><p>Use “{{ pendingSuggestion.suggestion?.canonical_name }}” for “{{ form.name }}”?</p><ion-button size="small" (click)="confirmSuggestion()">Use suggestion</ion-button></section>
       <section *ngIf="rejectedCandidates.length" class="review-box rejected"><p>Some items could not be recognised. They were not added.</p><ion-button size="small" fill="outline" (click)="dismissRejected()">Dismiss</ion-button></section>
 
-      <section *ngIf="drafts.length" class="parsed-batch"><h3>Review detected items</h3><p>Only selected items will be added.</p><article *ngFor="let draft of drafts" [class.unselected]="!draft.selected"><ion-checkbox [(ngModel)]="draft.selected" [attr.aria-label]="'Include ' + draft.name"></ion-checkbox><ion-input [(ngModel)]="draft.name" label="Ingredient" labelPlacement="stacked"></ion-input><div class="draft-quantity"><ion-button fill="clear" size="small" (click)="adjustParsedQuantity(draft, -1)">−</ion-button><span>{{ draft.quantity }}</span><ion-button fill="clear" size="small" (click)="adjustParsedQuantity(draft, 1)">+</ion-button></div><ion-select [(ngModel)]="draft.unit" aria-label="Unit"><ion-select-option *ngFor="let unit of commonUnits" [value]="unit">{{ unit }}</ion-select-option></ion-select></article><ion-button expand="block" (click)="addParsedItems()" [disabled]="saving">{{ saving ? 'Adding…' : 'Add selected items' }}</ion-button></section>
+      <section *ngIf="drafts.length" class="parsed-batch"><h3>Review detected items</h3><p>Only selected items will be added.</p><article *ngFor="let draft of drafts" [class.unselected]="!draft.selected"><ion-checkbox [(ngModel)]="draft.selected" [attr.aria-label]="'Include ' + draft.name"></ion-checkbox><ion-input [(ngModel)]="draft.name" label="Ingredient" labelPlacement="stacked"></ion-input><div class="draft-quantity"><ion-button fill="clear" size="small" (click)="adjustParsedQuantity(draft, -1)" [attr.aria-label]="'Decrease ' + draft.name + ' quantity'">−</ion-button><span>{{ draft.quantity }}</span><ion-button fill="clear" size="small" (click)="adjustParsedQuantity(draft, 1)" [attr.aria-label]="'Increase ' + draft.name + ' quantity'">+</ion-button></div><ion-select [(ngModel)]="draft.unit" aria-label="Unit"><ion-select-option *ngFor="let unit of commonUnits" [value]="unit">{{ unit }}</ion-select-option></ion-select></article><ion-button expand="block" (click)="addParsedItems()" [disabled]="saving">{{ saving ? 'Adding…' : 'Add selected items' }}</ion-button></section>
 
-      <div class="manual-heading"><span></span><p>or add manually</p><span></span></div>
-      <ion-select [(ngModel)]="form.family_id" label="Add to" labelPlacement="stacked" interface="action-sheet"><ion-select-option [value]="null">My personal pantry</ion-select-option><ion-select-option *ngFor="let family of families" [value]="family.id">{{ family.name }} shared pantry</ion-select-option></ion-select>
-      <ion-input [(ngModel)]="form.name" (ionInput)="suggestUnit()" label="Ingredient name" labelPlacement="stacked" placeholder="e.g. Coconut milk"></ion-input>
+      <div class="manual-heading" *ngIf="!editingId"><span></span><p>or type it</p><span></span></div>
+      <ion-input [(ngModel)]="form.name" (ionInput)="suggestUnit()" label="Ingredient" labelPlacement="stacked" placeholder="e.g. Coconut milk"></ion-input>
       <p *ngIf="ingredientValidationError" class="wtc-notice wtc-notice--danger" role="alert">{{ ingredientValidationError }}</p>
-      <div class="form-row"><div class="quantity-stepper"><ion-label>Quantity</ion-label><div><ion-button fill="outline" size="small" (click)="adjustQuantity(-1)">−</ion-button><ion-input [(ngModel)]="form.quantity" inputmode="decimal" aria-label="Quantity"></ion-input><ion-button fill="outline" size="small" (click)="adjustQuantity(1)">+</ion-button></div></div><ion-select [(ngModel)]="form.unit" label="Unit" labelPlacement="stacked" placeholder="Choose a unit"><ion-select-option *ngFor="let unit of commonUnits" [value]="unit">{{ unit }}</ion-select-option></ion-select></div>
-      <ion-button fill="clear" size="small" (click)="showAdvancedDetails = !showAdvancedDetails">{{ showAdvancedDetails ? 'Hide optional details' : 'Add expiry and storage details' }}</ion-button>
+      <div class="qty-row">
+        <div class="qty-field">
+          <span class="field-label" id="qty-label">Quantity</span>
+          <div class="stepper" role="group" aria-labelledby="qty-label">
+            <button type="button" (click)="adjustQuantity(-1)" aria-label="Decrease quantity"><ion-icon name="remove-outline" aria-hidden="true"></ion-icon></button>
+            <ion-input [(ngModel)]="form.quantity" inputmode="decimal" aria-label="Quantity"></ion-input>
+            <button type="button" (click)="adjustQuantity(1)" aria-label="Increase quantity"><ion-icon name="add-outline" aria-hidden="true"></ion-icon></button>
+          </div>
+        </div>
+        <div class="qty-field"><span class="field-label" id="unit-label">Unit</span><ion-select [(ngModel)]="form.unit" aria-labelledby="unit-label" placeholder="Choose" interface="action-sheet" justify="space-between"><ion-select-option *ngFor="let unit of commonUnits" [value]="unit">{{ unit }}</ion-select-option></ion-select></div>
+      </div>
+      <ion-select [(ngModel)]="form.family_id" label="Add to" labelPlacement="stacked" interface="action-sheet"><ion-select-option [value]="null">My personal pantry</ion-select-option><ion-select-option *ngFor="let family of families" [value]="family.id">{{ family.name }} shared pantry</ion-select-option></ion-select>
+      <button type="button" class="details-toggle" (click)="showAdvancedDetails = !showAdvancedDetails" [attr.aria-expanded]="showAdvancedDetails">
+        <ion-icon name="calendar-outline" aria-hidden="true"></ion-icon><span>Expiry date and storage <small>(optional)</small></span><ion-icon [name]="showAdvancedDetails ? 'chevron-up-outline' : 'chevron-down-outline'" aria-hidden="true"></ion-icon>
+      </button>
       <ng-container *ngIf="showAdvancedDetails"><div class="form-row"><ion-input [(ngModel)]="form.purchase_date" label="Purchase date" labelPlacement="stacked" type="date"></ion-input><ion-input [(ngModel)]="form.expiry_date" label="Expiry date" labelPlacement="stacked" type="date"></ion-input></div><ion-select [(ngModel)]="form.storage_type" label="Storage" labelPlacement="stacked"><ion-select-option value="room_temperature">Room temperature</ion-select-option><ion-select-option value="refrigerated">Refrigerated</ion-select-option><ion-select-option value="frozen">Frozen</ion-select-option><ion-select-option value="unknown">Unknown</ion-select-option></ion-select></ng-container>
-      <ion-button expand="block" (click)="requestSavePantryItem()" [disabled]="saving || processingInput">{{ editingId ? 'Review changes' : 'Review & add' }}</ion-button>
-      <ion-button *ngIf="editingId" expand="block" fill="outline" color="danger" (click)="deleteEditingPantryItem()" [disabled]="saving || isDeleting(editingId)">Delete ingredient</ion-button>
+      <div class="sheet-actions">
+        <ion-button expand="block" (click)="requestSavePantryItem()" [disabled]="saving || processingInput">{{ editingId ? 'Review changes' : 'Review & add' }}</ion-button>
+        <ion-button *ngIf="editingId" expand="block" fill="clear" color="danger" (click)="deleteEditingPantryItem()" [disabled]="saving || isDeleting(editingId)"><ion-icon name="trash-outline" slot="start" aria-hidden="true"></ion-icon>Delete ingredient</ion-button>
+      </div>
 
-      <section *ngIf="confirmingPantryAdd" class="confirmation-card"><h3>Confirm pantry details</h3><dl><div><dt>Ingredient</dt><dd>{{ form.name }}</dd></div><div><dt>Quantity</dt><dd>{{ form.quantity }} {{ form.unit }}</dd></div><div><dt>Pantry</dt><dd>{{ pantryScopeLabel() }}</dd></div></dl><ion-button expand="block" (click)="confirmSavePantryItem()" [disabled]="saving">Confirm & add</ion-button><ion-button expand="block" fill="clear" (click)="cancelPantryConfirmation()">Back to edit</ion-button></section>
+      <section *ngIf="confirmingPantryAdd" class="confirmation-card" id="pantry-confirmation"><h3 tabindex="-1">Confirm pantry details</h3><dl><div><dt>Ingredient</dt><dd>{{ form.name }}</dd></div><div><dt>Quantity</dt><dd>{{ form.quantity }} {{ form.unit }}</dd></div><div><dt>Pantry</dt><dd>{{ pantryScopeLabel() }}</dd></div></dl><ion-button expand="block" (click)="confirmSavePantryItem()" [disabled]="saving">{{ editingId ? 'Confirm & save' : 'Confirm & add' }}</ion-button><ion-button expand="block" fill="clear" (click)="cancelPantryConfirmation()">Back to edit</ion-button></section>
     </section>
   </main>
 </ion-content>

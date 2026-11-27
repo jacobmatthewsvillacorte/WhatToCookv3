@@ -10,6 +10,9 @@ import { ApiService, Family } from '../services/api.service';
 import { HouseholdContextService } from '../services/household-context.service';
 import { AuthService } from '../services/auth.service';
 import { StateComponent } from '../shared/state/state.component';
+import { HealthBadgeComponent } from '../shared/health-badge/health-badge.component';
+import { CravingChipsComponent } from '../shared/craving-chips/craving-chips.component';
+import { Recommendation } from '../services/api.service';
 
 describe('DashboardPage', () => {
   let component: DashboardPage;
@@ -18,7 +21,7 @@ describe('DashboardPage', () => {
   beforeEach(async () => {
     await TestBed.configureTestingModule({
       declarations: [DashboardPage],
-      imports: [StateComponent, IonicModule.forRoot(), FormsModule, HttpClientTestingModule]
+      imports: [StateComponent, HealthBadgeComponent, CravingChipsComponent, IonicModule.forRoot(), FormsModule, HttpClientTestingModule]
     }).compileComponents();
 
     fixture = TestBed.createComponent(DashboardPage);
@@ -49,6 +52,62 @@ describe('DashboardPage', () => {
     expect(page.families.map(item => item.name)).toEqual(['Santos', 'Reyes']);
     expect(page.sharedItems(family.id).map(item => item.name)).toEqual(['Rice']);
     expect(page.sharedItems(secondFamily.id).map(item => item.name)).toEqual(['Eggs']);
+  });
+
+  it('ranks ideas by craving, counts each craving, and keeps the craving across a refresh', () => {
+    const rec = (id: number, name: string, match: number, score: number, tags: Recommendation['tags']): Recommendation => ({
+      recipe: { id, name }, match_percentage: match, available_ingredients: [], missing_ingredients: [], health: { grade: 'B', score, reasons: [] }, tags,
+    });
+    const api = jasmine.createSpyObj<ApiService>('ApiService', ['pantry', 'recommendations']);
+    Object.defineProperty(api, 'hasToken', { value: true });
+    api.pantry.and.returnValue(of([]));
+    api.recommendations.and.returnValue(of({
+      recommendations: [rec(1, 'Adobo', 100, 23, ['comfort']), rec(2, 'Chopsuey', 60, 83, ['quick', 'use_it_up'])],
+      expiring_items: [{ name: 'cabbage', expiry_date: '2026-11-29', days_left: 1 }],
+    }));
+    const context = jasmine.createSpyObj<HouseholdContextService>('HouseholdContextService', ['refresh']);
+    context.refresh.and.returnValue(of({ userId: 1, families: [], activeFamily: null }));
+    const page = new DashboardPage(api, context, jasmine.createSpyObj('Router', ['navigate']), jasmine.createSpyObj('AlertController', ['create']), { user: { id: 1 } } as AuthService);
+
+    page.loadDashboardData();
+    // For you = half pantry match, half health: Chopsuey 71.5 beats Adobo 61.5 despite Adobo's full pantry.
+    expect(page.topPick?.recipe.name).toBe('Chopsuey');
+    page.setCraving('healthiest');
+    expect(page.ideas.map(item => item.recipe.name)).toEqual(['Chopsuey', 'Adobo']);
+    page.setCraving('use_it_up');
+    expect(page.ideas.map(item => item.recipe.name)).toEqual(['Chopsuey']);
+    expect(page.cravingCounts).toEqual(jasmine.objectContaining({ use_it_up: 1, comfort: 1, quick: 1, light: 0 }));
+    expect(page.expiringItems.length).toBe(1);
+
+    page.loadDashboardData();
+    expect(page.craving).toBe('use_it_up');
+    expect(page.ideas.length).toBe(1);
+  });
+
+  it('opens one servings prompt for a quick double tap on Cook now, so only one meal is created', async () => {
+    const alerts = jasmine.createSpyObj('AlertController', ['create']);
+    let dismiss!: () => void;
+    const alert = { present: () => Promise.resolve(), onDidDismiss: () => new Promise<void>(resolve => dismiss = resolve) };
+    alerts.create.and.returnValue(Promise.resolve(alert));
+    const api = jasmine.createSpyObj<ApiService>('ApiService', ['createMealPlan']);
+    const page = new DashboardPage(api, jasmine.createSpyObj('HouseholdContextService', ['refresh']), jasmine.createSpyObj('Router', ['navigate']), alerts, { user: { id: 1 } } as AuthService);
+    const item: Recommendation = { recipe: { id: 5, name: 'Tinola' }, match_percentage: 50, available_ingredients: [], missing_ingredients: [] };
+    const tap = () => page.cookRecommendation(new Event('click'), item);
+
+    const first = tap();
+    await tap();
+    await Promise.resolve();
+    dismiss();
+    await first;
+
+    expect(alerts.create).toHaveBeenCalledTimes(1);
+    expect(api.createMealPlan).not.toHaveBeenCalled(); // prompt dismissed without a value
+    // After cancelling, Cook now works again.
+    const again = tap();
+    await Promise.resolve(); await Promise.resolve();
+    expect(alerts.create).toHaveBeenCalledTimes(2);
+    dismiss();
+    await again;
   });
 
   it('switches the recommendation scope without combining pantry boundaries', () => {

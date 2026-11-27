@@ -4,48 +4,47 @@
       <div>
         <p class="wtc-eyebrow">Cook from what you have</p>
         <h1>Discover recipes</h1>
-        <p>Find dishes that fit your pantry, time, and cooking mood.</p>
       </div>
       <ion-button fill="clear" (click)="loadRecipeDiscovery()" aria-label="Refresh recipes" title="Refresh recipes">
         <ion-icon name="refresh-outline" slot="icon-only"></ion-icon>
       </ion-button>
     </header>
 
-    <section class="cooking-scope" aria-label="Cooking pantry">
-      <ion-item lines="none">
-        <ion-icon name="restaurant-outline" slot="start" aria-hidden="true"></ion-icon>
-        <ion-select label="Cooking with" labelPlacement="stacked" [(ngModel)]="cookingScope" (ionChange)="changeCookingScope()">
-          <ion-select-option value="personal">My personal pantry</ion-select-option>
-          <ion-select-option *ngFor="let family of families" [value]="family.id">{{ family.name }} shared pantry</ion-select-option>
-        </ion-select>
-      </ion-item>
-      <p>{{ cookingScopeDescription }}</p>
-    </section>
+    <section class="discovery-controls" aria-label="Search and filter recipes">
+      <ion-select class="scope-select" label="Cooking with" labelPlacement="stacked" interface="action-sheet" [(ngModel)]="cookingScope" (ionChange)="changeCookingScope()">
+        <ion-select-option value="personal">My personal pantry</ion-select-option>
+        <ion-select-option *ngFor="let family of families" [value]="family.id">{{ family.name }} shared pantry</ion-select-option>
+      </ion-select>
+      <p class="scope-note">{{ cookingScopeDescription }}</p>
 
-    <section class="recipe-search" aria-label="Search and filter recipes">
-      <ion-item class="search" lines="none">
-        <ion-icon name="search-outline" slot="start" aria-hidden="true"></ion-icon>
-        <ion-input label="Search a dish or ingredient" labelPlacement="stacked" [(ngModel)]="searchTerm" (ngModelChange)="onSearchChanged()" [clearInput]="true"></ion-input>
-      </ion-item>
-      <div class="filters">
-        <ion-item><ion-select label="Meal" [(ngModel)]="mealType" (ionChange)="applyFilters()"><ion-select-option value="">Any meal</ion-select-option><ion-select-option value="breakfast">Breakfast</ion-select-option><ion-select-option value="lunch">Lunch</ion-select-option><ion-select-option value="dinner">Dinner</ion-select-option></ion-select></ion-item>
-        <ion-item><ion-select label="Difficulty" [(ngModel)]="difficulty" (ionChange)="applyFilters()"><ion-select-option value="">Any level</ion-select-option><ion-select-option value="easy">Easy</ion-select-option><ion-select-option value="medium">Medium</ion-select-option><ion-select-option value="hard">Hard</ion-select-option></ion-select></ion-item>
-        <ion-item><ion-select label="Total time" [(ngModel)]="maxTime" (ionChange)="applyFilters()"><ion-select-option [value]="undefined">Any time</ion-select-option><ion-select-option [value]="30">30 min or less</ion-select-option><ion-select-option [value]="60">1 hour or less</ion-select-option></ion-select></ion-item>
+      <div class="search-row">
+        <ion-searchbar aria-label="Search recipes" placeholder="Dish or ingredient" [(ngModel)]="searchTerm" (ionInput)="onSearchChanged()" (ionClear)="onSearchChanged()" [debounce]="0"></ion-searchbar>
+        <ion-button fill="outline" class="filter-toggle" (click)="showFilters = !showFilters" [attr.aria-expanded]="showFilters" aria-controls="recipe-filters">
+          <ion-icon name="options-outline" slot="start" aria-hidden="true"></ion-icon>Filters<span class="filter-count" *ngIf="activeFilterCount"> ({{ activeFilterCount }})</span>
+        </ion-button>
       </div>
+      <div class="filters" id="recipe-filters" [hidden]="!showFilters">
+        <ion-select label="Meal" labelPlacement="stacked" interface="popover" [(ngModel)]="mealType" (ionChange)="applyFilters()"><ion-select-option value="">Any meal</ion-select-option><ion-select-option value="breakfast">Breakfast</ion-select-option><ion-select-option value="lunch">Lunch</ion-select-option><ion-select-option value="dinner">Dinner</ion-select-option></ion-select>
+        <ion-select label="Difficulty" labelPlacement="stacked" interface="popover" [(ngModel)]="difficulty" (ionChange)="applyFilters()"><ion-select-option value="">Any level</ion-select-option><ion-select-option value="easy">Easy</ion-select-option><ion-select-option value="medium">Medium</ion-select-option><ion-select-option value="hard">Hard</ion-select-option></ion-select>
+        <ion-select label="Total time" labelPlacement="stacked" interface="popover" [(ngModel)]="maxTime" (ionChange)="applyFilters()"><ion-select-option [value]="0">Any time</ion-select-option><ion-select-option [value]="30">30 min or less</ion-select-option><ion-select-option [value]="60">1 hour or less</ion-select-option></ion-select>
+        <ion-button fill="clear" size="small" *ngIf="activeFilterCount" (click)="clearFilters()">Clear filters</ion-button>
+      </div>
+
+      <app-craving-chips [value]="craving" allLabel="All recipes" (valueChange)="setCraving($event)"></app-craving-chips>
     </section>
 
     <p class="wtc-notice" *ngIf="message" role="status">{{ message }}</p>
 
-    <app-state *ngIf="loading" kind="loading" heading="Finding recipes for you" message="Checking your pantry and active filters." spinnerLabel="Loading recipes"></app-state>
+    <app-state *ngIf="loading" kind="loading" skeleton="stack" heading="Finding recipes for you" message="Checking your pantry and active filters." spinnerLabel="Loading recipes"></app-state>
     <app-state *ngIf="!loading && searchError" kind="error" heading="Recipes are unavailable" [message]="searchError" actionLabel="Try again" (action)="loadRecipeDiscovery()"></app-state>
 
     <ng-container *ngIf="!loading && !searchError">
       <section class="recipe-results" aria-label="Recipe results">
         <article class="recipe-card" *ngFor="let item of recipes">
           <button class="recipe-card__image-button" type="button" (click)="showRecipeDetails(item)" [attr.aria-label]="'View ' + item.recipe.name">
-            <img class="recipe-image" [src]="recipeImage(item)" [alt]="item.recipe.name" (error)="useFallbackImage($event)">
-            <ion-badge class="match-badge"><ion-icon name="leaf-outline" aria-hidden="true"></ion-icon>{{ item.match_percentage }}% match</ion-badge>
+            <img class="recipe-image" [src]="recipeImage(item)" alt="" (error)="useFallbackImage($event)">
           </button>
+          <app-health-badge class="image-badge" [health]="item.health"></app-health-badge>
           <div class="recipe-card__body">
             <div class="recipe-card__title-row">
               <div><p class="recipe-card__type" *ngIf="item.recipe.meal_type">{{ item.recipe.meal_type }}</p><h2>{{ item.recipe.name }}</h2></div>
@@ -53,17 +52,21 @@
                 <ion-icon slot="icon-only" [name]="favorites.has(item.recipe.id) ? 'heart' : 'heart-outline'"></ion-icon>
               </ion-button>
             </div>
-            <div class="recipe-meta"><span><ion-icon name="time-outline" aria-hidden="true"></ion-icon>{{ (item.recipe.prep_time || 0) + (item.recipe.cook_time || 0) }} min</span><span><ion-icon name="people-outline" aria-hidden="true"></ion-icon>{{ item.recipe.servings || 2 }} servings</span><span *ngIf="item.recipe.difficulty"><ion-icon name="flame-outline" aria-hidden="true"></ion-icon>{{ item.recipe.difficulty }}</span></div>
+            <div class="recipe-meta"><span><ion-icon name="time-outline" aria-hidden="true"></ion-icon>{{ (item.recipe.prep_time || 0) + (item.recipe.cook_time || 0) }} min</span><span><ion-icon name="people-outline" aria-hidden="true"></ion-icon>{{ item.recipe.servings || 2 }} servings</span><span *ngIf="item.recipe.difficulty"><ion-icon name="flame-outline" aria-hidden="true"></ion-icon>{{ item.recipe.difficulty }}</span><span><ion-icon name="basket-outline" aria-hidden="true"></ion-icon>{{ pantryLine(item) }}</span></div>
             <p class="recipe-card__description" *ngIf="item.recipe.description">{{ item.recipe.description }}</p>
-            <p *ngIf="item.missing_ingredients.length" class="ingredient-status ingredient-status--missing"><ion-icon name="basket-outline" aria-hidden="true"></ion-icon><span><strong>Still needed:</strong> <ng-container *ngFor="let ingredient of item.missing_ingredients; let last = last">{{ ingredient.name }}{{ last ? '' : ', ' }}</ng-container></span></p>
+            <p *ngIf="item.missing_ingredients.length" class="ingredient-status ingredient-status--missing"><ion-icon name="basket-outline" aria-hidden="true"></ion-icon><span><strong>Still needed:</strong>&nbsp;<ng-container *ngFor="let ingredient of item.missing_ingredients; let last = last">{{ ingredient.name }}{{ last ? '' : ', ' }}</ng-container></span></p>
             <p *ngIf="item.needs_review_ingredients?.length" class="ingredient-status ingredient-status--review"><ion-icon name="help-circle-outline" aria-hidden="true"></ion-icon><span>Confirm {{ item.needs_review_ingredients?.length }} pantry item{{ item.needs_review_ingredients?.length === 1 ? '' : 's' }} to improve this match.</span></p>
             <p *ngIf="!item.missing_ingredients.length && !item.needs_review_ingredients?.length" class="ingredient-status ingredient-status--ready"><ion-icon name="checkmark-circle-outline" aria-hidden="true"></ion-icon>You have everything you need.</p>
             <div class="recipe-card__actions"><ion-button size="small" (click)="showRecipeDetails(item)">View recipe</ion-button><ion-button color="primary" size="small" (click)="cookNow(item)" [disabled]="!!startingRecipeId"><ion-icon name="restaurant-outline" slot="start"></ion-icon>{{ startingRecipeId === item.recipe.id ? 'Starting…' : 'Cook now' }}</ion-button><ion-button *ngIf="item.missing_ingredients.length" fill="outline" size="small" (click)="addMissingIngredientsToShoppingList(item)">Add to list</ion-button><ion-button *ngIf="item.needs_review_ingredients?.[0]?.package_items?.length" fill="clear" size="small" (click)="openPackageConfirmation(item.needs_review_ingredients![0])">Set package conversion</ion-button></div>
+            <p class="wtc-notice wtc-notice--danger" *ngIf="cookError?.recipeId === item.recipe.id" role="alert">{{ cookError?.message }}</p>
           </div>
         </article>
       </section>
-      <app-state *ngIf="!recipes.length" kind="empty" iconName="restaurant-outline" heading="No safe recipes found" message="Try changing the filters or search terms."></app-state>
+      <app-state *ngIf="!recipes.length" kind="empty" iconName="restaurant-outline" heading="No recipes found" [message]="emptyMessage">
+        <ion-button fill="outline" *ngIf="craving !== 'for_you'" (click)="setCraving('for_you')">Show all recipes</ion-button>
+      </app-state>
       <ion-button class="load-more" *ngIf="hasMore" expand="block" fill="outline" (click)="loadMore()" [disabled]="loadingMore">{{ loadingMore ? 'Loading…' : 'Load more recipes' }}</ion-button>
+      <p class="health-note" *ngIf="recipes.length">Health grades are general guidance from each recipe’s nutrition per serving, not medical advice.</p>
     </ng-container>
   </main>
 </ion-content>

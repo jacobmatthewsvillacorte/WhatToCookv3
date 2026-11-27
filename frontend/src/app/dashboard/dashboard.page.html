@@ -1,102 +1,135 @@
 <ion-content>
-  <div class="page wtc-tab-page">
-    <app-state *ngIf="loading" kind="loading" heading="Getting your kitchen ready" message="Loading your pantry and meal ideas." spinnerLabel="Loading your kitchen overview"></app-state>
+  <div class="page wtc-tab-page home">
+      <header class="home-intro">
+        <div>
+          <p class="wtc-eyebrow">{{ greeting }}, {{ auth.user?.name || 'there' }}</p>
+          <h1>What are you craving today?</h1>
+        </div>
+        <ion-button fill="clear" size="small" (click)="loadDashboardData()" aria-label="Refresh Home">
+          <ion-icon slot="icon-only" name="refresh-outline"></ion-icon>
+        </ion-button>
+      </header>
+
+    <app-state *ngIf="loading" kind="loading" skeleton="cards" heading="Getting your kitchen ready" message="Loading your pantry and meal ideas." spinnerLabel="Loading your kitchen overview"></app-state>
 
     <app-state *ngIf="!loading && error" kind="error" heading="We couldn’t load Home" [message]="error" actionLabel="Try again" (action)="loadDashboardData()"></app-state>
 
     <ng-container *ngIf="!loading && !error">
-      <section class="dashboard-intro">
-        <div>
-          <p class="wtc-eyebrow">{{ greeting }}, {{ auth.user?.name || 'there' }}</p>
-          <h1>What’s happening in your kitchen today?</h1>
-        </div>
-        <ion-button fill="clear" size="small" (click)="loadDashboardData()" aria-label="Refresh dashboard">
-          <ion-icon slot="icon-only" name="refresh-outline"></ion-icon>
-        </ion-button>
-      </section>
 
-      <section class="household-switcher" aria-label="Recipe recommendation selection">
-        <ion-icon name="people-outline" aria-hidden="true"></ion-icon>
-        <ion-select [(ngModel)]="householdScope" (ionChange)="changeHousehold()" label="Recipe suggestions for" labelPlacement="stacked" interface="action-sheet">
-          <ion-select-option value="personal">My personal pantry</ion-select-option>
+      <section class="household-switcher" aria-label="Who are you cooking for">
+        <ion-select [(ngModel)]="householdScope" (ionChange)="changeHousehold()" label="Cooking for" labelPlacement="stacked" interface="action-sheet">
+          <ion-select-option value="personal">Just me (personal pantry)</ion-select-option>
           <ion-select-option *ngFor="let family of families" [value]="family.id">{{ family.name }} household</ion-select-option>
         </ion-select>
-        <a routerLink="/family" aria-label="Manage households"><ion-icon name="settings-outline"></ion-icon></a>
-      </section>
-      <p class="scope-note">Your pantry overview below always includes your personal pantry and every shared pantry you belong to.</p>
-
-      <p class="load-notice" *ngIf="notice" role="status"><ion-icon name="information-circle-outline"></ion-icon>{{ notice }}</p>
-
-      <section class="dashboard-section pantry-overview">
-        <div class="wtc-section-heading">
-          <div><p class="wtc-eyebrow">Pantry overview</p><h2>At a glance</h2></div>
-          <a routerLink="/tabs/pantry">Manage pantry</a>
-        </div>
-        <div class="pantry-grid">
-          <a class="pantry-card pantry-card--personal" routerLink="/tabs/pantry">
-            <ion-icon name="person-outline" aria-hidden="true"></ion-icon>
-            <span>Personal pantry</span>
-            <strong>{{ personalItems.length }}</strong>
-            <small>item{{ personalItems.length === 1 ? '' : 's' }} on hand</small>
-            <p [class.is-clear]="!attention(personalItems).length">{{ attention(personalItems).length ? attention(personalItems).length + ' need attention' : 'All caught up' }}</p>
-          </a>
-          <a class="pantry-card pantry-card--shared" routerLink="/tabs/pantry" *ngFor="let family of families">
-            <ion-icon name="people-outline" aria-hidden="true"></ion-icon>
-            <span>{{ family.name }} pantry</span>
-            <strong>{{ sharedItems(family.id).length }}</strong>
-            <small>shared item{{ sharedItems(family.id).length === 1 ? '' : 's' }}</small>
-            <p [class.is-clear]="!attention(sharedItems(family.id)).length">{{ attention(sharedItems(family.id)).length ? attention(sharedItems(family.id)).length + ' need attention' : 'All caught up' }}</p>
-          </a>
-          <ng-container *ngIf="!families.length">
-            <a class="pantry-card pantry-card--invite" routerLink="/family">
-              <ion-icon name="people-outline" aria-hidden="true"></ion-icon>
-              <span>Shared pantry</span>
-              <strong>—</strong>
-              <small>Join or create a household to share items</small>
-              <p>Manage households</p>
-            </a>
-          </ng-container>
-        </div>
+        <a routerLink="/family" aria-label="Manage households"><ion-icon name="settings-outline" aria-hidden="true"></ion-icon></a>
       </section>
 
-      <section class="dashboard-section" *ngIf="attention(overviewItems()).length">
+      <p class="load-notice" *ngIf="notice" role="status"><ion-icon name="information-circle-outline" aria-hidden="true"></ion-icon>{{ notice }}</p>
+
+      <!-- Meal ideas ------------------------------------------------------>
+      <section class="home-section ideas" id="meal-ideas" aria-labelledby="ideas-heading">
+        <h2 id="ideas-heading" class="wtc-visually-hidden">Meal ideas</h2>
+        <app-craving-chips [value]="craving" [counts]="cravingCounts" (valueChange)="setCraving($event)"></app-craving-chips>
+        <p class="ideas-context" aria-live="polite">{{ cravingLabel }} · based on {{ selectedPantryLabel }}</p>
+
+        <article class="top-pick" [class.top-pick--no-photo]="!pick.recipe.image_url" *ngIf="topPick as pick; else noIdeas">
+          <img *ngIf="pick.recipe.image_url" [src]="recipeImage(pick)" alt="" (error)="useFallbackImage($event)">
+          <div class="top-pick__body">
+            <div class="badges">
+              <app-health-badge [health]="pick.health"></app-health-badge>
+              <span class="badge badge--use" *ngIf="pick.uses_expiring?.length"><ion-icon name="hourglass-outline" aria-hidden="true"></ion-icon>Uses your {{ pick.uses_expiring!.join(', ') }}</span>
+            </div>
+            <h3><a class="stretched-link" [routerLink]="['/recipes', pick.recipe.id]">{{ pick.recipe.name }}</a></h3>
+            <p class="highlights" *ngIf="highlights(pick)">{{ highlights(pick) }}</p>
+            <p class="meta">
+              <span><ion-icon name="time-outline" aria-hidden="true"></ion-icon>{{ totalTime(pick) }} min</span>
+              <span><ion-icon name="basket-outline" aria-hidden="true"></ion-icon>{{ pantryLine(pick) }}</span>
+            </p>
+            <ion-button class="above-link" (click)="cookRecommendation($event, pick)" [disabled]="startingRecipeId === pick.recipe.id" [attr.aria-label]="'Cook now: ' + pick.recipe.name">
+              <ion-icon name="restaurant-outline" slot="start" aria-hidden="true"></ion-icon>{{ startingRecipeId === pick.recipe.id ? 'Starting…' : 'Cook now' }}
+            </ion-button>
+            <p class="wtc-notice wtc-notice--danger above-link" *ngIf="cookError?.recipeId === pick.recipe.id" role="alert">{{ cookError?.message }}</p>
+          </div>
+        </article>
+
+        <ng-template #noIdeas>
+          <app-state kind="empty" [compact]="true" iconName="restaurant-outline" heading="Nothing here yet" [message]="emptyIdeasMessage">
+            <ion-button fill="outline" *ngIf="craving !== 'for_you'" (click)="setCraving('for_you')">Show all ideas</ion-button>
+            <ion-button fill="outline" *ngIf="craving === 'for_you'" routerLink="/tabs/recipes">Browse recipes</ion-button>
+          </app-state>
+        </ng-template>
+
+        <ul class="idea-list" *ngIf="moreIdeas.length" aria-label="More ideas">
+          <li class="idea" *ngFor="let item of moreIdeas">
+            <img [src]="recipeImage(item)" alt="" (error)="useFallbackImage($event)">
+            <div class="idea__body">
+              <h3><a class="stretched-link" [routerLink]="['/recipes', item.recipe.id]">{{ item.recipe.name }}</a></h3>
+              <p class="meta"><span>{{ totalTime(item) }} min</span><span>{{ pantryLine(item) }}</span></p>
+              <app-health-badge [health]="item.health"></app-health-badge>
+            </div>
+            <ion-button class="above-link" fill="clear" size="small" (click)="cookRecommendation($event, item)" [disabled]="startingRecipeId === item.recipe.id" [attr.aria-label]="'Cook now: ' + item.recipe.name">
+              <ion-icon slot="icon-only" name="restaurant-outline" aria-hidden="true"></ion-icon>
+            </ion-button>
+            <p class="wtc-notice wtc-notice--danger idea__error above-link" *ngIf="cookError?.recipeId === item.recipe.id" role="alert">{{ cookError?.message }}</p>
+          </li>
+        </ul>
+
+        <div class="ideas-footer">
+          <a routerLink="/tabs/recipes">See all recipes</a>
+          <p>Health grades are general guidance from each recipe’s nutrition per serving, not medical advice.</p>
+        </div>
+      </section>
+
+      <!-- Use soon --------------------------------------------------------->
+      <section class="home-section" *ngIf="attention(overviewItems()).length" aria-labelledby="use-soon-heading">
         <div class="wtc-section-heading">
-          <div><p class="wtc-eyebrow">Use soon</p><h2>Items needing attention</h2></div>
+          <div><p class="wtc-eyebrow">Use soon</p><h2 id="use-soon-heading">Before it goes to waste</h2></div>
           <a routerLink="/tabs/pantry">See pantry</a>
         </div>
-        <div class="expiry-scroll">
+        <div class="expiry-scroll" tabindex="0" role="region" aria-label="Items to use soon (scrolls sideways)">
           <article class="expiry-card" *ngFor="let item of attention(overviewItems())">
-            <span class="expiry-card__scope"><ion-icon [name]="item.family_id ? 'people-outline' : 'person-outline'"></ion-icon> {{ pantryOwner(item) }}</span>
+            <span class="expiry-card__scope"><ion-icon [name]="item.family_id ? 'people-outline' : 'person-outline'" aria-hidden="true"></ion-icon>{{ pantryOwner(item) }}</span>
             <strong>{{ item.name }}</strong>
             <p>{{ attentionLabel(item) }}</p>
             <small *ngIf="item.expiry_date">{{ item.expiry_date | date:'MMM d' }}</small>
           </article>
         </div>
+        <ion-button class="use-it-up" fill="outline" expand="block" *ngIf="cravingCounts.use_it_up" (click)="showUseItUp()">
+          <ion-icon name="hourglass-outline" slot="start" aria-hidden="true"></ion-icon>
+          Find {{ cravingCounts.use_it_up }} recipe{{ cravingCounts.use_it_up === 1 ? '' : 's' }} that use them
+        </ion-button>
+        <!-- Recipes come from the pantry you are cooking with; the cards above cover every pantry you can see. -->
+        <p class="use-it-up-note" *ngIf="cravingCounts.use_it_up">Recipes use items from {{ selectedPantryLabel }} that expire within 3 days.</p>
       </section>
 
-      <section class="dashboard-section recommendations">
+      <!-- Pantry overview -------------------------------------------------->
+      <section class="home-section" aria-labelledby="pantry-heading">
         <div class="wtc-section-heading">
-          <div><p class="wtc-eyebrow">Based on {{ selectedPantryLabel }}</p><h2>Recommended for your household</h2></div>
-          <a routerLink="/tabs/recipes">See all</a>
+          <div><p class="wtc-eyebrow">Pantry</p><h2 id="pantry-heading">At a glance</h2></div>
+          <a routerLink="/tabs/pantry">Manage pantry</a>
         </div>
-        <div class="recipe-list" *ngIf="recommendations.length; else noRecommendations">
-          <a class="recipe-card" *ngFor="let item of recommendations" [routerLink]="['/recipes', item.recipe.id]">
-            <img [src]="recipeImage(item)" [alt]="item.recipe.name" (error)="useFallbackImage($event)">
-            <div class="recipe-card__body">
-              <span class="match-badge">{{ item.match_percentage }}% pantry match</span>
-              <h3>{{ item.recipe.name }}</h3>
-              <p><ion-icon name="time-outline"></ion-icon>{{ (item.recipe.prep_time || 0) + (item.recipe.cook_time || 0) }} min <i></i><ion-icon name="people-outline"></ion-icon>{{ item.recipe.servings || 2 }} servings</p>
-              <small class="ready" *ngIf="!item.missing_ingredients.length">Everything is in your pantry</small>
-              <ion-button size="small" (click)="cookRecommendation($event, item)"><ion-icon name="restaurant-outline" slot="start"></ion-icon>Cook now</ion-button>
-              <small class="missing" *ngIf="item.missing_ingredients.length">Missing: <ng-container *ngFor="let ingredient of item.missing_ingredients; let last = last">{{ ingredient.name }}<span *ngIf="!last">, </span></ng-container></small>
-            </div>
+        <div class="pantry-grid">
+          <a class="pantry-card" routerLink="/tabs/pantry">
+            <ion-icon name="person-outline" aria-hidden="true"></ion-icon>
+            <span>Personal</span>
+            <strong>{{ personalItems.length }}</strong>
+            <small>item{{ personalItems.length === 1 ? '' : 's' }} on hand</small>
+            <p [class.is-clear]="!attention(personalItems).length">{{ attention(personalItems).length ? attention(personalItems).length + ' to use soon' : 'All caught up' }}</p>
+          </a>
+          <a class="pantry-card" routerLink="/tabs/pantry" *ngFor="let family of families">
+            <ion-icon name="people-outline" aria-hidden="true"></ion-icon>
+            <span>{{ family.name }}</span>
+            <strong>{{ sharedItems(family.id).length }}</strong>
+            <small>shared item{{ sharedItems(family.id).length === 1 ? '' : 's' }}</small>
+            <p [class.is-clear]="!attention(sharedItems(family.id)).length">{{ attention(sharedItems(family.id)).length ? attention(sharedItems(family.id)).length + ' to use soon' : 'All caught up' }}</p>
+          </a>
+          <a class="pantry-card pantry-card--invite" routerLink="/family" *ngIf="!families.length">
+            <ion-icon name="people-outline" aria-hidden="true"></ion-icon>
+            <span>Cook for a family?</span>
+            <small>Create or join a household to share a pantry and plan meals for everyone.</small>
+            <p>Set up a household</p>
           </a>
         </div>
-        <ng-template #noRecommendations>
-          <app-state kind="empty" [compact]="true" iconName="restaurant-outline" heading="No meal ideas yet" message="Add recipes and pantry items to receive recommendations.">
-            <ion-button fill="outline" routerLink="/tabs/recipes">Browse recipes</ion-button>
-          </app-state>
-        </ng-template>
       </section>
     </ng-container>
   </div>

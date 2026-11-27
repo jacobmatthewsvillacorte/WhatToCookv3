@@ -8,23 +8,23 @@ const routes: Routes = [
     component: TabsPage,
     children: [
       {
-        path: 'dashboard',
+        path: 'dashboard', title: 'Home · WhatToCook',
         loadChildren: () => import('../dashboard/dashboard.module').then(m => m.DashboardPageModule)
       },
       {
-        path: 'pantry',
+        path: 'pantry', title: 'Pantry · WhatToCook',
         loadChildren: () => import('../pantry/pantry.module').then(m => m.PantryPageModule)
       },
       {
-        path: 'recipes',
+        path: 'recipes', title: 'Recipes · WhatToCook',
         loadChildren: () => import('../recipes/recipes.module').then(m => m.RecipesPageModule)
       },
       {
-        path: 'meal-plan',
+        path: 'meal-plan', title: 'Meal plan · WhatToCook',
         loadChildren: () => import('../meal-plan/meal-plan.module').then(m => m.MealPlanPageModule)
       },
       {
-        path: 'more',
+        path: 'more', title: 'More · WhatToCook',
         loadChildren: () => import('../more/more.module').then(m => m.MorePageModule)
       },
       {

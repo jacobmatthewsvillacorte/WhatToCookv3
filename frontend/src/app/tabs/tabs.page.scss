@@ -3,33 +3,15 @@
   height: 100%;
 }
 
-.wtc-shell-header ion-title {
-  display: grid;
-  gap: 0.25rem;
-  padding-inline: 0.25rem;
-  text-align: start;
-}
-
-.wtc-shell-header__brand,
-.wtc-shell-header__page {
-  display: block;
-}
-
-.wtc-shell-header__brand {
-  color: var(--wtc-color-primary);
-  font-size: 0.6875rem;
-  font-weight: 800;
-  letter-spacing: var(--wtc-letter-spacing-label);
-  line-height: 1;
-  text-transform: uppercase;
-}
-
-.wtc-shell-header__page {
-  color: var(--wtc-color-text);
-  font-family: var(--wtc-font-family-display);
-  font-size: var(--wtc-font-size-lg);
-  font-weight: 750;
-  line-height: 1.1;
+.status-scrim {
+  position: fixed;
+  z-index: 100;
+  top: 0;
+  right: 0;
+  left: 0;
+  height: env(safe-area-inset-top);
+  background: var(--wtc-color-surface);
+  pointer-events: none;
 }
 
 .wtc-tabs-shell ion-tab-bar {
@@ -40,7 +22,7 @@
   min-height: calc(4.5rem + env(safe-area-inset-bottom));
   padding: var(--wtc-space-1) var(--wtc-space-2) env(safe-area-inset-bottom);
   border-top: 1px solid var(--wtc-color-border);
-  box-shadow: 0 -8px 24px rgba(72, 44, 34, 0.05);
+  box-shadow: var(--wtc-shadow-bar);
 }
 
 .wtc-tabs-shell ion-tab-button {

@@ -1,7 +1,8 @@
 import { Component } from '@angular/core';
 import { ApiService, Family, HouseholdProfile } from '../services/api.service';
 import { AuthService } from '../services/auth.service';
-import { HouseholdContextService } from '../services/household-context.service';
+import { HouseholdContextService } from '../services/household-context.service';
+import { apiErrorMessage } from '../shared/errors';
 
 type DietField = 'health_conditions' | 'allergies' | 'dietary_restrictions' | 'likes' | 'dislikes';
 /** Values the health picker writes into health_conditions (read by the backend LowSugarMealPolicy). */
@@ -49,13 +50,13 @@ export class FamilyPage {
   select(family: Family): void { this.selected = family; this.householdContext.select(this.auth.user?.id, family); this.loadProfiles(); }
   loadProfiles(): void { if (!this.selected) return; this.api.householdProfiles(this.selected.id).subscribe({ next: response => { this.profiles = response.household_profiles; this.loading = false; }, error: () => { this.message = 'Could not load household profiles.'; this.loading = false; } }); }
   create(): void { if (!this.newFamilyName.trim()) return; this.api.createFamily(this.newFamilyName.trim()).subscribe({ next: family => { this.newFamilyName = ''; this.families = [...this.families, family]; this.select(family); this.message = 'Family account created.'; }, error: () => this.message = 'Could not create the family account.' }); }
-  invite(): void { if (!this.selected || !this.inviteEmail.trim()) return; this.api.addFamilyMember(this.selected.id, this.inviteEmail.trim()).subscribe({ next: () => { this.inviteEmail = ''; this.message = 'Family member added.'; this.householdContext.invalidateFamilies(); this.load(); }, error: error => this.message = error?.error?.message || 'That account could not be added. It must be registered first.' }); }
+  invite(): void { if (!this.selected || !this.inviteEmail.trim()) return; this.api.addFamilyMember(this.selected.id, this.inviteEmail.trim()).subscribe({ next: () => { this.inviteEmail = ''; this.message = 'Family member added.'; this.householdContext.invalidateFamilies(); this.load(); }, error: error => this.message = apiErrorMessage(error, 'That account could not be added. It must be registered first.') }); }
   async copyJoinCode(): Promise<void> { if (!this.selected?.join_code) return; try { await navigator.clipboard.writeText(this.selected.join_code); this.message = 'Household code copied.'; } catch { this.message = 'Could not copy automatically. Select and copy the code manually.'; } }
   removeMember(member: NonNullable<Family['members']>[number]): void {
     if (!this.selected || member.role === 'owner' || !confirm(`Remove ${member.user?.name || 'this member'} from ${this.selected.name}?`)) return;
     this.api.removeFamilyMember(this.selected.id, member.user_id).subscribe({
       next: () => { this.message = 'Family member removed.'; this.householdContext.invalidateFamilies(); this.load(); },
-      error: error => this.message = error?.error?.message || 'Could not remove the family member.',
+      error: error => this.message = apiErrorMessage(error, 'Could not remove the family member.'),
     });
   }
   startProfile(profile?: HouseholdProfile): void {
@@ -80,7 +81,7 @@ export class FamilyPage {
     const request = this.diner.id
       ? this.api.updateHouseholdProfile(this.selected.id, this.diner.id, payload)
       : this.api.createHouseholdProfile(this.selected.id, payload);
-    request.subscribe({ next: () => { this.savingProfile = false; this.showProfileForm = false; this.diner = this.emptyDiner(); this.message = 'Diner profile saved.'; this.loadProfiles(); }, error: error => { this.savingProfile = false; this.message = error?.error?.message || 'Could not save the diner profile.'; } });
+    request.subscribe({ next: () => { this.savingProfile = false; this.showProfileForm = false; this.diner = this.emptyDiner(); this.message = 'Diner profile saved.'; this.loadProfiles(); }, error: error => { this.savingProfile = false; this.message = apiErrorMessage(error, 'Could not save the diner profile.'); } });
   }
   removeProfile(profile: HouseholdProfile): void { if (!this.selected || !confirm(`Remove ${profile.name}'s household profile?`)) return; this.api.deleteHouseholdProfile(this.selected.id, profile.id).subscribe({ next: () => { this.message = 'Diner profile removed.'; this.loadProfiles(); }, error: () => this.message = 'Could not remove the diner profile.' }); }
   private emptyDiner(): DinerForm { return { id: null, user_id: null, name: '', relation: '', sex: '', birth_date: '', height_cm: '', weight_kg: '', activity_level: '', goal: '', health_condition: 'none', health_conditions: '', allergies: '', dietary_restrictions: '', likes: '', dislikes: '', visible_to_family: { health_conditions: false, allergies: false, dietary_restrictions: false, likes: false, dislikes: false } }; }

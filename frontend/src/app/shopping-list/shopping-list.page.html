@@ -47,7 +47,7 @@
       </ion-card-content>
     </ion-card>
 
-    <app-state *ngIf="loading" kind="loading" heading="Loading your shopping list" spinnerLabel="Loading shopping list"></app-state>
+    <app-state *ngIf="loading" kind="loading" skeleton="list" heading="Loading your shopping list" spinnerLabel="Loading shopping list"></app-state>
     <app-state *ngIf="!loading && loadError" kind="error" heading="Shopping list is unavailable" [message]="loadError" actionLabel="Try again" (action)="load()"></app-state>
     <ion-list *ngIf="!loading && !loadError && items.length" aria-label="Shopping list items">
       <ion-item *ngFor="let item of items">

@@ -8,6 +8,18 @@
 .hero-meta span, .nutrition-status { display: inline-flex; align-items: center; gap: .35rem; }
 .hero-meta ion-icon { color: var(--wtc-color-primary); font-size: 1.1rem; }
 .attribution { margin: 0; padding: 0 var(--wtc-space-5) var(--wtc-space-4); color: var(--wtc-color-text-subtle); font-size: .72rem; }
+.favorite-toggle { display: grid; place-items: center; width: 44px; height: 44px; margin-right: var(--wtc-space-1); padding: 0; border: 0; border-radius: var(--wtc-radius-pill); background: transparent; color: var(--wtc-color-primary); font-size: 1.5rem; cursor: pointer; }
+.favorite-toggle:focus-visible { outline: none; box-shadow: var(--wtc-focus-ring); }
+.favorite-toggle:disabled { opacity: .5; cursor: default; }
+.health-panel { display: grid; gap: var(--wtc-space-3); }
+.health-panel__head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--wtc-space-3); }
+.health-panel h2 { margin: 0; }
+.health-reasons { display: grid; gap: var(--wtc-space-2); margin: 0; padding: 0; list-style: none; }
+.health-reasons li { display: flex; align-items: center; gap: var(--wtc-space-2); color: var(--wtc-color-text); font-size: var(--wtc-font-size-sm); }
+.health-reasons ion-icon { flex: none; font-size: 1.15rem; color: var(--wtc-color-warning); }
+.health-reasons li.is-positive ion-icon { color: var(--wtc-color-success); }
+.health-note { margin: 0; color: var(--wtc-color-text-muted); font-size: var(--wtc-font-size-xs); }
+.cook-error { margin: calc(var(--wtc-space-3) * -1) 0 0; }
 .servings-control { display: flex; align-items: center; justify-content: space-between; gap: var(--wtc-space-4); }
 .servings-control h2, .servings-control p { margin: 0; }
 .servings-control ion-item { width: min(100%, 10rem); border: 1px solid var(--wtc-color-border); border-radius: var(--wtc-radius-md); }

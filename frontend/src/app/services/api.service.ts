@@ -3,8 +3,9 @@ import { HttpClient, HttpHeaders } from '@angular/common/http';
 import { finalize, Observable, of, shareReplay, tap } from 'rxjs';
 import { Capacitor } from '@capacitor/core';
 import { environment } from '../../environments/environment';
+import { localDateString } from '../shared/dates';
 import {
-  PantryItem, PackageItem, Family, RecipeIngredient, RecipeSummary, Recommendation, RecipeSearchResponse, RecipeDetail, RecipeNutrition, Profile, HouseholdProfile, FamilyInvitation, CatalogIngredient, PantryInputCandidate, PantryInputResult, ChildMealPlan, MealPlan, MealPlanPayload, MealPlanBatch, MealPlanBatchGenerationPayload, MealPlanBatchMealPayload, MealPlanIngredientStatus, MealPlanBatchSummary, PersonalMealConflict, MealPlanBatchResponse, PurchasedPlanIngredient, MealPlanIngredientCheck, MealPlanPreflight, ShoppingListItem, ConfirmedPurchase, MealHistoryItem, RecipeReview
+  PantryItem, PackageItem, Family, RecipeIngredient, RecipeSummary, Recommendation, RecommendationsResponse, MealTag, RecipeSearchResponse, RecipeDetail, RecipeNutrition, Profile, HouseholdProfile, FamilyInvitation, CatalogIngredient, PantryInputCandidate, PantryInputResult, ChildMealPlan, MealPlan, MealPlanPayload, MealPlanBatch, MealPlanBatchGenerationPayload, MealPlanBatchMealPayload, MealPlanIngredientStatus, MealPlanBatchSummary, PersonalMealConflict, MealPlanBatchResponse, PurchasedPlanIngredient, MealPlanIngredientCheck, MealPlanPreflight, ShoppingListItem, ConfirmedPurchase, MealHistoryItem, RecipeReview
 } from './api.models';
 
 export * from './api.models';
@@ -63,10 +64,18 @@ export class ApiService {
   createHouseholdProfile(familyId: number, profile: Partial<HouseholdProfile>): Observable<{ household_profile: HouseholdProfile }> { return this.http.post<{ household_profile: HouseholdProfile }>(`${this.baseUrl}/families/${familyId}/household-profiles`, profile, this.options()); }
   updateHouseholdProfile(familyId: number, profileId: number, profile: Partial<HouseholdProfile>): Observable<{ household_profile: HouseholdProfile }> { return this.http.put<{ household_profile: HouseholdProfile }>(`${this.baseUrl}/families/${familyId}/household-profiles/${profileId}`, profile, this.options()); }
   deleteHouseholdProfile(familyId: number, profileId: number): Observable<unknown> { return this.http.delete(`${this.baseUrl}/families/${familyId}/household-profiles/${profileId}`, this.options()); }
-  recommendations(familyId?: number): Observable<{ recommendations: Recommendation[] }> { return this.http.get<{ recommendations: Recommendation[] }>(`${this.baseUrl}/recipes/recommendations`, { ...this.options(), params: familyId ? { family_id: familyId } : undefined }); }
-  searchRecipes(query = '', familyId?: number, filters: { mealType?: string; difficulty?: string; maxTime?: number; page?: number } = {}): Observable<RecipeSearchResponse> {
+  /** Sends the device's date so "use within N days" follows the user's calendar, not server UTC. */
+  recommendations(familyId?: number): Observable<RecommendationsResponse> {
+    const params: Record<string, string | number> = { today: localDateString() };
+    if (familyId) params['family_id'] = familyId;
+    return this.http.get<RecommendationsResponse>(`${this.baseUrl}/recipes/recommendations`, { ...this.options(), params });
+  }
+  searchRecipes(query = '', familyId?: number, filters: { mealType?: string; difficulty?: string; maxTime?: number; page?: number; craving?: MealTag; sort?: 'name' | 'healthiest' } = {}): Observable<RecipeSearchResponse> {
     const params: Record<string, string> = { q: query, include_match: '1', per_page: '12' };
     if (familyId) params['family_id'] = String(familyId);
+    if (filters.craving) params['craving'] = filters.craving;
+    if (filters.craving === 'use_it_up') params['today'] = localDateString();
+    if (filters.sort && filters.sort !== 'name') params['sort'] = filters.sort;
     if (filters.mealType) params['meal_type'] = filters.mealType;
     if (filters.difficulty) params['difficulty'] = filters.difficulty;
     // Ionic can surface an unselected numeric option as the string

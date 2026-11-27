@@ -23,34 +23,85 @@ ion-note {
   line-height: 1.4;
 }
 
-.meal-item {
-  --padding-top: 0.8rem;
-  --padding-bottom: 0.8rem;
+// Summary and warning cards line up with the meal cards (Ionic cards have their own side margin).
+ion-card { margin-inline: 0; }
+ion-card-subtitle { padding: 0; }
+
+// --- Draft meal card ---------------------------------------------------------
+.meal-card {
+  display: grid;
+  gap: var(--wtc-space-4);
+  margin-bottom: var(--wtc-space-4);
+  padding: var(--wtc-space-5);
+  border: 1px solid var(--wtc-color-border);
+  border-radius: var(--wtc-radius-lg);
+  background: var(--wtc-color-surface);
 }
 
-.meal-item ion-label {
-  min-width: 0;
+.meal-card__head {
+  display: grid;
+  gap: var(--wtc-space-1);
+
+  h3 { margin: 0; font-family: var(--wtc-font-family-display); font-size: var(--wtc-font-size-xl); line-height: var(--wtc-line-height-heading); color: var(--wtc-color-text); }
 }
 
-.meal-meta {
-  margin: 0 0 0.2rem;
-  color: var(--wtc-color-text-muted);
-  font-size: var(--wtc-font-size-sm);
-  white-space: nowrap;
-}
+.meal-meta { margin: 0; color: var(--wtc-color-primary); font-size: var(--wtc-font-size-xs); font-weight: 700; letter-spacing: var(--wtc-letter-spacing-label); text-transform: uppercase; }
+.meal-diners { display: flex; align-items: center; gap: var(--wtc-space-1); margin: 0; color: var(--wtc-color-text-muted); font-size: var(--wtc-font-size-sm); }
 
 .meal-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.25rem 0.5rem;
-  margin-top: 0.45rem;
+  gap: var(--wtc-space-2);
+
+  ion-button { margin: 0; --border-radius: var(--wtc-radius-pill); }
 }
 
-.meal-actions ion-button {
-  --padding-start: 0;
-  --padding-end: 0.75rem;
-  min-height: 2rem;
-  margin: 0;
+.pill {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: var(--wtc-radius-pill);
+  font-size: var(--wtc-font-size-xs);
+  font-weight: 650;
+  white-space: nowrap;
+
+  &--neutral { background: var(--wtc-color-neutral-soft); color: var(--wtc-color-text); }
+  &--success { background: var(--wtc-color-success-soft); color: var(--wtc-color-success); }
+}
+
+.carb-side {
+  display: grid;
+  gap: var(--wtc-space-2);
+  padding: var(--wtc-space-4);
+  border-radius: var(--wtc-radius-md);
+  background: var(--wtc-color-surface-muted);
+
+  &__head { display: flex; align-items: center; gap: var(--wtc-space-2); }
+  h4 { margin: 0; font-size: var(--wtc-font-size-sm); color: var(--wtc-color-text); }
+  &__default, &__note { margin: 0; color: var(--wtc-color-text-muted); font-size: var(--wtc-font-size-xs); line-height: var(--wtc-line-height-body); }
+}
+
+.carb-member {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--wtc-space-3);
+  padding: var(--wtc-space-2) 0;
+  border-top: 1px solid var(--wtc-color-border);
+
+  &__text { display: grid; justify-items: start; gap: 2px; min-width: 0; font-size: var(--wtc-font-size-sm); }
+  &__text .is-skipped { color: var(--wtc-color-text-subtle); font-style: italic; }
+  ion-toggle { flex: none; }
+}
+
+.dish-details {
+  border-top: 1px solid var(--wtc-color-border);
+  padding-top: var(--wtc-space-3);
+
+  summary { min-height: 44px; display: flex; align-items: center; color: var(--wtc-color-primary); font-size: var(--wtc-font-size-sm); font-weight: 700; cursor: pointer; }
+  summary:focus-visible { outline: none; box-shadow: var(--wtc-focus-ring); border-radius: var(--wtc-radius-sm); }
+  .dish { margin-top: var(--wtc-space-3); }
+  h4 { margin: 0 0 var(--wtc-space-2); font-size: var(--wtc-font-size-sm); }
+  ul, ol { margin: 0 0 var(--wtc-space-2); padding-left: var(--wtc-space-5); color: var(--wtc-color-text-muted); font-size: var(--wtc-font-size-sm); line-height: var(--wtc-line-height-body); }
 }
 
 .actions {

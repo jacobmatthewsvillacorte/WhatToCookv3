@@ -2,7 +2,7 @@
 
 <ion-content>
   <main class="page wtc-direct-page">
-    <app-state *ngIf="loading" kind="loading" heading="Loading saved recipes"></app-state>
+    <app-state *ngIf="loading" kind="loading" skeleton="stack" heading="Loading saved recipes"></app-state>
 
     <app-state *ngIf="!loading && loadError" kind="error" heading="Favorites are unavailable" [message]="loadError" actionLabel="Try again" (action)="load()"></app-state>
 

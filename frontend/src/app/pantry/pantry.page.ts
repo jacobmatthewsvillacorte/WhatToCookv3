@@ -17,6 +17,7 @@ import { UseAmountModalComponent } from './use-amount-modal.component';
 import { FreshnessReminderService } from '../services/freshness-reminder.service';
 import { PantryChangeService } from '../services/pantry-change.service';
 import { localDateString } from '../shared/dates';
+import { apiErrorMessage } from '../shared/errors';
 
 interface PantryForm { name: string; quantity: string; unit: string; purchase_date: string; expiry_date: string; freshness_review_date: string; purchase_source: string; storage_type: string; freshness_condition: string; family_id: number | null; }
 interface ParsedPantryDraft { name: string; quantity: string; unit: string; selected: boolean; }
@@ -41,7 +42,9 @@ export class PantryPage implements OnDestroy {
   addPanelOpen = false;
   pantrySearch = '';
   selectedCategory = 'All';
-  loading = false;
+  /** Starts true: the household lookup runs before the pantry request, and an empty list
+   *  in that gap read as "Your pantry is empty". */
+  loading = true;
   pantryLoadError = '';
   updatingFreshnessIds = new Set<number>();
   private hiddenInventoryKeys = new Set<string>();
@@ -82,7 +85,7 @@ export class PantryPage implements OnDestroy {
     });
   }
   ngOnDestroy(): void { this.pantryChangeSubscription.unsubscribe(); this.ingredientValidationSubscription.unsubscribe(); }
-  ionViewWillLeave(): void { this.cancelIngredientValidation(); }
+  ionViewWillLeave(): void { this.cancelIngredientValidation(); if (this.addPanelOpen) this.closeAddPanel(); }
   ionViewWillEnter() { this.readMealReturnContext(); if (this.addPanelOpen && this.form.name.trim() && !this.editingId) this.validateManualIngredient(); this.loadFamilies(); }
   loadPantryItems() {
     if (!this.api.hasToken) {
@@ -120,8 +123,42 @@ export class PantryPage implements OnDestroy {
     });
   }
   loadFamilies() { const userId = this.auth.user?.id; this.householdContext.refresh(userId).subscribe({ next: context => { this.families = context.families; const requestedFamily = this.requestedScope === 'family' ? this.families.find(family => family.id === this.requestedFamilyId) : undefined; if (requestedFamily && userId) this.householdContext.select(userId, requestedFamily); this.activeFamily = requestedFamily || context.activeFamily || undefined; this.viewFamilyId = this.activeFamily?.id || null; if (!this.editingId && !this.form.name.trim() && this.requestedScope) this.form.family_id = this.requestedScope === 'family' ? this.viewFamilyId : null; if (this.form.family_id !== null && !this.families.some(family => family.id === this.form.family_id)) this.form.family_id = this.viewFamilyId; this.loadPantryItems(); }, error: () => { this.families = []; this.activeFamily = undefined; this.viewFamilyId = null; this.message = 'Could not load your household. Showing your personal pantry only.'; this.loadPantryItems(); } }); }
-  startAdd() { const familyId = this.form.family_id; this.cancelIngredientValidation(); this.editingId = null; this.confirmingPantryAdd = false; this.addPanelOpen = true; this.form = this.emptyForm(familyId); this.showAdvancedDetails = false; this.message = ''; }
-  closeAddPanel(): void { this.cancelIngredientValidation(); this.addPanelOpen = false; this.confirmingPantryAdd = false; this.pendingSuggestion = undefined; this.drafts = []; this.voiceReviewTranscript = ''; }
+  startAdd() { const familyId = this.form.family_id; this.cancelIngredientValidation(); this.editingId = null; this.confirmingPantryAdd = false; this.openSheet(); this.form = this.emptyForm(familyId); this.showAdvancedDetails = false; this.message = ''; }
+  closeAddPanel(): void {
+    // A backdrop tap must not leave the microphone recording with no Stop button on screen.
+    if (this.listening) { this.listening = false; this.stoppingVoice = false; try { this.recognition?.abort?.(); } catch { /* already stopped */ } if (Capacitor.isNativePlatform()) SpeechRecognition.stop().catch(() => undefined); }
+    this.cancelIngredientValidation(); this.addPanelOpen = false; this.confirmingPantryAdd = false; this.pendingSuggestion = undefined; this.drafts = []; this.voiceReviewTranscript = '';
+    document.body.classList.remove('wtc-sheet-open');
+    const target = this.sheetReturnFocus; this.sheetReturnFocus = undefined;
+    if (target?.isConnected) setTimeout(() => target.focus(), 0);
+  }
+
+  // --- Sheet behaves as a modal dialog: focus moves in, Tab stays inside, Escape closes, tab bar is inert.
+  private sheetReturnFocus?: HTMLElement;
+  private openSheet(): void {
+    if (!this.addPanelOpen) this.sheetReturnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : undefined;
+    this.addPanelOpen = true;
+    document.body.classList.add('wtc-sheet-open');
+    setTimeout(() => (document.getElementById('add-sheet-title') as HTMLElement | null)?.focus(), 50);
+  }
+  onSheetKeydown(event: KeyboardEvent): void {
+    if (event.key === 'Escape') { event.preventDefault(); this.closeAddPanel(); return; }
+    if (event.key !== 'Tab') return;
+    const sheet = event.currentTarget as HTMLElement;
+    const focusable = Array.from(sheet.querySelectorAll<HTMLElement>('button:not([disabled]), [href], input:not([disabled]), textarea:not([disabled]), ion-select:not([disabled]), ion-button:not([disabled]), ion-checkbox, [tabindex]:not([tabindex="-1"])'))
+      .filter(element => element.offsetParent !== null);
+    if (!focusable.length) return;
+    const first = focusable[0], last = focusable[focusable.length - 1];
+    const active = document.activeElement;
+    // The title (tabindex=-1, focused on open) is not in the list: Shift+Tab from it must wrap too.
+    const inList = !!active && focusable.includes(active as HTMLElement);
+    if (event.shiftKey && (active === first || !inList)) { event.preventDefault(); last.focus(); }
+    else if (!event.shiftKey && active === last) { event.preventDefault(); first.focus(); }
+  }
+  /** Bring the confirmation card (below the fold of the sheet) into view and announce it. */
+  private revealConfirmation(): void {
+    setTimeout(() => { const card = document.getElementById('pantry-confirmation'); card?.scrollIntoView({ behavior: 'smooth', block: 'center' }); (card?.querySelector('h3') as HTMLElement | null)?.focus(); }, 50);
+  }
   adjustQuantity(change: number) { this.form.quantity = this.steppedQuantity(this.form.quantity, change); }
   adjustParsedQuantity(draft: ParsedPantryDraft, change: number): void { draft.quantity = this.steppedQuantity(draft.quantity, change); }
   /** +/- by one without rounding fractions up (0.5 - 1 stays 0.5; it used to become 1). */
@@ -143,7 +180,7 @@ export class PantryPage implements OnDestroy {
     this.ingredientNameChanges.next('');
   }
   confirmSuggestion() { if (!this.pendingSuggestion?.suggestion) return; this.form.name = this.pendingSuggestion.suggestion.canonical_name; if (!this.form.unit && this.pendingSuggestion.suggestion.default_units?.[0]) this.form.unit = this.pendingSuggestion.suggestion.default_units[0]; this.message = `Using ${this.form.name}.`; this.pendingSuggestion = undefined; }
-  edit(item: PantryItem) { this.cancelIngredientValidation(); this.editingId = item.id; this.confirmingPantryAdd = false; this.addPanelOpen = true; this.form = { name: item.name, quantity: item.quantity || item.quantity_value?.toString() || '', unit: item.unit || '', purchase_date: this.dateOnly(item.purchase_date), expiry_date: this.dateOnly(item.expiry_date), freshness_review_date: this.dateOnly(item.freshness_review_date), purchase_source: item.purchase_source || 'unknown', storage_type: item.storage_type || 'unknown', freshness_condition: item.freshness_condition || 'unknown', family_id: item.family_id ?? null }; this.showAdvancedDetails = true; this.message = `Editing ${item.name}. Update the form below, then review and save.`; document.querySelector('ion-content')?.scrollToTop(250); }
+  edit(item: PantryItem) { this.cancelIngredientValidation(); this.editingId = item.id; this.confirmingPantryAdd = false; this.openSheet(); this.form = { name: item.name, quantity: item.quantity || item.quantity_value?.toString() || '', unit: item.unit || '', purchase_date: this.dateOnly(item.purchase_date), expiry_date: this.dateOnly(item.expiry_date), freshness_review_date: this.dateOnly(item.freshness_review_date), purchase_source: item.purchase_source || 'unknown', storage_type: item.storage_type || 'unknown', freshness_condition: item.freshness_condition || 'unknown', family_id: item.family_id ?? null }; this.showAdvancedDetails = true; this.message = `Editing ${item.name}. Update the form below, then review and save.`; document.querySelector('ion-content')?.scrollToTop(250); }
   async scanBarcode() { try { const { supported } = await BarcodeScanner.isSupported(); if (!supported) { this.message = 'Barcode scanning is not supported on this device. Enter the item manually.'; return; } const { barcodes } = await BarcodeScanner.scan({ formats: [BarcodeFormat.Ean13, BarcodeFormat.Ean8, BarcodeFormat.UpcA, BarcodeFormat.UpcE] }); if (barcodes[0]?.displayValue) this.lookupBarcode(barcodes[0].displayValue); } catch { this.message = 'Camera scan was cancelled or permission was not granted.'; } }
   lookupBarcode(barcode: string) { const cached = this.inputCache.getBarcode(barcode); if (cached) { this.applyResult(cached); return; } this.processingInput = true; this.api.barcodeInput(barcode).subscribe({ next: result => { this.inputCache.putBarcode(barcode, result); this.applyResult(result); }, error: () => { this.message = 'Barcode captured, but product lookup failed. Enter the ingredient name, quantity, and unit for review.'; this.processingInput = false; } }); }
   async startVoice() { if (Capacitor.isNativePlatform()) return this.startNativeVoice(); this.startBrowserVoice(); }
@@ -171,7 +208,7 @@ export class PantryPage implements OnDestroy {
     // with their reason. (All-or-nothing reporting left saved items in the list, so a retry duplicated them.)
     forkJoin(items.map(item => this.api.addPantry({ ...this.emptyForm(this.form.family_id), name: item.name.trim(), quantity: item.quantity, unit: item.unit.trim() }).pipe(
       map(() => ({ item, error: '' })),
-      catchError(error => of({ item, error: error?.error?.message || 'Could not add this item.' })),
+      catchError(error => of({ item, error: apiErrorMessage(error, 'Could not add this item.') })),
     ))).subscribe(results => {
       this.saving = false;
       const added = results.filter(result => !result.error);
@@ -185,9 +222,9 @@ export class PantryPage implements OnDestroy {
   }
   private async showSavedToast(count: number): Promise<void> { const toast = await this.toastController.create({ message: `${count} item${count === 1 ? '' : 's'} added to your pantry`, duration: 2600, position: 'top', color: 'success', icon: 'checkmark-circle-outline', buttons: [{ text: 'OK', role: 'cancel' }] }); await toast.present(); }
   private applyCandidate(candidate: PantryInputCandidate | undefined, message: string) { if (candidate) { this.form.name = candidate.name || this.form.name; this.form.quantity = candidate.quantity || this.form.quantity; this.form.unit = candidate.unit || this.form.unit; this.form.purchase_source = candidate.purchase_source || this.form.purchase_source; this.form.storage_type = candidate.storage_type || this.form.storage_type; } this.message = message; this.processingInput = false; }
-  requestSavePantryItem() { if (!this.isCompletePantryForm()) { this.message = 'Enter an ingredient, a positive quantity, and a unit before reviewing.'; return; } this.confirmingPantryAdd = true; }
+  requestSavePantryItem() { if (!this.isCompletePantryForm()) { this.message = 'Enter an ingredient, a positive quantity, and a unit before reviewing.'; return; } this.message = ''; this.confirmingPantryAdd = true; this.revealConfirmation(); }
   cancelPantryConfirmation() { this.confirmingPantryAdd = false; }
-  confirmSavePantryItem() { if (!this.isCompletePantryForm()) { this.confirmingPantryAdd = false; this.message = 'The pantry details changed. Review the ingredient, quantity, and unit again.'; return; } this.confirmingPantryAdd = false; this.saving = true; this.message = ''; const request = this.editingId ? this.api.updatePantry(this.editingId, this.form) : this.api.addPantry(this.form); request.subscribe({ next: () => { const familyId = this.form.family_id; this.editingId = null; this.form = this.emptyForm(familyId); this.addPanelOpen = false; this.message = 'Pantry item saved.'; this.saving = false; this.loadPantryItems(); }, error: error => { this.message = error?.error?.message || 'Could not save the pantry item.'; this.saving = false; } }); }
+  confirmSavePantryItem() { if (!this.isCompletePantryForm()) { this.confirmingPantryAdd = false; this.message = 'The pantry details changed. Review the ingredient, quantity, and unit again.'; return; } this.confirmingPantryAdd = false; this.saving = true; this.message = ''; const request = this.editingId ? this.api.updatePantry(this.editingId, this.form) : this.api.addPantry(this.form); request.subscribe({ next: () => { const familyId = this.form.family_id; this.editingId = null; this.form = this.emptyForm(familyId); this.closeAddPanel(); this.message = 'Pantry item saved.'; this.saving = false; this.loadPantryItems(); }, error: error => { this.message = apiErrorMessage(error, 'Could not save the pantry item.'); this.saving = false; } }); }
   pantryScopeLabel(): string { return this.form.family_id ? `${this.families.find(family => family.id === this.form.family_id)?.name || 'Selected family'} shared pantry` : 'My personal pantry'; }
   private isCompletePantryForm(): boolean { return !!this.form.name.trim() && Number(this.form.quantity) > 0 && !!this.form.unit.trim(); }
   shareWithActiveFamily(item: PantryItem) {
@@ -217,12 +254,27 @@ export class PantryPage implements OnDestroy {
     });
   }
   deleteEditingPantryItem(): void { const item = this.allPantryItems().find(pantryItem => pantryItem.id === this.editingId); if (item) this.deletePantryItem(item); }
-  deleteExpiredItems(items: PantryItem[]) { const expired = this.expiredItems(items); if (!expired.length || !confirm(`Delete ${expired.length} expired pantry item${expired.length === 1 ? '' : 's'}? This cannot be undone.`)) return; forkJoin(expired.map(item => this.api.deletePantry(item.id))).subscribe({ next: () => { this.message = `${expired.length} expired pantry item${expired.length === 1 ? '' : 's'} deleted.`; this.loadPantryItems(); }, error: () => { this.message = 'Could not delete all expired pantry items. Please try again.'; this.loadPantryItems(); } }); }
-  async recordFreshnessAction(item: PantryItem, action: 'still_fresh' | 'spoiled' | 'used' | 'discarded' | 'undo_used') { if (action === 'used') { const modal = await this.modalController.create({ component: UseAmountModalComponent, componentProps: { item }, initialBreakpoint: 0.62, breakpoints: [0, 0.62, 0.9] }); await modal.present(); const { data, role } = await modal.onDidDismiss<{ amount: number; reason: string }>(); if (role !== 'confirm' || !data) return; this.api.updateFreshness(item.id, 'used', data.amount, data.reason).subscribe({ next: ({ item: updated }) => { this.message = `${updated.name} updated.`; this.loadPantryItems(); }, error: error => this.message = error?.error?.message || 'Could not record usage.' }); return; } this.updatingFreshnessIds.add(item.id); this.api.updateFreshness(item.id, action).subscribe({ next: ({ item: updated }) => { this.message = action === 'still_fresh' ? `${updated.name} is fresh until tomorrow.` : `${updated.name} updated.`; this.updatingFreshnessIds.delete(item.id); this.loadPantryItems(); }, error: error => { this.updatingFreshnessIds.delete(item.id); this.message = error?.error?.message || 'Could not update freshness.'; } }); }
+  /** True while a "Remove all" is running, so a second tap cannot send duplicate deletes. */
+  removingExpired = false;
+  deleteExpiredItems(items: PantryItem[]) { const expired = this.expiredItems(items); if (this.removingExpired || !expired.length || !confirm(`Delete ${expired.length} expired pantry item${expired.length === 1 ? '' : 's'}? This cannot be undone.`)) return; this.removingExpired = true; forkJoin(expired.map(item => this.api.deletePantry(item.id))).subscribe({ next: () => { this.removingExpired = false; this.message = `${expired.length} expired pantry item${expired.length === 1 ? '' : 's'} deleted.`; this.loadPantryItems(); }, error: () => { this.removingExpired = false; this.message = 'Could not delete all expired pantry items. Please try again.'; this.loadPantryItems(); } }); }
+  async recordFreshnessAction(item: PantryItem, action: 'still_fresh' | 'spoiled' | 'used' | 'discarded' | 'undo_used') { if (action === 'used') { const modal = await this.modalController.create({ component: UseAmountModalComponent, componentProps: { item }, initialBreakpoint: 0.62, breakpoints: [0, 0.62, 0.9] }); await modal.present(); const { data, role } = await modal.onDidDismiss<{ amount: number; reason: string }>(); if (role !== 'confirm' || !data) return; this.api.updateFreshness(item.id, 'used', data.amount, data.reason).subscribe({ next: ({ item: updated }) => { this.message = `${updated.name} updated.`; this.loadPantryItems(); }, error: error => this.message = apiErrorMessage(error, 'Could not record usage.') }); return; } this.updatingFreshnessIds.add(item.id); this.api.updateFreshness(item.id, action).subscribe({ next: ({ item: updated }) => { this.message = action === 'still_fresh' ? `${updated.name} is fresh until tomorrow.` : `${updated.name} updated.`; this.updatingFreshnessIds.delete(item.id); this.loadPantryItems(); }, error: error => { this.updatingFreshnessIds.delete(item.id); this.message = apiErrorMessage(error, 'Could not update freshness.'); } }); }
   canMarkStillFresh(item: PantryItem): boolean { if (!['fresh', 'review'].includes(item.freshness_status || 'fresh')) return false; if (!item.expiry_date) return !!item.freshness_review_date; return this.dateOnly(item.expiry_date) === this.todayDate(); }
   isExpired(item: PantryItem): boolean { return !!item.expiry_date && this.dateOnly(item.expiry_date) < this.todayDate(); }
   expiredItems(items: PantryItem[]): PantryItem[] { return items.filter(item => this.isExpired(item)); }
   isAttention(item: PantryItem): boolean { return item.freshness_status === 'review' || (!!item.freshness_review_date && new Date(item.freshness_review_date).getTime() <= Date.now()); }
+  /** Icon that matches the food: a fish only for seafood (chicken used to show a fish). */
+  itemIcon(item: PantryItem): string {
+    const name = item.name.toLowerCase();
+    if (/fish|tuna|bangus|tilapia|salmon|shrimp|prawn|squid|crab|galunggong/.test(name)) return 'fish-outline';
+    if (/egg/.test(name)) return 'egg-outline';
+    switch (this.itemCategory(item)) {
+      case 'Protein': return 'restaurant-outline';
+      case 'Produce': return 'leaf-outline';
+      case 'Dairy': return 'cafe-outline';
+      default: return 'basket-outline';
+    }
+  }
+
   itemCategory(item: PantryItem): string {
     const name = item.name.toLowerCase();
     if (/chicken|pork|beef|fish|tuna|shrimp|egg|meat/.test(name)) return 'Protein';
@@ -236,7 +288,8 @@ export class PantryPage implements OnDestroy {
     const query = this.pantrySearch.trim().toLowerCase();
     return items.filter(item => (this.selectedCategory === 'All' || this.itemCategory(item) === this.selectedCategory) && (!query || item.name.toLowerCase().includes(query)));
   }
-  stockState(item: PantryItem): 'low' | 'expiring' | 'good' { if (this.isAttention(item) || item.freshness_status === 'spoiled') return 'expiring'; return this.isLowStock(item) ? 'low' : 'good'; }
+  // Expired counts as the red state; a low quantity used to win and showed "Expired" in orange.
+  stockState(item: PantryItem): 'low' | 'expiring' | 'good' { if (this.isExpired(item) || this.isAttention(item) || item.freshness_status === 'spoiled') return 'expiring'; return this.isLowStock(item) ? 'low' : 'good'; }
   stockLabel(item: PantryItem): string { if (item.freshness_status === 'discarded') return 'Discarded'; if (this.isExpired(item) || item.freshness_status === 'spoiled') return 'Expired'; const state = this.stockState(item); return state === 'expiring' ? 'Expiring soon' : state === 'low' ? 'Low stock' : 'In stock'; }
   allPantryItems(): PantryItem[] { return [...this.personalItems, ...this.householdItems]; }
   private isLowStock(item: PantryItem): boolean { return Number(item.quantity_value ?? item.quantity ?? 0) <= 1 && !this.isAttention(item); }

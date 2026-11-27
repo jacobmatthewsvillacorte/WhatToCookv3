@@ -2,7 +2,7 @@
 
 <ion-content>
   <main class="page wtc-direct-page profile-page" id="main-content">
-    <app-state *ngIf="loading" kind="loading" heading="Loading your profile" spinnerLabel="Loading profile"></app-state>
+    <app-state *ngIf="loading" kind="loading" skeleton="list" heading="Loading your profile" spinnerLabel="Loading profile"></app-state>
 
     <app-state *ngIf="!loading && loadError" kind="error" heading="Your profile is unavailable" [message]="loadError" actionLabel="Try again" (action)="load()"></app-state>
 
@@ -13,7 +13,7 @@
         <ion-card-content>
           <ng-container *ngFor="let field of fields">
             <ion-textarea [(ngModel)]="values[field.key]" [label]="field.label" labelPlacement="stacked" [placeholder]="field.hint" autoGrow="true"></ion-textarea>
-            <ion-item lines="none" class="visibility"><ion-label>Share with family</ion-label><ion-toggle slot="end" [(ngModel)]="visibility[field.key]"></ion-toggle></ion-item>
+            <ion-item lines="none" class="visibility"><ion-label>Share with family</ion-label><ion-toggle slot="end" [(ngModel)]="visibility[field.key]" [attr.aria-label]="'Share with family: ' + field.label.toLowerCase()"></ion-toggle></ion-item>
           </ng-container>
           <ion-button expand="block" (click)="save()" [disabled]="saving">{{ saving ? 'Saving…' : 'Save profile' }}</ion-button>
         </ion-card-content>

@@ -1,6 +1,7 @@
 import { Component } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
-import { ApiService, CarbChoice, CARB_CHOICES, HouseholdProfile, MealPlan, MealPlanIngredientCheck, MealPlanPreflight, Recommendation } from '../services/api.service';
+import { ApiService, CarbChoice, CARB_CHOICES, HouseholdProfile, MealPlan, MealPlanIngredientCheck, MealPlanPreflight, Recommendation } from '../services/api.service';
+import { apiErrorMessage } from '../shared/errors';
 
 @Component({
   selector: 'app-meal-details',
@@ -93,7 +94,7 @@ export class MealDetailsPage {
         this.actionPending = false;
         // New object so the toggle re-renders back to the saved state instead of staying flipped.
         if (this.plan) this.plan = { ...this.plan, carb_side: { ...previous, per_member: previous.per_member.map(option => ({ ...option })) } };
-        this.message = error?.error?.message || 'Could not update this carb choice.';
+        this.message = apiErrorMessage(error, 'Could not update this carb choice.');
       },
     });
   }

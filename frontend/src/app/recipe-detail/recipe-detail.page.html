@@ -1,8 +1,10 @@
-<ion-header><ion-toolbar><ion-buttons slot="start"><ion-back-button defaultHref="/tabs/recipes" text="Recipes"></ion-back-button></ion-buttons><ion-title>{{ recipe?.name || 'Recipe' }}</ion-title><ion-buttons slot="end"><ion-button (click)="toggleFavorite()" [disabled]="!recipe" [attr.aria-label]="favorite ? 'Remove from saved recipes' : 'Save recipe'"><ion-icon slot="icon-only" [name]="favorite ? 'heart' : 'heart-outline'"></ion-icon></ion-button></ion-buttons></ion-toolbar></ion-header>
+<ion-header><ion-toolbar><ion-buttons slot="start"><ion-back-button defaultHref="/tabs/recipes" text="Recipes"></ion-back-button></ion-buttons><ion-title>{{ recipe?.name || 'Recipe' }}</ion-title><ion-buttons slot="end"><!-- Native button: ion-button throws "reading 'onAriaChanged'" when its aria attributes change before hydration,
+     and swapping two buttons lost keyboard focus. One button, fixed name, pressed state announced. -->
+<button type="button" class="favorite-toggle" (click)="toggleFavorite()" [disabled]="!recipe || savingFavorite" aria-label="Save recipe" [attr.aria-pressed]="favorite"><ion-icon [name]="favorite ? 'heart' : 'heart-outline'" aria-hidden="true"></ion-icon></button></ion-buttons></ion-toolbar></ion-header>
 
 <ion-content>
   <main class="recipe-detail page wtc-direct-page">
-    <app-state *ngIf="loading" kind="loading" heading="Preparing your recipe" spinnerLabel="Loading recipe"></app-state>
+    <app-state *ngIf="loading" kind="loading" skeleton="detail" heading="Preparing your recipe" spinnerLabel="Loading recipe"></app-state>
     <app-state *ngIf="!loading && message && !recipe" kind="error" heading="Recipe unavailable" [message]="message">
       <ion-button routerLink="/tabs/recipes" fill="outline">Back to recipes</ion-button>
     </app-state>
@@ -19,8 +21,23 @@
         </div>
       </section>
 
+      <section class="health-panel wtc-card" *ngIf="recipe.health" aria-labelledby="health-heading">
+        <div class="health-panel__head">
+          <div><p class="wtc-eyebrow">Per serving</p><h2 id="health-heading">How healthy is it?</h2></div>
+          <app-health-badge [health]="recipe.health"></app-health-badge>
+        </div>
+        <ul class="health-reasons">
+          <li *ngFor="let reason of recipe.health.reasons" [class.is-positive]="reason.positive">
+            <ion-icon [name]="reason.positive ? 'checkmark-circle' : 'alert-circle'" aria-hidden="true"></ion-icon>
+            <span><span class="wtc-visually-hidden">{{ reason.positive ? 'Good: ' : 'Watch: ' }}</span>{{ reason.text }}</span>
+          </li>
+        </ul>
+        <p class="health-note">General guidance from this recipe’s nutrition, not medical advice.</p>
+      </section>
+
       <section class="servings-control wtc-card" aria-label="Serving size"><div><p class="wtc-eyebrow">Adjust recipe</p><h2>How many are you serving?</h2></div><ion-item lines="none"><ion-input aria-label="Servings" type="number" min="1" [(ngModel)]="servings"></ion-input><ion-note slot="end">servings</ion-note></ion-item></section>
       <ion-button class="cook-now" expand="block" (click)="cookNow()" [disabled]="startingCooking"><ion-icon name="restaurant-outline" slot="start"></ion-icon>{{ startingCooking ? 'Starting cooking…' : 'Cook now' }}</ion-button>
+      <p *ngIf="cookMessage" class="wtc-notice wtc-notice--danger cook-error" role="alert">{{ cookMessage }}</p>
 
       <section class="recipe-section ingredients-section"><div class="wtc-section-heading"><div><p class="wtc-eyebrow">Shopping checklist</p><h2>Ingredients</h2></div><span>{{ recipe.ingredients.length }} items</span></div><ion-list inset="true" lines="full"><ion-item *ngFor="let ingredient of recipe.ingredients"><ion-icon name="ellipse-outline" slot="start" aria-hidden="true"></ion-icon><ion-label>{{ ingredientQuantity(ingredient.quantity) }} {{ ingredient.unit || '' }} {{ ingredient.name }}</ion-label></ion-item></ion-list></section>
 

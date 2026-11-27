@@ -7,7 +7,7 @@
 
 <ion-content>
   <main class="page wtc-direct-page cooking-page">
-    <app-state *ngIf="loading" kind="loading" message="Getting your cooking session ready..." spinnerLabel="Loading cooking mode"></app-state>
+    <app-state *ngIf="loading" kind="loading" skeleton="detail" message="Getting your cooking session ready..." spinnerLabel="Loading cooking mode"></app-state>
     <app-state *ngIf="message" kind="error" [compact]="true" [message]="message"></app-state>
 
     <ng-container *ngIf="!loading && preflight">

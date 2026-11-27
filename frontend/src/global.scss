@@ -131,9 +131,13 @@ li {
 }
 
 /* Headers */
-ion-header {
+/* .header-md adds Material's drop shadow and outranks a plain element selector, which drew a
+ * hard line under every tab title. A 1px border is enough on the warm canvas. */
+ion-header,
+ion-header.header-md {
   background: var(--wtc-color-surface);
   box-shadow: none;
+  border-bottom: 1px solid var(--wtc-color-border);
 }
 
 ion-header::after {
@@ -339,6 +343,24 @@ ion-select {
   min-height: 3rem;
 }
 
+/* While a page's bottom sheet is open the tab bar is dimmed and can't be used (the sheet is modal). */
+body.wtc-sheet-open ion-tab-bar {
+  opacity: 0.35;
+  pointer-events: none;
+}
+
+/* A custom stepper is the field itself: no inner padding (page styles can't reach Ionic's wrapper). */
+.stepper ion-input .input-wrapper {
+  padding-inline: 0;
+}
+
+/* Outlined inputs: inset the stacked label and the text from the border like ion-select does
+ * (they sat flush against the left edge). Inputs inside ion-item keep the item's own padding. */
+ion-input:not(.in-item) .input-wrapper,
+ion-textarea:not(.in-item) .textarea-wrapper {
+  padding-inline: 0.75rem;
+}
+
 ion-textarea {
   min-height: 6rem;
 }
@@ -417,7 +439,7 @@ ion-tab-bar {
   --color-selected: var(--wtc-color-primary);
   min-height: 4rem;
   padding-top: var(--wtc-space-1);
-  box-shadow: 0 -4px 18px rgba(72, 44, 34, 0.05);
+  box-shadow: var(--wtc-shadow-bar);
 }
 
 ion-tab-button {
@@ -513,6 +535,18 @@ ion-modal {
 ion-modal ion-header,
 ion-modal ion-footer {
   background: var(--wtc-color-surface);
+}
+
+/* Ionic paints a solid button inside a toolbar with the toolbar's text colour (near-black in
+ * light mode, cream in dark mode). Footer actions are primary actions: use the brand colour. */
+/* Ionic's rule is `.in-toolbar .button-native { background: var(--ion-toolbar-color); color:
+ * var(--ion-toolbar-background) }`, so the toolbar variables are re-pointed on the button itself. */
+ion-toolbar ion-button.button-solid:not(.ion-color) {
+  --ion-toolbar-color: var(--wtc-color-primary);
+  --ion-toolbar-background: var(--ion-color-primary-contrast);
+  --background-activated: var(--wtc-color-primary-strong);
+  --background-hover: var(--wtc-color-primary-strong);
+  --background-focused: var(--wtc-color-primary-strong);
 }
 
 ion-modal ion-content {
@@ -649,6 +683,25 @@ ion-toast {
   background: var(--wtc-color-warning-soft);
 }
 
+/* Text for screen readers only (e.g. a section heading the chips already make visually obvious). */
+.wtc-visually-hidden {
+  position: absolute !important;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* Tappable card without nesting buttons in links: put .stretched-link on the title link
+ * (its ::after covers the nearest positioned ancestor) and .above-link on any button
+ * or message inside the card that must stay separately tappable/selectable. */
+.stretched-link { color: inherit; text-decoration: none; }
+.stretched-link::after { content: ''; position: absolute; inset: 0; z-index: 0; border-radius: inherit; }
+.stretched-link:focus-visible { outline: none; }
+/* Cards using it add `:focus-within { box-shadow: var(--wtc-focus-ring) }` to show keyboard focus. */
+.above-link { position: relative; z-index: 1; }
+
 /* Title row of a content section: heading on the left, an action link or count on the right. */
 .wtc-section-heading {
   display: flex;
@@ -721,6 +774,11 @@ ion-content > main.page {
   padding: var(--wtc-space-8) var(--wtc-page-gutter) calc(var(--wtc-space-12) + env(safe-area-inset-bottom));
 }
 
+/* Tab screens have no toolbar (their large title is the header), so they clear the status bar themselves. */
+.page.wtc-tab-page {
+  padding-top: calc(var(--wtc-space-6) + env(safe-area-inset-top));
+}
+
 .page.wtc-tab-page:not(.wtc-page--wide),
 .page.wtc-direct-page {
   width: min(100%, var(--wtc-content-max));
@@ -769,7 +827,7 @@ ion-content > main.page {
   ion-content > main.page,
   .page.wtc-tab-page,
   .page.wtc-direct-page {
-    padding-top: var(--wtc-space-12);
+    padding-top: calc(var(--wtc-space-10) + env(safe-area-inset-top));
   }
 }
 

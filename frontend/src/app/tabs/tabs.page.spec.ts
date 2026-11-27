@@ -24,11 +24,11 @@ describe('TabsPage', () => {
     expect(component).toBeTruthy();
   });
 
-  it('renders the five primary destinations with a labelled shell header', () => {
+  it('renders the five primary destinations and no duplicate shell title bar', () => {
     const buttons = Array.from(fixture.nativeElement.querySelectorAll('ion-tab-button')) as HTMLElement[];
 
-    expect(fixture.nativeElement.querySelector('.wtc-shell-header__brand')?.textContent).toContain('WhatToCook');
-    expect(fixture.nativeElement.querySelector('.wtc-shell-header__page')?.textContent).toContain('Home');
+    // Each tab page shows its own large title; a shell header repeated it.
+    expect(fixture.nativeElement.querySelector('ion-header')).toBeNull();
     expect(buttons.map(button => button.getAttribute('href'))).toEqual([
       '/tabs/dashboard',
       '/tabs/pantry',
@@ -37,13 +37,5 @@ describe('TabsPage', () => {
       '/tabs/more',
     ]);
     expect(buttons.map(button => button.textContent?.trim())).toEqual(['Home', 'Pantry', 'Plan', 'Recipes', 'More']);
-  });
-
-  it('updates the shell title when a tab changes', () => {
-    component.onTabChanged({ tab: 'meal-plan' });
-    fixture.detectChanges();
-
-    expect(component.activeTabTitle).toBe('Meal plan');
-    expect(fixture.nativeElement.querySelector('.wtc-shell-header__page')?.textContent).toContain('Meal plan');
   });
 });

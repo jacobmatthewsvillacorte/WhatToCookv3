@@ -1,13 +1,6 @@
-<ion-tabs class="wtc-tabs-shell" (ionTabsDidChange)="onTabChanged($event)">
-  <ion-header slot="top" class="wtc-shell-header">
-    <ion-toolbar>
-      <ion-title>
-        <span class="wtc-shell-header__brand">WhatToCook</span>
-        <span class="wtc-shell-header__page">{{ activeTabTitle }}</span>
-      </ion-title>
-    </ion-toolbar>
-  </ion-header>
-
+<!-- Solid strip behind the phone's status bar: tab screens have no toolbar, and Android 15+ draws edge-to-edge. -->
+<div class="status-scrim" aria-hidden="true"></div>
+<ion-tabs class="wtc-tabs-shell">
   <ion-tab-bar slot="bottom" aria-label="Primary navigation">
     <ion-tab-button tab="dashboard" href="/tabs/dashboard" aria-label="Home"><ion-icon aria-hidden="true" name="home-outline"></ion-icon><ion-label>Home</ion-label></ion-tab-button>
     <ion-tab-button tab="pantry" href="/tabs/pantry" aria-label="Pantry"><ion-icon aria-hidden="true" name="basket-outline"></ion-icon><ion-label>Pantry</ion-label></ion-tab-button>

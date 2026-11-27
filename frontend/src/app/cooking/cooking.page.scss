@@ -36,7 +36,7 @@
 .finish { display: grid; gap: var(--wtc-space-3); padding: var(--wtc-space-5); margin-bottom: var(--wtc-space-5); }
 
 .finish ion-note { line-height: 1.4; }
-.cooking-navigation { border-top: 1px solid var(--wtc-color-border); box-shadow: 0 -6px 20px rgba(72, 44, 34, .08); }
+.cooking-navigation { border-top: 1px solid var(--wtc-color-border); box-shadow: var(--wtc-shadow-bar); }
 
 .cooking-navigation ion-toolbar { --min-height: 4.5rem; }
 

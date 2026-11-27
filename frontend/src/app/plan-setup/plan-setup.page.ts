@@ -95,7 +95,21 @@ export class PlanSetupPage {
       : [...this.mealTypesSelected, type];
   }
 
+  /** The user typed an end date; keep it when the start moves (unless it would end before the start). */
+  private endDateChosenByHand = false;
+  onEndDateChanged(): void { this.endDateChosenByHand = true; }
+
+  /** Moving the start keeps the chosen plan length, so the end date follows instead of going stale or before the start. */
+  onStartDateChanged(): void {
+    const start = this.dateFromInput(this.startDate);
+    if (!start) return;
+    const end = this.dateFromInput(this.endDate);
+    if (this.endDateChosenByHand && end && end >= start) return;
+    this.setPlanLength(this.planLength);
+  }
+
   setPlanLength(length: PlanLength): void {
+    this.endDateChosenByHand = false;
     this.planLength = length;
     const start = this.dateFromInput(this.startDate) || new Date();
     this.endDate = this.toDateOnly(this.addDays(start, (length * 7) - 1));

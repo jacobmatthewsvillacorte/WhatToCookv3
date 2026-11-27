@@ -2,7 +2,8 @@ import { Component } from '@angular/core';
 import { Router } from '@angular/router';
 import { ApiService } from '../services/api.service';
 import { AuthService } from '../services/auth.service';
-import { HouseholdContextService } from '../services/household-context.service';
+import { HouseholdContextService } from '../services/household-context.service';
+import { apiErrorMessage } from '../shared/errors';
 
 @Component({ selector: 'app-onboarding', templateUrl: './onboarding.page.html', styleUrls: ['./onboarding.page.scss'], standalone: false })
 export class OnboardingPage {
@@ -23,7 +24,7 @@ export class OnboardingPage {
     const code = this.joinCode.trim().toUpperCase();
     if (!/^[A-Z0-9]{8}$/.test(code)) { this.error = 'Enter the 8-character household invite code.'; return; }
     this.submitting = true; this.error = '';
-    this.api.joinFamily(code).subscribe({ next: ({ family }) => { this.householdContext.select(this.auth.user?.id, family); this.completeSetup(); }, error: error => { this.error = error?.error?.message || 'Could not join this household. Check the invite code.'; this.submitting = false; } });
+    this.api.joinFamily(code).subscribe({ next: ({ family }) => { this.householdContext.select(this.auth.user?.id, family); this.completeSetup(); }, error: error => { this.error = apiErrorMessage(error, 'Could not join this household. Check the invite code.'); this.submitting = false; } });
   }
   chooseMode(mode: 'create' | 'join'): void { this.mode = mode; this.error = ''; }
   continueSolo(): void { this.completeSetup(); }

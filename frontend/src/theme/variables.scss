@@ -45,7 +45,10 @@
   --wtc-shadow-xs: 0 1px 2px rgba(72, 44, 34, 0.06);
   --wtc-shadow-card: 0 10px 30px rgba(72, 44, 34, 0.06);
   --wtc-shadow-raised: 0 14px 32px rgba(72, 44, 34, 0.12);
-  --wtc-focus-ring: 0 0 0 3px rgba(189, 85, 55, 0.22);
+  /* Upward shadow for bars pinned to the bottom (tab bar, sticky actions). */
+  --wtc-shadow-bar: 0 -6px 20px rgba(72, 44, 34, 0.07);
+  /* Solid primary ring with a surface gap: ≥ 3:1 against white and the canvas (the old 22% tint was ~1.3:1). */
+  --wtc-focus-ring: 0 0 0 2px var(--wtc-color-surface), 0 0 0 4px var(--wtc-color-primary);
   --wtc-transition-fast: 150ms ease;
 
   /* Warm light palette */
@@ -64,13 +67,17 @@
   --wtc-color-border-strong: #dfb9ac;
   --wtc-color-success: #367a4d;
   --wtc-color-success-soft: #eaf5eb;
-  --wtc-color-warning: #9c651f;
+  /* #9c651f was 4.45:1 on warning-soft; this keeps the hue and passes 4.5:1 for small text. */
+  --wtc-color-warning: #8a5818;
   --wtc-color-warning-soft: #fff3dc;
   --wtc-color-danger: #ad403b;
   --wtc-color-danger-soft: #fcebea;
   --wtc-color-info: #3e6f7a;
   --wtc-color-info-soft: #e8f3f5;
   --wtc-color-neutral-soft: #f1eee9;
+  /* Loading placeholders: visible on the canvas (neutral-soft was ~1.08:1). */
+  --wtc-color-skeleton: #e6e0d8;
+  --wtc-color-skeleton-highlight: #f3eee8;
 
   /* Ionic semantic palette */
   --ion-background-color: var(--wtc-color-canvas);
@@ -178,10 +185,13 @@ body.ion-palette-dark.md {
   --wtc-color-info: #8bc4ce;
   --wtc-color-info-soft: #203b40;
   --wtc-color-neutral-soft: #39322e;
+  --wtc-color-skeleton: #39322e;
+  --wtc-color-skeleton-highlight: #463e39;
   --wtc-shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.2);
   --wtc-shadow-card: 0 8px 24px rgba(0, 0, 0, 0.22);
   --wtc-shadow-raised: 0 14px 32px rgba(0, 0, 0, 0.3);
-  --wtc-focus-ring: 0 0 0 3px rgba(240, 155, 124, 0.26);
+  --wtc-shadow-bar: 0 -6px 20px rgba(0, 0, 0, 0.35);
+  --wtc-focus-ring: 0 0 0 2px var(--wtc-color-surface), 0 0 0 4px var(--wtc-color-primary);
 
   --ion-background-color: var(--wtc-color-canvas);
   --ion-background-color-rgb: 30, 26, 24;

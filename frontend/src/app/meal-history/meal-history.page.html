@@ -10,7 +10,7 @@
       <div><ion-button size="small" fill="clear" (click)="export('text')">Text</ion-button><ion-button size="small" fill="clear" (click)="export('image')">Image</ion-button><ion-button size="small" fill="clear" (click)="export('pdf')">PDF</ion-button></div>
     </section>
 
-    <app-state *ngIf="loading" kind="loading" heading="Loading meal history"></app-state>
+    <app-state *ngIf="loading" kind="loading" skeleton="list" heading="Loading meal history"></app-state>
 
     <app-state *ngIf="!loading && loadError" kind="error" heading="Meal history is unavailable" [message]="loadError" actionLabel="Try again" (action)="load()"></app-state>
 

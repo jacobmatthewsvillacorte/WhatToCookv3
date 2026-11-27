@@ -5,7 +5,8 @@ import { ApiService, ConfirmedPurchase, Family, ShoppingListItem } from '../serv
 import { AuthService } from '../services/auth.service';
 import { HouseholdContextService } from '../services/household-context.service';
 import { ExportLine, ExportService } from '../services/export.service';
-import { localDateString } from '../shared/dates';
+import { localDateString } from '../shared/dates';
+import { apiErrorMessage } from '../shared/errors';
 
 @Component({ selector: 'app-shopping-list', templateUrl: './shopping-list.page.html', styleUrls: ['./shopping-list.page.scss'], standalone: false })
 export class ShoppingListPage {
@@ -101,7 +102,7 @@ export class ShoppingListPage {
         if (existingIndex >= 0) this.items = this.items.map((current, index) => index === existingIndex ? item : current);
         else this.items = [...this.items, item];
       },
-      error: error => { this.adding = false; this.message = error?.error?.message || 'Could not add the item.'; },
+      error: error => { this.adding = false; this.message = apiErrorMessage(error, 'Could not add the item.'); },
     });
   }
 
@@ -137,7 +138,7 @@ export class ShoppingListPage {
         const validationMessage = validationErrors
           ? Object.keys(validationErrors).map(key => validationErrors[key][0]).find(message => !!message)
           : undefined;
-        this.message = validationMessage || error?.error?.message || 'Could not confirm this purchase.';
+        this.message = validationMessage || apiErrorMessage(error, 'Could not confirm this purchase.');
       },
     });
   }
@@ -167,7 +168,7 @@ export class ShoppingListPage {
       },
       error: error => {
         this.deletingBought = false;
-        this.message = error?.error?.message || 'Could not delete bought items. Please try again.';
+        this.message = apiErrorMessage(error, 'Could not delete bought items. Please try again.');
       },
     });
   }
@@ -184,7 +185,7 @@ export class ShoppingListPage {
         this.deletingAll = false;
       },
       error: error => {
-        this.message = error?.error?.message || 'Could not delete shopping list items.';
+        this.message = apiErrorMessage(error, 'Could not delete shopping list items.');
         this.deletingAll = false;
       },
     });

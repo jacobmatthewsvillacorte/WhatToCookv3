@@ -3,6 +3,7 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { ApiService, MealPlanPreflight, RecipeIngredient } from '../services/api.service';
 import { AuthService } from '../services/auth.service';
 import { CookingProgressService } from '../services/cooking-progress.service';
+import { apiErrorMessage } from '../shared/errors';
 
 @Component({
   selector: 'app-cooking',
@@ -91,7 +92,10 @@ export class CookingPage {
   requestFinishWithPantryDeduction(): void {
     if (this.finishing) return;
     if (!this.preflight?.can_cook_from_pantry) {
-      this.message = `${this.pantryReadinessMessage} Add or update the ingredients before deducting pantry stock.`;
+      // With no item flagged, "all ingredients are ready … add the ingredients" contradicted itself.
+      this.message = this.notReadyIngredients.length
+        ? `${this.pantryReadinessMessage} Add or update the ingredients before deducting pantry stock.`
+        : 'The pantry check could not confirm every ingredient. Reload this page to check again, or finish without updating the pantry.';
       return;
     }
     this.confirmingCook = true;
@@ -127,7 +131,7 @@ export class CookingPage {
         this.stepIndex = this.progress.load(this.auth.user!.id, this.mealPlanId!, this.steps.length).stepIndex;
         this.loading = false;
       },
-      error: error => { this.loading = false; this.message = error?.error?.message || 'Could not load this cooking session.'; },
+      error: error => { this.loading = false; this.message = apiErrorMessage(error, 'Could not load this cooking session.'); },
     });
   }
 
@@ -146,7 +150,7 @@ export class CookingPage {
         this.progress.clear(this.auth.user!.id, this.mealPlanId!);
         this.router.navigate(['/tabs/dashboard'], { state: { message: result.message || fallback }, replaceUrl: true });
       },
-      error: error => { this.finishing = false; this.message = error?.error?.message || 'Could not finish this meal. Please try again.'; },
+      error: error => { this.finishing = false; this.message = apiErrorMessage(error, 'Could not finish this meal. Please try again.'); },
     });
   }
 

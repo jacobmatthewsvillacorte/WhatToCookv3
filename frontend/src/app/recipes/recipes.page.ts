@@ -6,6 +6,8 @@ import { HouseholdContextService } from '../services/household-context.service';
 import { AlertController } from '@ionic/angular';
 import { Subscription } from 'rxjs';
 import { localDateString } from '../shared/dates';
+import { apiErrorMessage } from '../shared/errors';
+import { Craving, CRAVING_EMPTY, pantryLine } from '../shared/meal-insights';
 
 @Component({ selector: 'app-recipes', templateUrl: 'recipes.page.html', styleUrls: ['recipes.page.scss'], standalone: false })
 export class RecipesPage implements OnDestroy {
@@ -21,7 +23,9 @@ export class RecipesPage implements OnDestroy {
   searchTerm = '';
   mealType = '';
   difficulty = '';
-  maxTime?: number;
+  /** 0 = any time (the API only receives a positive limit). */
+  maxTime = 0;
+  showFilters = false;
   currentPage = 1;
   lastPage = 1;
   confirmingIngredient?: RecipeIngredient;
@@ -30,6 +34,11 @@ export class RecipesPage implements OnDestroy {
   packageUnit = 'g';
   savingConversion = false;
   startingRecipeId?: number;
+  /** "What are you craving?" chip; 'healthiest' sorts, tag cravings filter (both server-side, before paging). */
+  craving: Craving = 'for_you';
+  /** A Cook now failure, shown inside the card that was tapped. */
+  cookError?: { recipeId: number; message: string };
+  private cookBusy = false;
   /** Set once the user picks a scope on this page; until then follow the household selected elsewhere. */
   private scopeChosenHere = false;
   private activeFamilyId?: number;
@@ -53,6 +62,11 @@ export class RecipesPage implements OnDestroy {
     this.searchTimer = setTimeout(() => this.loadRecipes(), 300);
   }
   applyFilters(): void { this.loadRecipes(); }
+  get activeFilterCount(): number { return [this.mealType, this.difficulty, Number(this.maxTime) > 0].filter(Boolean).length; }
+  clearFilters(): void { this.mealType = ''; this.difficulty = ''; this.maxTime = 0; this.loadRecipes(); }
+  setCraving(craving: Craving): void { this.craving = craving; this.loadRecipes(); }
+  get emptyMessage(): string { return this.craving === 'for_you' || this.craving === 'healthiest' ? 'Try changing the filters or search terms.' : CRAVING_EMPTY[this.craving]; }
+  pantryLine(item: Recommendation): string { return pantryLine(item); }
 
   loadRecipeDiscovery(): void {
     const userId = this.auth.user?.id;
@@ -85,13 +99,16 @@ export class RecipesPage implements OnDestroy {
   showRecipeDetails(recipe: Recommendation): void { this.router.navigate(['/recipes', recipe.recipe.id], { queryParams: this.activeFamilyId ? { family_id: this.activeFamilyId } : { personal: 1 } }); }
   addMissingIngredientsToShoppingList(recipe: Recommendation): void { this.api.addMissingToList(recipe.recipe.id, this.activeFamilyId).subscribe({ next: () => this.message = `${recipe.recipe.name}: missing ingredients added to your shopping list.`, error: () => this.message = 'Could not update the shopping list.' }); }
   async cookNow(recipe: Recommendation): Promise<void> {
-    if (this.startingRecipeId) return;
+    // Claimed before the servings prompt: two quick taps used to open two prompts and create two meals.
+    if (this.startingRecipeId || this.cookBusy) return;
+    this.cookBusy = true;
     const servings = await this.chooseServings(recipe);
-    if (!servings) return;
+    if (!servings) { this.cookBusy = false; return; }
     this.startingRecipeId = recipe.recipe.id;
+    this.cookError = undefined;
     this.api.createMealPlan({ recipe_id: recipe.recipe.id, family_id: this.activeFamilyId, planned_date: localDateString(), meal_type: recipe.recipe.meal_type || 'dinner', servings }).subscribe({
-      next: plan => { this.startingRecipeId = undefined; this.router.navigate(['/cooking', plan.id]); },
-      error: error => { this.startingRecipeId = undefined; this.message = error?.error?.message || 'Could not start cooking. Please try again.'; },
+      next: plan => { this.startingRecipeId = undefined; this.cookBusy = false; this.router.navigate(['/cooking', plan.id]); },
+      error: error => { this.startingRecipeId = undefined; this.cookBusy = false; this.cookError = { recipeId: recipe.recipe.id, message: apiErrorMessage(error, 'Could not start cooking. Please try again.') }; },
     });
   }
   private async chooseServings(recipe: Recommendation): Promise<number | undefined> {
@@ -124,7 +141,11 @@ export class RecipesPage implements OnDestroy {
     if (!append) { this.loading = true; this.searchError = ''; }
     else this.loadingMore = true;
     this.searchSubscription?.unsubscribe();
-    this.searchSubscription = this.api.searchRecipes(this.searchTerm.trim(), this.activeFamilyId, { mealType: this.mealType, difficulty: this.difficulty, maxTime: this.maxTime, page }).subscribe({
+    this.searchSubscription = this.api.searchRecipes(this.searchTerm.trim(), this.activeFamilyId, {
+      mealType: this.mealType, difficulty: this.difficulty, maxTime: this.maxTime, page,
+      craving: this.craving === 'for_you' || this.craving === 'healthiest' ? undefined : this.craving,
+      sort: this.craving === 'healthiest' ? 'healthiest' : 'name',
+    }).subscribe({
       next: response => {
         this.recipes = append ? [...this.recipes, ...response.data] : response.data;
         this.currentPage = response.current_page;

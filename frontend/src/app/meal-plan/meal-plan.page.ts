@@ -6,6 +6,7 @@ import { catchError, finalize, switchMap } from 'rxjs/operators';
 import { ApiService, CarbChoice, CARB_CHOICES, Family, HouseholdProfile, MealPlan, Recommendation, SecondaryDish } from '../services/api.service';
 import { AuthService } from '../services/auth.service';
 import { HouseholdContextService } from '../services/household-context.service';
+import { apiErrorMessage, ApiErrorLike } from '../shared/errors';
 
 type MealType = 'Breakfast' | 'Lunch' | 'Dinner';
 interface PlannerDraft { date: string; mealType: MealType; recipeId: number | null; servings: number; dinerIds: number[]; planId?: number; carbChoice: CarbChoice; includeCarb: boolean; secondaryDish?: SecondaryDish | null; currentRecipeName?: string; }
@@ -171,12 +172,9 @@ export class MealPlanPage implements OnDestroy {
   onDeleteAlertWillPresent(): void { this.rememberModalReturnFocus(); }
   onDeleteAlertDidDismiss(): void { this.deleteCandidate = undefined; this.restoreModalFocus(); }
   confirmRemove(): void { if (this.deleteCandidate) this.deletePlan(this.deleteCandidate.id, this.deleteClosesEditor); }
-  private deletePlan(planId: number, closeEditor: boolean): void { this.deleteCandidate = undefined; this.api.deleteMealPlan(planId).subscribe({ next: () => { if (closeEditor) this.draft = undefined; this.load(true); this.message = 'Meal removed.'; }, error: error => this.message = error?.error?.message || 'Could not remove this meal.' }); }
+  private deletePlan(planId: number, closeEditor: boolean): void { this.deleteCandidate = undefined; this.api.deleteMealPlan(planId).subscribe({ next: () => { if (closeEditor) this.draft = undefined; this.load(true); this.message = 'Meal removed.'; }, error: error => this.message = apiErrorMessage(error, 'Could not remove this meal.') }); }
   /** First validation message (e.g. "This recipe conflicts with ..."), else the API message. */
-  private firstError(error: { error?: { message?: string; errors?: Record<string, string[]> } }, fallback: string): string {
-    const first = Object.values(error?.error?.errors || {})[0]?.[0];
-    return first || error?.error?.message || fallback;
-  }
+  private firstError(error: ApiErrorLike, fallback: string): string { return apiErrorMessage(error, fallback); }
   private rememberModalReturnFocus(): void { this.modalReturnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : undefined; }
   private restoreModalFocus(): void { const target = this.modalReturnFocus; this.modalReturnFocus = undefined; if (target?.isConnected) setTimeout(() => target.focus(), 0); }
   isCooked(plan: MealPlan): boolean { return !!plan.completed_at; }

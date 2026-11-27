@@ -28,6 +28,73 @@ describe('PantryPage', () => {
     fixture.detectChanges();
   });
 
+  it('runs "Remove all" expired items once even if tapped twice', () => {
+    const api = TestBed.inject(ApiService);
+    const pending = new Subject<unknown>();
+    const remove = spyOn(api, 'deletePantry').and.returnValue(pending);
+    spyOn(window, 'confirm').and.returnValue(true);
+    spyOn(component, 'loadPantryItems');
+    const expired = [{ id: 1, name: 'onion', expiry_date: '2000-01-01' }, { id: 2, name: 'cabbage', expiry_date: '2000-01-02' }] as any;
+
+    component.deleteExpiredItems(expired);
+    component.deleteExpiredItems(expired);
+
+    expect(remove).toHaveBeenCalledTimes(2); // one DELETE per expired item, once
+    expect(component.removingExpired).toBeTrue();
+    pending.next({}); pending.complete();
+    expect(component.removingExpired).toBeFalse();
+  });
+
+  it('closes the sheet like a dialog: Escape, leaving the tab, and the microphone stops', () => {
+    component.startAdd();
+    expect(component.addPanelOpen).toBeTrue();
+    expect(document.body.classList.contains('wtc-sheet-open')).toBeTrue();
+
+    const sheet = document.createElement('section');
+    component.onSheetKeydown({ key: 'Escape', preventDefault: () => undefined, currentTarget: sheet } as unknown as KeyboardEvent);
+    expect(component.addPanelOpen).toBeFalse();
+    expect(document.body.classList.contains('wtc-sheet-open')).toBeFalse();
+
+    // Closing while listening aborts recognition instead of leaving the mic on with no Stop button.
+    component.startAdd();
+    const recognition = { abort: jasmine.createSpy('abort') };
+    (component as any).recognition = recognition;
+    component.listening = true;
+    component.ionViewWillLeave();
+    expect(component.addPanelOpen).toBeFalse();
+    expect(component.listening).toBeFalse();
+    expect(recognition.abort).toHaveBeenCalled();
+  });
+
+  it('re-enables the tab bar after an item is saved from the sheet', () => {
+    const api = TestBed.inject(ApiService);
+    spyOn(api, 'addPantry').and.returnValue(of({} as any));
+    spyOn(component, 'loadPantryItems');
+    component.startAdd();
+    component.form = { ...component.form, name: 'rice', quantity: '1', unit: 'kg' };
+    spyOn(component as any, 'isCompletePantryForm').and.returnValue(true);
+
+    component.confirmSavePantryItem();
+
+    expect(component.addPanelOpen).toBeFalse();
+    expect(document.body.classList.contains('wtc-sheet-open')).toBeFalse();
+  });
+
+  it('keeps Shift+Tab inside the sheet when focus is on its title', () => {
+    const sheet = document.createElement('section');
+    const title = document.createElement('h2'); title.tabIndex = -1;
+    const first = document.createElement('button'); const last = document.createElement('button');
+    sheet.append(title, first, last); document.body.appendChild(sheet);
+    title.focus();
+    const prevented = jasmine.createSpy('preventDefault');
+
+    component.onSheetKeydown({ key: 'Tab', shiftKey: true, preventDefault: prevented, currentTarget: sheet } as unknown as KeyboardEvent);
+
+    expect(prevented).toHaveBeenCalled();
+    expect(document.activeElement).toBe(last);
+    sheet.remove();
+  });
+
   it('does not send a second DELETE while the first is still in flight', () => {
     const api = TestBed.inject(ApiService);
     const pending = new Subject<unknown>();

@@ -6,9 +6,11 @@ import { DashboardPage } from './dashboard.page';
 
 import { DashboardPageRoutingModule } from './dashboard-routing.module';
 import { StateComponent } from '../shared/state/state.component';
+import { HealthBadgeComponent } from '../shared/health-badge/health-badge.component';
+import { CravingChipsComponent } from '../shared/craving-chips/craving-chips.component';
 
 @NgModule({
-  imports: [StateComponent, 
+  imports: [StateComponent, HealthBadgeComponent, CravingChipsComponent,
     IonicModule,
     CommonModule,
     FormsModule,

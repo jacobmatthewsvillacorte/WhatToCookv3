@@ -37,14 +37,14 @@
         </ion-list-header>
         <ion-item lines="none" class="week-length">
           <div class="choice-grid" role="group" aria-label="Plan length">
-            <button type="button" *ngFor="let length of planLengths" [class.selected]="planLength === length" (click)="setPlanLength(length)">{{ length }} {{ length === 1 ? 'week' : 'weeks' }}</button>
+            <button type="button" *ngFor="let length of planLengths" [class.selected]="planLength === length" [attr.aria-pressed]="planLength === length" (click)="setPlanLength(length)">{{ length }} {{ length === 1 ? 'week' : 'weeks' }}</button>
           </div>
         </ion-item>
         <ion-item>
-          <ion-input label="Start date" labelPlacement="stacked" type="date" [min]="minimumDate" [(ngModel)]="startDate"></ion-input>
+          <ion-input label="Start date" labelPlacement="stacked" type="date" [min]="minimumDate" [(ngModel)]="startDate" (ngModelChange)="onStartDateChanged()"></ion-input>
         </ion-item>
         <ion-item>
-          <ion-input label="End date" labelPlacement="stacked" type="date" [min]="startDate || minimumDate" [(ngModel)]="endDate"></ion-input>
+          <ion-input label="End date" labelPlacement="stacked" type="date" [min]="startDate || minimumDate" [(ngModel)]="endDate" (ionInput)="onEndDateChanged()"></ion-input>
         </ion-item>
         <ion-item>
           <ion-note color="medium">Choose any range from today up to 56 days (8 weeks).</ion-note>
@@ -56,7 +56,7 @@
           <ion-label>Meals to include</ion-label>
         </ion-list-header>
         <ion-item *ngFor="let meal of mealTypes">
-          <ion-checkbox slot="start" [checked]="isMealTypeSelected(meal.value)" (ionChange)="toggleMealType(meal.value)"></ion-checkbox>
+          <ion-checkbox slot="start" [attr.aria-label]="'Plan ' + meal.label" [checked]="isMealTypeSelected(meal.value)" (ionChange)="toggleMealType(meal.value)"></ion-checkbox>
           <ion-label>{{ meal.label }}</ion-label>
         </ion-item>
       </ion-list>
@@ -81,7 +81,7 @@
         </ion-list-header>
         <ng-container *ngFor="let diner of diners">
           <ion-item>
-            <ion-checkbox slot="start" [checked]="isDinerSelected(diner.id)" (ionChange)="setDinerSelected(diner.id, $event.detail.checked)"></ion-checkbox>
+            <ion-checkbox slot="start" [attr.aria-label]="diner.name + ' is eating'" [checked]="isDinerSelected(diner.id)" (ionChange)="setDinerSelected(diner.id, $event.detail.checked)"></ion-checkbox>
             <ion-label>
               <h2>{{ diner.name }}</h2>
               <p>{{ diner.relation || 'Household diner' }}</p>
@@ -189,7 +189,7 @@
       <p class="date-picker-intro">Select the dates when <strong>{{ attendanceEditor.diner.name }}</strong> will eat from this plan.</p>
       <ion-list inset="true">
         <ion-item *ngFor="let date of datesInRange()">
-          <ion-checkbox slot="start" [checked]="isEditorDateSelected(date)" (ionChange)="toggleEditorDate(date, $event.detail.checked)"></ion-checkbox>
+          <ion-checkbox slot="start" [attr.aria-label]="'Attending on ' + dateLabel(date)" [checked]="isEditorDateSelected(date)" (ionChange)="toggleEditorDate(date, $event.detail.checked)"></ion-checkbox>
           <ion-label>{{ dateLabel(date) }}</ion-label>
         </ion-item>
       </ion-list>

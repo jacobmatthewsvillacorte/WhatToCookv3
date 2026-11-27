@@ -1,16 +1,6 @@
 .intro { line-height: var(--wtc-line-height-body); }
 .spinner { display: block; margin: 36px auto; }
-.planner-heading { margin-bottom: var(--wtc-space-4); }
-.planner-heading .intro { margin: 0; }
-.planner-heading__copy h1 { margin: var(--wtc-space-1) 0 var(--wtc-space-2); font-size: clamp(1.75rem, 7vw, 2.25rem); letter-spacing: var(--wtc-letter-spacing-tight); }
 
-.context-picker { margin: var(--wtc-space-4) 0 0; border: 1px solid var(--wtc-color-border); border-radius: var(--wtc-radius-md); --background: var(--wtc-color-surface-raised); }
-.week-summary { display: flex; align-items: center; justify-content: space-between; gap: var(--wtc-space-3); margin: var(--wtc-space-5) 0 var(--wtc-space-1); padding: var(--wtc-space-4); border: 1px solid var(--wtc-color-border); border-radius: var(--wtc-radius-lg); background: var(--wtc-color-surface-raised); box-shadow: var(--wtc-shadow-xs); }
-.week-summary h2, .week-summary p { margin: 0; }
-.week-summary h2 { font-size: var(--wtc-font-size-lg); }
-.week-summary > div > p:last-child { margin-top: var(--wtc-space-1); color: var(--wtc-color-text-muted); font-size: var(--wtc-font-size-sm); }
-.week-nav { display: flex; align-items: center; justify-content: space-between; margin: var(--wtc-space-1) 0 var(--wtc-space-2); }
-.week-nav span { color: var(--wtc-color-text-muted); font-size: var(--wtc-font-size-sm); font-weight: 700; }
 
 .day-navigator { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: var(--wtc-space-2); margin-bottom: var(--wtc-space-4); }
 .day-navigator button { min-height: 4.5rem; padding: var(--wtc-space-2) var(--wtc-space-1); border: 1px solid var(--wtc-color-border); border-radius: var(--wtc-radius-md); background: var(--wtc-color-surface); color: var(--wtc-color-text); text-align: center; transition: border-color var(--wtc-transition-fast), background-color var(--wtc-transition-fast), box-shadow var(--wtc-transition-fast); }
@@ -25,9 +15,6 @@
 .day-navigator button.is-selected { border-color: var(--wtc-color-primary); background: var(--wtc-color-primary); color: var(--ion-color-primary-contrast); box-shadow: var(--wtc-shadow-xs); }
 .day-navigator button.is-selected span, .day-navigator button.is-selected small { color: var(--ion-color-primary-contrast); }
 
-.week-actions { display: flex; justify-content: space-between; align-items: center; gap: var(--wtc-space-3); margin: 0 0 var(--wtc-space-4); padding: var(--wtc-space-3); border: 1px solid var(--wtc-color-info); border-radius: var(--wtc-radius-md); background: var(--wtc-color-info-soft); color: var(--wtc-color-text); font-size: var(--wtc-font-size-sm); }
-.week-actions p { display: flex; align-items: center; gap: var(--wtc-space-2); margin: 0; color: inherit; }
-.week-actions ion-button { flex: 0 0 auto; margin: 0; }
 .agenda, .all-planned { border: 1px solid var(--wtc-color-border); border-radius: var(--wtc-radius-lg); overflow: hidden; background: var(--wtc-color-surface-raised); box-shadow: var(--wtc-shadow-card); }
 .agenda header, .all-planned > header { display: flex; align-items: center; justify-content: space-between; gap: var(--wtc-space-3); padding: var(--wtc-space-4); border-bottom: 1px solid var(--wtc-color-border); background: var(--wtc-color-surface-muted); }
 .agenda h2, .all-planned h2 { margin: var(--wtc-space-1) 0 0; font-size: var(--wtc-font-size-lg); }
@@ -74,22 +61,52 @@
 .helper { font-size: var(--wtc-font-size-sm); line-height: var(--wtc-line-height-body); }
 .planner-footer ion-toolbar { --padding-top: var(--wtc-space-2); --padding-bottom: calc(var(--wtc-space-2) + env(safe-area-inset-bottom)); --padding-start: var(--wtc-space-3); --padding-end: var(--wtc-space-3); border-top: 1px solid var(--wtc-color-border); box-shadow: var(--wtc-shadow-raised); }
 
-.planner-footer ion-button { margin: 0; }
+.planner-footer ion-button { margin: 0; --border-radius: var(--wtc-radius-md); }
 @media (max-width: 25.25rem) {
-  .week-summary { align-items: flex-start; }
-
-  /* Keep the pantry note and its action as separate, full-width controls on narrow phones. */
-  .week-actions { align-items: stretch; flex-direction: column; }
-  .week-actions p { width: 100%; line-height: var(--wtc-line-height-body); }
-  .week-actions ion-button { width: 100%; margin: 0; }
-
   .day-navigator { gap: .25rem; }
   .day-navigator button { min-height: 4.25rem; }
   .day-navigator button strong { font-size: 1rem; }
 }
 
-.planner-heading { margin-bottom: 2.5rem; }
-.planner-heading__copy h1 { font-family: var(--wtc-font-family-display); font-weight: 600; }
-.week-summary { margin-top: 0; box-shadow: none; }
 .agenda, .all-planned { box-shadow: none; }
 .agenda header, .all-planned > header { padding: 1.25rem; }
+
+
+// --- Header (redo 2026-11-28): one large title, actions beside it, one week bar ---------
+.planner-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--wtc-space-3);
+  margin-bottom: var(--wtc-space-4);
+
+  h1 { margin: 0; font-family: var(--wtc-font-family-display); font-size: clamp(2rem, 7vw, 2.75rem); font-weight: 600; line-height: 1.08; color: var(--wtc-color-text); }
+  &__actions { display: flex; align-items: center; gap: var(--wtc-space-1); }
+  ion-button { margin: 0; min-height: 44px; min-width: 44px; --border-radius: var(--wtc-radius-pill); }
+}
+
+.context-select { margin-bottom: var(--wtc-space-5); }
+
+.week-bar {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) 44px;
+  align-items: center;
+  margin-bottom: var(--wtc-space-3);
+
+  ion-button { margin: 0; --color: var(--wtc-color-primary); }
+  &__label { text-align: center; }
+  h2 { margin: 0; font-size: var(--wtc-font-size-md); color: var(--wtc-color-text); }
+  p { margin: 2px 0 0; color: var(--wtc-color-text-muted); font-size: var(--wtc-font-size-sm); }
+}
+
+.today-link {
+  min-height: 44px;
+  padding: 0 var(--wtc-space-2);
+  border: 0;
+  background: transparent;
+  color: var(--wtc-color-primary-strong);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+  &:focus-visible { outline: none; box-shadow: var(--wtc-focus-ring); border-radius: var(--wtc-radius-sm); }
+}

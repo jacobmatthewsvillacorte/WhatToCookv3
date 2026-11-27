@@ -4,20 +4,25 @@
 .discovery-header h1 { margin-top: var(--wtc-space-1); }
 .discovery-header > div > p:last-child { margin-top: var(--wtc-space-2); max-width: 34rem; }
 .discovery-header ion-button { flex: 0 0 auto; margin: 0; }
-.cooking-scope, .recipe-search { border: 1px solid var(--wtc-color-border); border-radius: var(--wtc-radius-lg); background: var(--wtc-color-surface); box-shadow: var(--wtc-shadow-xs); }
-.cooking-scope { overflow: hidden; }
-.cooking-scope ion-item, .search { --background: transparent; }
-.cooking-scope p { margin: 0; padding: 0 var(--wtc-space-4) var(--wtc-space-4) 3.25rem; color: var(--wtc-color-text-muted); font-size: var(--wtc-font-size-xs); }
-.recipe-search { padding: var(--wtc-space-2); }
-.search { border-bottom: 1px solid var(--wtc-color-border); }
-.filters { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--wtc-space-2); padding: var(--wtc-space-2) 0 0; }
-.filters ion-item { --padding-start: var(--wtc-space-2); min-width: 0; border: 1px solid var(--wtc-color-border); border-radius: var(--wtc-radius-md); }
+.discovery-controls { display: grid; gap: var(--wtc-space-3); min-width: 0; }
+.scope-note { margin: calc(var(--wtc-space-2) * -1) var(--wtc-space-1) 0; color: var(--wtc-color-text-muted); font-size: var(--wtc-font-size-xs); }
+.search-row { display: flex; align-items: center; gap: var(--wtc-space-2); }
+.search-row ion-searchbar { flex: 1; min-width: 0; padding: 0; --border-radius: var(--wtc-radius-md); --background: var(--wtc-color-surface); --box-shadow: inset 0 0 0 1px var(--wtc-color-border); }
+.filter-toggle { flex: none; margin: 0; height: 2.75rem; --border-radius: var(--wtc-radius-md); }
+.filters { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--wtc-space-2); align-items: end; }
+.filters[hidden] { display: none; }
+.filters ion-button { grid-column: 1 / -1; justify-self: start; margin: 0; }
 .recipe-results { display: grid; grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr)); gap: var(--wtc-space-4); }
 .recipe-card { overflow: hidden; border: 1px solid var(--wtc-color-border); border-radius: var(--wtc-radius-lg); background: var(--wtc-color-surface); box-shadow: var(--wtc-shadow-card); }
 .recipe-card__image-button { position: relative; display: block; width: 100%; padding: 0; border: 0; background: var(--wtc-color-surface-muted); cursor: pointer; text-align: left; }
-.recipe-card__image-button:focus-visible { outline: none; box-shadow: inset var(--wtc-focus-ring); }
+/* Inside an overflow-hidden card: draw the ring inward with an outline (the focus-ring token is a two-layer shadow). */
+.recipe-card__image-button:focus-visible { outline: 3px solid var(--wtc-color-primary); outline-offset: -3px; }
 .recipe-image { display: block; width: 100%; height: 11.5rem; object-fit: cover; }
-.match-badge { position: absolute; top: var(--wtc-space-3); left: var(--wtc-space-3); display: inline-flex; align-items: center; gap: .25rem; --background: var(--wtc-color-success-soft); --color: var(--wtc-color-success); backdrop-filter: blur(4px); }
+.recipe-card { position: relative; }
+/* Health grade over the photo; pointer-events off so a tap still opens the recipe. */
+.image-badge { position: absolute; top: var(--wtc-space-3); left: var(--wtc-space-3); pointer-events: none; box-shadow: var(--wtc-shadow-xs); border-radius: var(--wtc-radius-pill); }
+.health-note { margin: 0; color: var(--wtc-color-text-muted); font-size: var(--wtc-font-size-xs); text-align: center; }
+.recipe-card__body .wtc-notice { margin: 0; }
 .recipe-card__body { display: grid; gap: var(--wtc-space-3); padding: var(--wtc-space-4); }
 .recipe-card__title-row { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--wtc-space-2); }
 .recipe-card__title-row h2, .recipe-card__type, .recipe-card__description, .ingredient-status, .attribution { margin: 0; }
@@ -38,8 +43,8 @@
 .load-more { width: min(100%, 20rem); margin: var(--wtc-space-2) auto 0; }
 @media (max-width: 32rem) { .filters { grid-template-columns: 1fr; } .recipe-results { grid-template-columns: 1fr; }; }
 
-.recipe-discovery { gap: 2.5rem; }
+.recipe-discovery { gap: var(--wtc-space-6); }
 .discovery-header h1 { font-family: var(--wtc-font-family-display); font-size: clamp(2rem, 7vw, 2.75rem); font-weight: 600; line-height: 1.08; }
-.cooking-scope, .recipe-search, .recipe-card { box-shadow: none; }
+.recipe-card { box-shadow: none; }
 .recipe-card { border-radius: var(--wtc-radius-lg); }
 .recipe-card__body { padding: 1.25rem; }
