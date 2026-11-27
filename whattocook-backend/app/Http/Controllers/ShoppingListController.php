@@ -24,7 +24,14 @@ class ShoppingListController extends Controller
 
     public function destroyPurchased(Request $request)
     {
-        $deleted = $this->visibleTo($request)->where('is_purchased', true)->delete();
+        // Only the list in view: personal by default, or one household with ?family_id=.
+        $familyId = $request->validate(['family_id' => 'nullable|integer|exists:families,id'])['family_id'] ?? null;
+        $this->canUseFamily($request, $familyId);
+        $deleted = ShoppingList::query()->where('is_purchased', true)->when(
+            $familyId === null,
+            fn ($items) => $items->where('user_id', $request->user()->id)->whereNull('family_id'),
+            fn ($items) => $items->where('family_id', $familyId),
+        )->delete();
 
         return response()->json(['deleted' => $deleted, 'message' => $deleted ? "Deleted {$deleted} bought item".($deleted === 1 ? '' : 's').'.' : 'There are no bought items to delete.']);
     }
@@ -43,7 +50,10 @@ class ShoppingListController extends Controller
     public function update(Request $request, ShoppingList $shoppingList)
     {
         $this->owns($request, $shoppingList);
-        $shoppingList->update($this->data($request, true));
+        $this->rejectScopeChange($request, $shoppingList->family_id);
+        $data = $this->data($request, true);
+        unset($data['family_id']);
+        $shoppingList->update($data);
 
         return response()->json($shoppingList);
     }

@@ -44,7 +44,7 @@ class PantryController extends Controller
     {
         $data = $this->validatedData($request);
         $this->canUseFamily($request, $data['family_id'] ?? null);
-        if (! empty($data['purchase_date']) && ! empty($data['expiry_date']) && $data['expiry_date'] < $data['purchase_date']) {
+        if ($this->expiresBeforePurchase($data['purchase_date'] ?? null, $data['expiry_date'] ?? null)) {
             throw ValidationException::withMessages(['expiry_date' => ['The expiry date must be on or after the purchase date.']]);
         }
 
@@ -101,7 +101,8 @@ class PantryController extends Controller
     {
         $data = $this->validatedData($request, true);
         $item = $this->visibleItems($request)->findOrFail($id);
-        $this->canUseFamily($request, $data['family_id'] ?? $item->family_id);
+        $this->rejectScopeChange($request, $item->family_id);
+        unset($data['family_id']);
 
         $purchaseDate = $data['purchase_date'] ?? $item->purchase_date?->toDateString();
         $expiryDate = array_key_exists('expiry_date', $data) ? $data['expiry_date'] : $item->expiry_date?->toDateString();
@@ -125,7 +126,8 @@ class PantryController extends Controller
             $data['freshness_status'] = $estimate['status'];
             $data['freshness_confidence'] = $estimate['confidence'];
         }
-        if ($purchaseDate !== null && $expiryDate < $purchaseDate) {
+        // Long-life staples (rice, salt, oil...) have no expiry at all; only compare real dates.
+        if ($this->expiresBeforePurchase($purchaseDate, $expiryDate)) {
             throw ValidationException::withMessages(['expiry_date' => ['The expiry date must be on or after the purchase date.']]);
         }
         if (array_key_exists('quantity', $data)) {
@@ -264,6 +266,16 @@ class PantryController extends Controller
             return PantryItem::where('family_id', $familyId);
         }
 
-        return PantryItem::where(fn ($query) => $query->where('user_id', $request->user()->id)->orWhereIn('family_id', $familyIds));
+        // My personal items, or items of households I still belong to. A row I created in a
+        // household I have since left is no longer mine to see or change.
+        return PantryItem::where(fn ($query) => $query
+            ->where(fn ($personal) => $personal->where('user_id', $request->user()->id)->whereNull('family_id'))
+            ->orWhereIn('family_id', $familyIds));
+    }
+
+    private function expiresBeforePurchase(?string $purchaseDate, ?string $expiryDate): bool
+    {
+        return $purchaseDate !== null && $expiryDate !== null
+            && \Carbon\Carbon::parse($expiryDate)->startOfDay()->lt(\Carbon\Carbon::parse($purchaseDate)->startOfDay());
     }
 }

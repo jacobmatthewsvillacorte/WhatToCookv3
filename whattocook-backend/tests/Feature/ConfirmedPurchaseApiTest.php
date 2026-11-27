@@ -165,7 +165,7 @@ class ConfirmedPurchaseApiTest extends TestCase
         $familyBought = ShoppingList::create(['user_id' => $owner->id, 'family_id' => $family['id'], 'ingredient_name' => 'rice', 'is_purchased' => true]);
         $otherBought = ShoppingList::create(['user_id' => $otherFamilyOwner->id, 'family_id' => $otherFamily['id'], 'ingredient_name' => 'oil', 'is_purchased' => true]);
 
-        $this->actingAs($owner, 'sanctum')->deleteJson('/api/shopping-list/purchased')
+        $this->actingAs($owner, 'sanctum')->deleteJson("/api/shopping-list/purchased?family_id={$family['id']}")
             ->assertOk()->assertJsonPath('deleted', 1);
 
         $this->assertDatabaseMissing('shopping_lists', ['id' => $familyBought->id]);

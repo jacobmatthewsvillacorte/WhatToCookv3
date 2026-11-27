@@ -37,7 +37,7 @@ class ConfirmedPurchaseService
         $storage = $data['storage_type'] ?? 'unknown';
         $purchaseDate = $data['purchase_date'] ?? now()->toDateString();
         $printedExpiry = $data['expiry_date'] ?? null;
-        if ($printedExpiry !== null && $printedExpiry < $purchaseDate) {
+        if ($printedExpiry !== null && \Carbon\Carbon::parse($printedExpiry)->startOfDay()->lt(\Carbon\Carbon::parse($purchaseDate)->startOfDay())) {
             throw ValidationException::withMessages(['expiry_date' => ['The expiry date must be on or after the purchase date.']]);
         }
         $estimate = $this->freshness->estimate($name, $unit, $storage, $source);

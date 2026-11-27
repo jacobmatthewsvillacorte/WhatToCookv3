@@ -137,7 +137,9 @@ class MealPlanController extends Controller
     public function update(Request $request, MealPlan $mealPlan)
     {
         $this->owns($request, $mealPlan);
+        $this->assertCanChangeDraft($request, $mealPlan);
         abort_if($mealPlan->completed_at, 422, 'A cooked meal cannot be changed. Create a new meal instead.');
+        $this->rejectScopeChange($request, $mealPlan->family_id);
         $data = $this->data($request, true, $mealPlan);
         $this->assertNoPersonalDinerConflict(
             $data['family_id'] ?? $mealPlan->family_id,
@@ -154,6 +156,7 @@ class MealPlanController extends Controller
     public function destroy(Request $request, MealPlan $mealPlan)
     {
         $this->owns($request, $mealPlan);
+        $this->assertCanChangeDraft($request, $mealPlan);
         abort_if($mealPlan->completed_at, 422, 'A cooked meal cannot be removed because it is part of meal history.');
         $mealPlan->delete();
 
@@ -424,6 +427,14 @@ class MealPlanController extends Controller
             ->exists();
         if ($conflict) {
             throw ValidationException::withMessages(['personal_conflicts' => ['A selected diner already has a personal meal in this date and meal slot. Change the household meal before saving.']]);
+        }
+    }
+
+    /** Same rule as the batch endpoints: a draft belongs to its creator (and the household owner). */
+    private function assertCanChangeDraft(Request $request, MealPlan $plan): void
+    {
+        if ($plan->status === 'draft') {
+            abort_unless($plan->user_id === $request->user()->id || $this->isHouseholdOwner($request, $plan->family_id), 403);
         }
     }
 
