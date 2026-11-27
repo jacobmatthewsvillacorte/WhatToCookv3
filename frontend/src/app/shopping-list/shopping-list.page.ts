@@ -5,6 +5,7 @@ import { ApiService, ConfirmedPurchase, Family, ShoppingListItem } from '../serv
 import { AuthService } from '../services/auth.service';
 import { HouseholdContextService } from '../services/household-context.service';
 import { ExportLine, ExportService } from '../services/export.service';
+import { localDateString } from '../shared/dates';
 
 @Component({ selector: 'app-shopping-list', templateUrl: './shopping-list.page.html', styleUrls: ['./shopping-list.page.scss'], standalone: false })
 export class ShoppingListPage {
@@ -150,7 +151,7 @@ export class ShoppingListPage {
     this.confirmDeleteBought = false;
     if (!this.purchasedItems.length || this.deletingBought) return;
     this.deletingBought = true;
-    this.api.deletePurchasedShoppingItems().subscribe({
+    this.api.deletePurchasedShoppingItems(this.household?.id).subscribe({
       next: result => {
         this.deletingBought = false;
         this.items = this.items.filter(item => !item.is_purchased);
@@ -196,5 +197,5 @@ export class ShoppingListPage {
     if (kind === 'pdf') this.exports.print(title, lines);
   }
 
-  private emptyPurchase(): ConfirmedPurchase { return { confirmed: true, quantity: '', unit: '', purchase_date: new Date().toISOString().slice(0, 10), expiry_date: null, purchase_source: 'unknown', storage_type: 'unknown' }; }
+  private emptyPurchase(): ConfirmedPurchase { return { confirmed: true, quantity: '', unit: '', purchase_date: localDateString(), expiry_date: null, purchase_source: 'unknown', storage_type: 'unknown' }; }
 }

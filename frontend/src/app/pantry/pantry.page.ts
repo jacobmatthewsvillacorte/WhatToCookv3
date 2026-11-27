@@ -16,6 +16,7 @@ import { ModalController, ToastController } from '@ionic/angular';
 import { UseAmountModalComponent } from './use-amount-modal.component';
 import { FreshnessReminderService } from '../services/freshness-reminder.service';
 import { PantryChangeService } from '../services/pantry-change.service';
+import { localDateString } from '../shared/dates';
 
 interface PantryForm { name: string; quantity: string; unit: string; purchase_date: string; expiry_date: string; freshness_review_date: string; purchase_source: string; storage_type: string; freshness_condition: string; family_id: number | null; }
 interface ParsedPantryDraft { name: string; quantity: string; unit: string; selected: boolean; }
@@ -231,7 +232,7 @@ export class PantryPage implements OnDestroy {
     return Array.from(items.values());
   }
   private readMealReturnContext(): void { const scope = this.route.snapshot.queryParamMap.get('scope'); this.requestedScope = scope === 'family' || scope === 'personal' ? scope : undefined; const familyId = Number(this.route.snapshot.queryParamMap.get('family_id')); this.requestedFamilyId = Number.isInteger(familyId) && familyId > 0 ? familyId : undefined; const mealId = Number(this.route.snapshot.queryParamMap.get('return_to_meal_id')); this.returnToMealId = Number.isInteger(mealId) && mealId > 0 ? mealId : undefined; }
-  private emptyForm(familyId: number | null = null): PantryForm { return { name: '', quantity: '1', unit: '', purchase_date: new Date().toISOString().slice(0, 10), expiry_date: '', freshness_review_date: '', purchase_source: 'unknown', storage_type: 'unknown', freshness_condition: 'unknown', family_id: familyId }; }
+  private emptyForm(familyId: number | null = null): PantryForm { return { name: '', quantity: '1', unit: '', purchase_date: localDateString(), expiry_date: '', freshness_review_date: '', purchase_source: 'unknown', storage_type: 'unknown', freshness_condition: 'unknown', family_id: familyId }; }
   private dateOnly(value?: string): string { return value ? value.slice(0, 10) : ''; }
   private todayDate(): string { const today = new Date(); return `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`; }
   private refreshReminders(): void { void this.reminders.schedule([...this.personalItems, ...this.householdItems]); }

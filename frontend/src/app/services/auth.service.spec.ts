@@ -3,6 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
 import { of } from 'rxjs';
 import { environment } from '../../environments/environment';
+import { ApiService } from './api.service';
 import { AuthService } from './auth.service';
 import { HouseholdContextService } from './household-context.service';
 
@@ -69,4 +70,15 @@ describe('AuthService', () => {
     expect(auth.getAuthErrorMessage({ status: 0 })).toContain('Cannot reach the local backend');
     expect(auth.getAuthErrorMessage({ status: 422, error: { errors: { email: ['Invalid credentials.'] } } })).toBe('Invalid credentials.');
   });
+
+  it('drops the cached pantry when the session ends, so the next account never sees it', () => {
+    localStorage.setItem('whattocook_token', 'token');
+    localStorage.setItem('whattocook_user', JSON.stringify({ id: 1, name: 'Test', email: 'test@example.test' }));
+    const invalidate = spyOn(TestBed.inject(ApiService), 'invalidatePantryCache');
+
+    auth.handleUnauthorized();
+
+    expect(invalidate).toHaveBeenCalled();
+  });
+
 });

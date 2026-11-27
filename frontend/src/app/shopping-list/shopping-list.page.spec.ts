@@ -63,4 +63,15 @@ describe('ShoppingListPage', () => {
     expect(component.message).toBe('Denied.');
     expect(component.deletingBought).toBeFalse();
   });
+
+  it('deletes bought items only in the household list being viewed', () => {
+    component.items = [item(1, true)];
+    component.household = { id: 7, name: 'Santos', owner_id: 1 };
+    api.deletePurchasedShoppingItems.and.returnValue(of({ deleted: 1, message: 'Deleted 1 bought item.' }));
+
+    component.deleteBoughtItems();
+
+    expect(api.deletePurchasedShoppingItems).toHaveBeenCalledWith(7);
+  });
+
 });

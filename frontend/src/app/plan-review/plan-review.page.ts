@@ -11,6 +11,7 @@ import {
   Recommendation,
 } from '../services/api.service';
 import { PantryChangeService } from '../services/pantry-change.service';
+import { localDateString } from '../shared/dates';
 
 type MealType = 'breakfast' | 'lunch' | 'dinner';
 type StorageType = 'room_temperature' | 'refrigerated' | 'frozen' | 'other' | 'unknown';
@@ -337,7 +338,7 @@ export class PlanReviewPage {
       next: result => {
         this.saving = false;
         this.applyResponse(result);
-        const startDate = result.batch.start_date?.slice(0, 10) || new Date().toISOString().slice(0, 10);
+        const startDate = result.batch.start_date?.slice(0, 10) || localDateString();
         const navigation = this.router.navigate(['/tabs/meal-plan'], {
           replaceUrl: true,
           queryParams: { refresh: Date.now(), start_date: startDate, generated_range: `${result.batch.start_date} to ${result.batch.end_date}` },

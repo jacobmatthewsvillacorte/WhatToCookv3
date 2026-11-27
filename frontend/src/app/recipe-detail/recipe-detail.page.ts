@@ -3,13 +3,16 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { ApiService, RecipeDetail, RecipeNutrition, RecipeReview } from '../services/api.service';
 import { AuthService } from '../services/auth.service';
 import { HouseholdContextService } from '../services/household-context.service';
+import { localDateString } from '../shared/dates';
 
 @Component({ selector: 'app-recipe-detail', templateUrl: './recipe-detail.page.html', styleUrls: ['./recipe-detail.page.scss'], standalone: false })
 export class RecipeDetailPage {
   recipe?: RecipeDetail; nutrition?: RecipeNutrition; reviews: RecipeReview[] = []; servings = 2; rating = 5; reviewText = ''; favorite = false; loading = false; startingCooking = false; message = '';
   private requestedFamilyId?: number;
+  /** The list this recipe was opened from asked for the personal pantry explicitly. */
+  private requestedPersonal = false;
   constructor(private api: ApiService, private route: ActivatedRoute, private router: Router, private householdContext: HouseholdContextService, private auth: AuthService) {}
-  ionViewWillEnter(): void { const id = Number(this.route.snapshot.paramMap.get('id')); const familyId = Number(this.route.snapshot.queryParamMap.get('family_id')); this.requestedFamilyId = Number.isInteger(familyId) && familyId > 0 ? familyId : undefined; if (!Number.isInteger(id) || id < 1) { this.router.navigateByUrl('/tabs/recipes', { replaceUrl: true }); return; } this.load(id); }
+  ionViewWillEnter(): void { const id = Number(this.route.snapshot.paramMap.get('id')); const familyId = Number(this.route.snapshot.queryParamMap.get('family_id')); this.requestedFamilyId = Number.isInteger(familyId) && familyId > 0 ? familyId : undefined; this.requestedPersonal = this.route.snapshot.queryParamMap.get('personal') === '1'; this.startingCooking = false; if (!Number.isInteger(id) || id < 1) { this.router.navigateByUrl('/tabs/recipes', { replaceUrl: true }); return; } this.load(id); }
   load(id: number): void { this.loading = true; this.message = ''; this.api.recipe(id).subscribe({ next: recipe => { this.recipe = recipe; this.servings = recipe.servings || 2; this.loading = false; this.loadReviews(id); this.loadFavorite(id); this.api.recipeNutrition(id).subscribe({ next: nutrition => this.nutrition = nutrition, error: () => this.nutrition = undefined }); }, error: () => { this.loading = false; this.message = 'Could not load this recipe.'; } }); }
   ingredientQuantity(quantity?: string): string { const value = Number(quantity); if (!quantity || Number.isNaN(value)) return quantity || ''; return String(Math.round(value * this.servings / (this.recipe?.servings || 2) * 100) / 100); }
   nutritionForSelectedServings(nutrient: string): number {
@@ -31,12 +34,13 @@ export class RecipeDetailPage {
     this.householdContext.refresh(userId).subscribe({
       next: context => this.api.createMealPlan({
         recipe_id: this.recipe!.id,
-        family_id: this.requestedFamilyId || context.activeFamily?.id,
-        planned_date: new Date().toISOString().slice(0, 10),
+        // Cook in the scope the recipe was opened in; fall back to the selected household only when none was given.
+        family_id: this.requestedFamilyId ?? (this.requestedPersonal ? undefined : context.activeFamily?.id),
+        planned_date: localDateString(),
         meal_type: this.recipe!.meal_type || 'dinner',
         servings: Math.max(1, Number(this.servings) || this.recipe!.servings || 1),
       }).subscribe({
-        next: plan => this.router.navigate(['/cooking', plan.id]),
+        next: plan => { this.startingCooking = false; this.router.navigate(['/cooking', plan.id]); },
         error: error => { this.startingCooking = false; this.message = error?.error?.message || 'Could not start cooking. Please try again.'; },
       }),
       error: () => { this.startingCooking = false; this.message = 'Could not determine which pantry to cook from.'; },

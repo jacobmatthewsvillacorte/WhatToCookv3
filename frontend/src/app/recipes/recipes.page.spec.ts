@@ -55,4 +55,25 @@ describe('RecipesPage', () => {
     page.loadMore();
     expect(api.searchRecipes).toHaveBeenCalledWith('', undefined, jasmine.objectContaining({ page: 2 }));
   });
+
+  it('re-enables Cook now when the page is shown again', () => {
+    const api = jasmine.createSpyObj<ApiService>('ApiService', ['searchRecipes']);
+    Object.defineProperty(api, 'hasToken', { value: false });
+    const page = new RecipesPage(api, jasmine.createSpyObj<HouseholdContextService>('HouseholdContextService', ['refresh']), { user: undefined } as unknown as AuthService, jasmine.createSpyObj('Router', ['navigate']), jasmine.createSpyObj('AlertController', ['create']));
+    page.startingRecipeId = 5;   // left over from a previous Cook now
+
+    page.ionViewWillEnter();
+
+    expect(page.startingRecipeId).toBeUndefined();
+  });
+
+  it('opens a recipe from the personal view with an explicit personal scope', () => {
+    const router = jasmine.createSpyObj('Router', ['navigate']);
+    const page = new RecipesPage(jasmine.createSpyObj<ApiService>('ApiService', ['searchRecipes']), jasmine.createSpyObj<HouseholdContextService>('HouseholdContextService', ['select']), { user: { id: 1 } } as AuthService, router, jasmine.createSpyObj('AlertController', ['create']));
+
+    page.showRecipeDetails({ recipe: { id: 3, name: 'Adobo' } } as never);
+
+    expect(router.navigate).toHaveBeenCalledWith(['/recipes', 3], { queryParams: { personal: 1 } });
+  });
+
 });

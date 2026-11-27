@@ -5,6 +5,7 @@ import { Observable, tap } from 'rxjs';
 import { environment } from '../../environments/environment';
 import { Capacitor } from '@capacitor/core';
 import { HouseholdContextService } from './household-context.service';
+import { ApiService } from './api.service';
 
 export interface AppUser { id: number; name: string; email: string; }
 interface AuthResponse { user: AppUser; token: string; message: string; }
@@ -14,7 +15,7 @@ export class AuthService {
   private readonly tokenKey = 'whattocook_token';
   private readonly userKey = 'whattocook_user';
 
-  constructor(private http: HttpClient, private router: Router, private householdContext: HouseholdContextService) {}
+  constructor(private http: HttpClient, private router: Router, private householdContext: HouseholdContextService, private api: ApiService) {}
   private get baseUrl(): string {
     return Capacitor.getPlatform() === 'android'
       ? environment.androidApiBaseUrl
@@ -69,6 +70,8 @@ export class AuthService {
     localStorage.removeItem(this.userKey);
     localStorage.removeItem('whattocook_active_family');
     this.householdContext.clear();
+    // The pantry list is cached for 30 s; it belongs to this account, not the device.
+    this.api.invalidatePantryCache();
     this.router.navigateByUrl('/auth', { replaceUrl: true });
   }
 
@@ -81,6 +84,7 @@ export class AuthService {
   private save(response: AuthResponse): void {
     const previous = this.user;
     if (previous?.id !== response.user.id) localStorage.removeItem('whattocook_active_family');
+    this.api.invalidatePantryCache();
     localStorage.setItem(this.tokenKey, response.token);
     localStorage.setItem(this.userKey, JSON.stringify(response.user));
   }

@@ -6,6 +6,7 @@ import { HouseholdContextService } from '../services/household-context.service';
 import { Router } from '@angular/router';
 import { forkJoin, of } from 'rxjs';
 import { catchError, map, switchMap } from 'rxjs/operators';
+import { localDateString, parseLocalDate } from '../shared/dates';
 
 @Component({ selector: 'app-dashboard', templateUrl: 'dashboard.page.html', styleUrls: ['dashboard.page.scss'], standalone: false })
 export class DashboardPage {
@@ -91,15 +92,20 @@ export class DashboardPage {
     this.loadDashboardData();
   }
 
+  /** Whole calendar days from local today to a YYYY-MM-DD date (0 = today, 1 = tomorrow). */
+  daysUntil(date: string): number {
+    const today = parseLocalDate(localDateString());
+    return Math.round((parseLocalDate(date).getTime() - today.getTime()) / (24 * 60 * 60 * 1000));
+  }
+
   attention(items: PantryItem[]): PantryItem[] {
-    const limit = Date.now() + 3 * 24 * 60 * 60 * 1000;
-    return items.filter(item => item.freshness_status === 'review' || (item.expiry_date && new Date(item.expiry_date).getTime() <= limit)).slice(0, 4);
+    return items.filter(item => item.freshness_status === 'review' || (item.expiry_date && this.daysUntil(item.expiry_date) <= 3)).slice(0, 4);
   }
 
   attentionLabel(item: PantryItem): string {
     if (item.freshness_status === 'review' && !item.expiry_date) return 'Check freshness';
     if (!item.expiry_date) return 'Check freshness';
-    const days = Math.ceil((new Date(item.expiry_date).getTime() - Date.now()) / (24 * 60 * 60 * 1000));
+    const days = this.daysUntil(item.expiry_date);
     if (days < 0) return 'Past due';
     if (days === 0) return 'Use today';
     if (days === 1) return 'Use tomorrow';
@@ -117,7 +123,7 @@ export class DashboardPage {
     this.api.createMealPlan({
       recipe_id: item.recipe.id,
       family_id: this.activeFamily?.id,
-      planned_date: new Date().toISOString().slice(0, 10),
+      planned_date: localDateString(),
       meal_type: item.recipe.meal_type || 'dinner',
       servings,
     }).subscribe({ next: plan => this.router.navigate(['/cooking', plan.id]), error: error => this.notice = error?.error?.message || 'Could not start cooking. Please try again.' });
