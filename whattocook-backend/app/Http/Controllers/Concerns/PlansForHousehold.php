@@ -23,9 +23,9 @@ trait PlansForHousehold
         return app(LowSugarMealPolicy::class);
     }
 
-    protected function secondaryDishFor(?Recipe $main): array
+    protected function secondaryDishFor(?Recipe $main, array $avoidNames = []): array
     {
-        return app(SecondaryDishPlanner::class)->forRecipe($main);
+        return app(SecondaryDishPlanner::class)->forRecipe($main, $avoidNames);
     }
 
     /** De-duplicates diner ids and rejects any that are not selectable in the family. */

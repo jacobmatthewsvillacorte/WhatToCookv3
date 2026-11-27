@@ -43,6 +43,29 @@ class SecondaryDishPlannerTest extends TestCase
         $this->assertNotEmpty($side['steps']);
     }
 
+    public function test_recently_used_sides_are_rotated_away_from_when_another_suits(): void
+    {
+        $main = $this->recipe('Chicken Tinola', 'Simmer the chicken with ginger.', ['chicken', 'green papaya']);
+        $planner = new SecondaryDishPlanner;
+
+        $first = $planner->forRecipe($main)['name'];
+        $second = $planner->forRecipe($main, [$first])['name'];
+        $third = $planner->forRecipe($main, [$first, $second])['name'];
+
+        $this->assertNotSame($first, $second);
+        $this->assertNotContains($third, [$first, $second]);
+    }
+
+    public function test_when_every_suitable_side_was_used_recently_the_best_match_is_reused(): void
+    {
+        $main = $this->recipe('Chicken Tinola', 'Simmer the chicken with ginger.', ['chicken', 'green papaya']);
+        $planner = new SecondaryDishPlanner;
+        $best = $planner->forRecipe($main)['name'];
+
+        $everything = ['Ensaladang Pipino at Kamatis', 'Steamed Pechay', 'Nilagang Sayote at Karot', 'Ginisang Kangkong', 'Grilled Talong', 'Ensaladang Papaya', 'Ensaladang Labanos', 'Steamed Kalabasa', 'Steamed Okra', 'Sabaw na Upo at Kamatis', 'Nilagang Repolyo at Karot', 'Ginisang Repolyo', 'Ginisang Ampalaya', 'Inihaw na Talong'];
+        $this->assertSame($best, $planner->forRecipe($main, $everything)['name']);
+    }
+
     private function recipe(string $name, string $instructions, array $ingredients): Recipe
     {
         $recipe = new Recipe(['name' => $name, 'instructions' => $instructions]);

@@ -178,6 +178,21 @@ class MealPlanCarbApiTest extends TestCase
         $this->assertLessThanOrEqual(10, $queries, "meal-plan index ran $queries queries for 7 plans");
     }
 
+    public function test_a_family_plan_rotates_side_dishes_instead_of_repeating_one(): void
+    {
+        [$owner, , $family] = $this->family();
+        $mika = HouseholdProfile::create(['family_id' => $family['id'], 'name' => 'Mika']);
+        $this->recipe($owner, 'Chicken Tinola', ['chicken', 'green papaya']);
+
+        $sides = collect($this->generate($owner, $family['id'], [$mika->id], '2026-08-03', '2026-08-06')->json('meal_plans'))
+            ->sortBy('planned_date')->pluck('secondary_dish.name')->values();
+
+        $this->assertCount(4, $sides);
+        foreach ($sides->sliding(2) as $pair) {
+            $this->assertNotSame($pair->first(), $pair->last(), 'back-to-back meals get different sides');
+        }
+    }
+
     private function generate(User $user, int $familyId, array $dinerIds, string $start, string $end)
     {
         return $this->actingAs($user, 'sanctum')->postJson('/api/meal-plan-batches/generate', [

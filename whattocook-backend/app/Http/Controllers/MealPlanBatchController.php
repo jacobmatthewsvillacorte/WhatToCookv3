@@ -55,6 +55,7 @@ class MealPlanBatchController extends Controller
             $catalog = \App\Services\RecipeCatalog::all();
             $selectableProfiles = $familyId ? HouseholdProfile::selectableForFamily($familyId)->get()->keyBy('id') : collect();
             $ownProfile = $familyId ? null : $request->user()->profile()->firstOrCreate([]);
+            $recentSides = []; // side dishes of the last few meals, so the plan rotates them
             for ($date = $start->copy(); $date->lte($end); $date->addDay()) {
                 $dateKey = $date->toDateString();
                 $dinerIds = $familyId ? ($data['attendance_by_date'][$dateKey] ?? $data['diner_profile_ids']) : [];
@@ -97,17 +98,18 @@ class MealPlanBatchController extends Controller
                         'diner_profile_ids' => $dinerIds ?: null,
                         'child_meal_plan' => $childPlan,
                         'selection_reason' => $why,
-                        'secondary_dish' => $familyId ? $this->secondaryDishFor($recipe) : null,
+                        'secondary_dish' => $side = ($familyId ? $this->secondaryDishFor($recipe, $recentSides) : null),
                         'carb_choice' => 'white_rice',
                         'include_carb' => true,
                         'carb_side' => $familyId ? $this->lowSugar()->carbSide($profilesForDay) : null,
                         'estimated_carbs' => $recipe->carbs === null
                             ? 'Unavailable from current recipe nutrition data; selected carb side is not included.'
                             : 'Main dish estimate: about '.$recipe->carbs.' g per serving; selected carb side is not included.',
-                        'diabetic_friendly_note' => $familyId && $this->lowSugar()->hasLowSugarDiner($profilesForDay)
-                            ? 'Meals are filtered to avoid obvious sugary ingredients. Carb suggestions are general options, not medical advice; follow your care team’s guidance.'
-                            : null,
+                        'diabetic_friendly_note' => $familyId ? $this->lowSugar()->diabeticFriendlyNote($profilesForDay) : null,
                     ]);
+                    if ($side !== null) {
+                        $recentSides = array_slice([...$recentSides, $side['name']], -3);
+                    }
                 }
             }
 
@@ -291,14 +293,25 @@ class MealPlanBatchController extends Controller
         ]);
         $drafts = $mealPlanBatch->mealPlans()->with('recipe.ingredients')->where('status', 'draft')->get();
         abort_if($drafts->isEmpty(), 422, 'This draft has no meals to save.');
+        // Re-check safety once per diner set and meal date (child age bands depend on the meal's
+        // own date, exactly as generate and updateMeal do), not once per draft against today.
+        $safeRecipeIds = [];
         foreach ($drafts as $draft) {
-            if (! $this->rankedSafeRecipes($request, $mealPlanBatch->family_id, $draft->diner_profile_ids ?? [])->contains('id', $draft->recipe_id)) {
+            $diners = collect($draft->diner_profile_ids ?? [])->sort()->values()->all();
+            $date = $draft->planned_date->toDateString();
+            $key = implode(',', $diners).'|'.$date;
+            $safeRecipeIds[$key] ??= $this->rankedSafeRecipes($request, $mealPlanBatch->family_id, $diners, Carbon::parse($date))->pluck('id')->all();
+            if (! in_array($draft->recipe_id, $safeRecipeIds[$key], true)) {
                 throw ValidationException::withMessages(['recipe_id' => ["{$draft->recipe->name} is no longer safe for its selected diners."]]);
             }
         }
         $summary = $this->summary($request, $mealPlanBatch, $matcher);
 
         DB::transaction(function () use ($request, $mealPlanBatch, $drafts, $data, $summary) {
+            // Atomic claim: only one request can move this batch out of 'draft'. A second,
+            // simultaneous save (double tap) gets a 422 instead of adding shortages twice.
+            $claimed = MealPlanBatch::whereKey($mealPlanBatch->id)->where('status', 'draft')->update(['status' => 'saved', 'saved_at' => now()]);
+            abort_if($claimed === 0, 422, 'This plan is no longer a draft.');
             $personalConflicts = $this->personalDinerConflictsFor($mealPlanBatch, $drafts);
             if ($personalConflicts->isNotEmpty()) {
                 throw ValidationException::withMessages(['personal_conflicts' => ['A selected diner already has a personal meal in one or more of these slots. Change the household draft before saving.']]);
@@ -321,7 +334,6 @@ class MealPlanBatchController extends Controller
                 }
             }
             $mealPlanBatch->mealPlans()->where('status', 'draft')->update(['status' => 'scheduled']);
-            $mealPlanBatch->update(['status' => 'saved', 'saved_at' => now()]);
         });
 
         return response()->json(['batch' => $mealPlanBatch->fresh(), 'meal_plans' => $mealPlanBatch->mealPlans()->with('recipe.ingredients')->get(), 'summary' => $summary, 'disclaimer' => 'Consult a doctor or dietitian for specific dietary needs.', 'message' => 'Meal plan saved.']);
@@ -360,6 +372,8 @@ class MealPlanBatchController extends Controller
         $pantry = $this->pantryFor($request, $batch->family_id);
         $requirements = [];
         foreach ($plans as $plan) {
+            // Substitutes come from one match per plan (it was recomputed for every ingredient).
+            $planMissing = collect($matcher->match($plan->recipe, $pantry, $this->servingEquivalent($plan))['missing_ingredients']);
             foreach ($plan->recipe->ingredients as $ingredient) {
                 $quantity = $this->quantity($ingredient->quantity);
                 $scale = $this->servingEquivalent($plan) / max(1, (int) ($plan->recipe->servings ?: 1));
@@ -372,8 +386,7 @@ class MealPlanBatchController extends Controller
                 } else {
                     $requirements[$key]['required_quantity'] += $normalised['quantity'];
                 }
-                $single = $matcher->match($plan->recipe, $pantry, $this->servingEquivalent($plan));
-                $match = collect($single['missing_ingredients'])->firstWhere('name', $ingredient->name);
+                $match = $planMissing->firstWhere('name', $ingredient->name);
                 if ($match) {
                     $requirements[$key]['substitutes'] = $match['substitutes'] ?? [];
                 }
@@ -455,6 +468,12 @@ class MealPlanBatchController extends Controller
         $data['diner_profile_ids'] = $this->validatedDiners($familyId, $data['diner_profile_ids'] ?? []);
         if ($familyId && ! $data['diner_profile_ids']) {
             throw ValidationException::withMessages(['diner_profile_ids' => ['Choose at least one household diner.']]);
+        }
+        foreach (array_keys($data['attendance_by_date'] ?? []) as $date) {
+            $parsed = \DateTimeImmutable::createFromFormat('!Y-m-d', (string) $date);
+            if ($parsed === false || $parsed->format('Y-m-d') !== (string) $date) {
+                throw ValidationException::withMessages(['attendance_by_date' => ['Attendance dates must be written as YYYY-MM-DD.']]);
+            }
         }
         foreach ($data['attendance_by_date'] ?? [] as $date => $dinerIds) {
             if (! Carbon::parse($date)->betweenIncluded(Carbon::parse($data['start_date']), Carbon::parse($data['end_date']))) {

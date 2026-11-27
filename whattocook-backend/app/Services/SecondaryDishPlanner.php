@@ -11,7 +11,12 @@ use App\Models\Recipe;
  */
 class SecondaryDishPlanner
 {
-    public function forRecipe(?Recipe $main): array
+    /**
+     * @param  string[]  $avoidNames  sides used on recent meals; the best match that is not
+     *                                in this list wins, so a plan rotates its sides. If every
+     *                                suitable side was used recently, the best match is reused.
+     */
+    public function forRecipe(?Recipe $main, array $avoidNames = []): array
     {
         $mainIngredients = $main?->ingredients->pluck('name')->map(fn ($name) => strtolower((string) $name))->all() ?? [];
         $instructions = strtolower(($main?->name ?? '').' '.($main?->instructions ?? ''));
@@ -48,12 +53,12 @@ class SecondaryDishPlanner
             default => ['no_cook', 'steam', 'boil', 'saute'],
         };
         usort($dishes, fn (array $a, array $b) => array_search($a['method'], $preferredMethods, true) <=> array_search($b['method'], $preferredMethods, true));
-        foreach ($dishes as $dish) {
-            $overlapsMainIngredient = collect($mainIngredients)->contains(fn ($name) => str_contains($name, $dish['main_ingredient']));
-            if ($dish['method'] !== $mainMethod && ! $overlapsMainIngredient) {
-                unset($dish['main_ingredient'], $dish['method']);
-                return $dish;
-            }
+        $suitable = array_values(array_filter($dishes, fn (array $dish) => $dish['method'] !== $mainMethod
+            && ! collect($mainIngredients)->contains(fn ($name) => str_contains($name, $dish['main_ingredient']))));
+        $chosen = collect($suitable)->first(fn (array $dish) => ! in_array($dish['name'], $avoidNames, true)) ?? ($suitable[0] ?? null);
+        if ($chosen !== null) {
+            unset($chosen['main_ingredient'], $chosen['method']);
+            return $chosen;
         }
         return ['name' => 'Ensaladang Pipino at Kamatis', 'type' => 'salad', 'ingredients' => [['name' => 'cucumber', 'quantity' => '1', 'unit' => 'pc'], ['name' => 'tomatoes', 'quantity' => '2', 'unit' => 'pcs']], 'steps' => ['Wash and slice the vegetables.', 'Toss together and serve fresh.']];
     }
