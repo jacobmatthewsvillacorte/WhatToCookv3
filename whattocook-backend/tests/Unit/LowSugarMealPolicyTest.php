@@ -29,6 +29,14 @@ class LowSugarMealPolicyTest extends TestCase
         $this->assertFalse($this->policy->isLowSugarProfile(null));
     }
 
+    public function test_condiments_and_word_fragments_do_not_count_as_vegetables_for_low_sugar_plans(): void
+    {
+        $this->assertFalse($this->policy->hasProteinAndVegetables($this->recipe('Chicken in sauce', ['chicken', 'tomato sauce'])));
+        $this->assertFalse($this->policy->hasProteinAndVegetables($this->recipe('Chupon pork', ['pork', 'chupon'])));
+        $this->assertTrue($this->policy->hasProteinAndVegetables($this->recipe('Chicken stew', ['chicken', 'tomatoes'])));
+        $this->assertTrue($this->policy->hasProteinAndVegetables($this->recipe('Fish sinigang', ['bangus', 'kangkong', 'string beans'])));
+    }
+
     public function test_sugary_detection_allows_sugar_free_items(): void
     {
         $this->assertTrue($this->policy->isSugaryText('brown sugar'));

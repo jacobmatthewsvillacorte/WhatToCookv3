@@ -37,6 +37,37 @@
 | `wtc-field` | Form field wrapper |
 | `wtc-state`, `wtc-state--loading` / `--empty` / `--error` / `--compact`, `wtc-state__icon`, `wtc-empty-state` | Loading, empty and error blocks. Prefer the `<app-state>` component (below) |
 | `wtc-status-chip` plus `--success` / `--warning` / `--danger` / `--info` / `--neutral` | Status pills. Use for Ready / Low stock / Missing / Needs review |
+| `wtc-visually-hidden` | Text for screen readers only |
+| `stretched-link` + `above-link` | Whole card opens the item without nesting buttons in links: `stretched-link` on the title link (card needs `position: relative`), `above-link` on buttons/messages that must stay separately tappable. Add `:focus-within { box-shadow: var(--wtc-focus-ring) }` to the card |
+
+## Shared components (`src/app/shared/`, standalone: add to the page module's `imports`)
+
+| Component / helper | Use |
+| --- | --- |
+| `<app-state>` | Loading, empty and error blocks |
+| `<app-health-badge [health]>` | A–E health grade pill with a written label ("Very healthy"); never colour alone |
+| `<app-craving-chips [value] [counts] (valueChange)>` | "What are you craving?" single-choice chip row; `allLabel` renames the first chip |
+| `meal-insights.ts` | Craving list, `applyCraving`, `pantryLine` ("You have 4 of 6 ingredients" instead of "0% match") |
+| `errors.ts` → `apiErrorMessage(error, fallback)` | **Always** use it for API errors: shows 4xx messages, hides 5xx bodies (they can contain SQL) |
+| `quantity.ts` → `scaleQuantity` | Scale "1/2", "1 1/2" etc. for a different number of servings |
+| `dates.ts` → `localDateString` | The user's calendar date; never `toISOString().slice(0, 10)` (that is UTC) |
+
+## Patterns (researched; see the sources in the redo-2 change list)
+
+| Pattern | Rule |
+| --- | --- |
+| **Titles** | Tab screens have **no toolbar**: the page's own large `h1` is the title (iOS/Material large-title pattern). Pushed screens (recipe detail, family…) keep a normal `ion-header` with a back button. Every route has a `title` for the browser and screen readers |
+| **Loading** | `<app-state kind="loading" skeleton="list\|cards\|plan\|detail">` for full-page loads: nothing for 300 ms, then a skeleton shaped like the page. Spinner only for a single component (e.g. invitations on More). Keep the page title visible while loading. Never show an empty state before the first load finishes |
+| **Bottom sheet** (Pantry add/edit) | Backdrop + grabber, `role="dialog" aria-modal`, focus moves to the title, Tab stays inside, Escape and backdrop close it, focus returns to the opener, tab bar disabled (`body.wtc-sheet-open`), closes when leaving the tab. Messages and confirmations appear **inside** the sheet |
+| **Bulk destructive action** | One banner per group ("2 expired items · Remove all") with confirmation and an in-flight guard, not a red button on every row. Single delete stays in the item's menu |
+| **Settings list** (More) | Large title, profile row, small group labels, 56 px rows with icon tiles and chevrons, destructive row last |
+
+## Ionic gotchas we hit
+
+- **Solid buttons in a toolbar/footer** take the toolbar text colour as background (black in light, cream in dark). `global.scss` re-points `--ion-toolbar-color` on them; don't override per page.
+- **Changing `aria-label` on an `ion-button`** before Ionic hydrates it throws "reading 'onAriaChanged'". Use fixed labels (two buttons with `*ngIf`) when the label depends on loaded data.
+- **A sibling `ion-label` does not name `ion-checkbox`/`ion-toggle`.** Give the control its own `aria-label` containing the visible words.
+- **Errors must appear where the user tapped.** A notice at the top of a scrolled page is invisible; put it under the button (`role="alert"`).
 
 ## Rules
 

@@ -39,6 +39,11 @@ if ($opcache -ne 'on') {
 
 Push-Location $backend
 try {
+    # Code from a pull/merge may need new columns; saving meals fails with a 500 until they exist.
+    $pending = (& php artisan migrate:status 2>$null | Select-String 'Pending')
+    if ($pending) {
+        Write-Warning "$(@($pending).Count) database migration(s) pending. Run: cd whattocook-backend; php artisan migrate"
+    }
     if ($Fast) {
         & php artisan optimize | Out-Null
         Write-Host 'Laravel config/routes cached. Run "php artisan optimize:clear" after editing .env or routes.' -ForegroundColor Yellow

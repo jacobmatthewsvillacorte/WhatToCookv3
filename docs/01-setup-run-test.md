@@ -25,13 +25,14 @@ How the pieces connect:
 
 - **Browser:** open `http://localhost:4200`. The app calls `/api/...` on the same origin, and `ng serve` proxies it to Laravel on `127.0.0.1:8000` (`frontend/proxy.conf.json`). Same origin means no CORS preflight per call, and no slow `localhost`-to-IPv6 fallback on Windows.
 - **Android phone:** on the phone, `localhost` is the phone itself. Start Laravel with `php artisan serve --host=0.0.0.0 --port=8000` and set `androidApiBaseUrl` in `environment.ts` to `http://<your PC's Wi-Fi IP>:8000/api`. Android emulator: `http://10.0.2.2:8000/api`.
+- **After every pull or merge, run `php artisan migrate`** in `whattocook-backend`. New code can need new columns; until they exist, saving a meal fails with a 500 ("no column named carb_side" in `storage/logs/laravel.log`). `dev.ps1` warns when migrations are pending.
 - **Enable PHP OPcache** (`zend_extension=opcache`, `opcache.enable_cli=1` in `php.ini`). Without it every API call is ~250 ms slower on Windows. See [14-performance-budget.md](14-performance-budget.md).
 
 ## Run tests
 
 ```powershell
-cd whattocook-backend; php artisan test          # 118 tests
-cd frontend;           npm run test:ci           # 65 tests, headless Chrome
+cd whattocook-backend; php artisan test          # 172 tests
+cd frontend;           npm run test:ci           # 103 tests, headless Chrome
 cd frontend;           npm run lint; npm run build
 ```
 

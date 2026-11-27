@@ -11,6 +11,8 @@ use App\Services\RecipeMatcher;
 use App\Services\RecipeNutritionService;
 use App\Services\UsdaFoodDataService;
 use App\Services\FoodSafetyTaxonomy;
+use App\Services\MealInsights;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Storage;
@@ -22,7 +24,10 @@ class RecipeController extends Controller
     use \App\Http\Controllers\Concerns\AuthorisesFamilyAccess;
     use \App\Http\Controllers\Concerns\PlansForHousehold;
 
-    public function __construct(private readonly FoodSafetyTaxonomy $foodSafety) {}
+    public function __construct(
+        private readonly FoodSafetyTaxonomy $foodSafety,
+        private readonly MealInsights $insights,
+    ) {}
     public function match(Request $request, Recipe $recipe, RecipeMatcher $matcher)
     {
         $familyId = $request->validate(['family_id' => 'nullable|integer|exists:families,id'])['family_id'] ?? null;
@@ -33,24 +38,46 @@ class RecipeController extends Controller
 
     public function recommendations(Request $request, RecipeMatcher $matcher)
     {
-        $familyId = $request->validate(['family_id' => 'nullable|integer|exists:families,id'])['family_id'] ?? null;
+        $input = $request->validate([
+            'family_id' => 'nullable|integer|exists:families,id',
+            // The device's local date: the server runs on UTC, so "expires tomorrow" must be
+            // counted from the user's calendar day (same reason planned_date comes from the app).
+            'today' => 'nullable|date_format:Y-m-d',
+        ]);
+        $familyId = $input['family_id'] ?? null;
         $this->canUseFamily($request, $familyId);
+        $today = $this->userToday($input['today'] ?? null);
 
         $pantry = $this->pantryFor($request, $familyId);
         $blockedIngredients = $familyId === null
             ? $this->profileBlockedIngredients(Profile::where('user_id', $request->user()->id)->first())
             : $this->familyBlockedIngredients($familyId);
-        $signature = $this->recommendationCacheSignature($request, $familyId, $pantry);
-        $results = Cache::remember('recipe_recommendations:v2:'.$signature, now()->addSeconds(30), function () use ($matcher, $pantry, $blockedIngredients) {
+        $expiring = $this->insights->expiringItems($pantry, $today);
+        $expiringNames = array_map(fn (array $item) => strtolower($item['name']), $expiring);
+        // The date is in the key because "expires in N days" changes at midnight.
+        $signature = $this->recommendationCacheSignature($request, $familyId, $pantry).':'.$today->toDateString();
+        $results = Cache::remember('recipe_recommendations:v3:'.$signature, now()->addSeconds(30), function () use ($matcher, $pantry, $blockedIngredients, $expiringNames) {
             return \App\Services\RecipeCatalog::all()
                 ->filter(fn (Recipe $recipe) => ! $this->foodSafety->recipeConflicts($recipe, $blockedIngredients))
-                ->map(fn (Recipe $recipe) => $this->cacheableMatch($recipe, $pantry, $matcher))
+                ->map(fn (Recipe $recipe) => $this->cacheableMatch($recipe, $pantry, $matcher, $expiringNames))
                 ->sortByDesc('match_percentage')
                 ->values()
                 ->all();
         });
 
-        return response()->json(['recommendations' => $results]);
+        return response()->json(['recommendations' => $results, 'expiring_items' => $expiring]);
+    }
+
+    /** The caller's calendar day; a client date more than a day away from server time is ignored. */
+    private function userToday(?string $date): CarbonImmutable
+    {
+        $serverToday = CarbonImmutable::today();
+        if ($date === null) {
+            return $serverToday;
+        }
+        $clientToday = CarbonImmutable::createFromFormat('!Y-m-d', $date);
+
+        return abs($serverToday->diffInDays($clientToday, false)) <= 1 ? $clientToday : $serverToday;
     }
 
     private function familyBlockedIngredients(int $familyId): array
@@ -90,6 +117,10 @@ class RecipeController extends Controller
             'per_page' => 'nullable|integer|min:1|max:50',
             'family_id' => 'nullable|integer|exists:families,id',
             'include_match' => 'nullable|boolean',
+            // "What are you craving?" (MealInsights::TAGS) and "Healthiest first".
+            'craving' => 'nullable|in:'.implode(',', MealInsights::TAGS),
+            'sort' => 'nullable|in:name,healthiest',
+            'today' => 'nullable|date_format:Y-m-d',
         ]);
         $search = trim($filters['q'] ?? '');
         $familyId = $filters['family_id'] ?? null;
@@ -118,6 +149,23 @@ class RecipeController extends Controller
         $safeRecipes = $recipes->orderBy('name')->get()
             ->filter(fn (Recipe $recipe) => ! $this->foodSafety->recipeConflicts($recipe, $blockedIngredients))
             ->values();
+        // Cravings and health sorting run before pagination so every page is consistent.
+        $craving = $filters['craving'] ?? null;
+        $expiringNames = $craving === 'use_it_up' || ($filters['include_match'] ?? false)
+            ? array_map(fn (array $item) => strtolower($item['name']), $this->insights->expiringItems($this->pantryForSearch($request, $familyId), $this->userToday($filters['today'] ?? null)))
+            : [];
+        if ($craving) {
+            $safeRecipes = $safeRecipes
+                ->filter(fn (Recipe $recipe) => in_array($craving, $this->insights->tags($recipe, $expiringNames)['tags'], true))
+                ->values();
+        }
+        if (($filters['sort'] ?? 'name') === 'healthiest') {
+            // Score once per recipe, not once per comparison.
+            $scores = $safeRecipes->mapWithKeys(fn (Recipe $recipe) => [$recipe->id => $this->insights->healthScore($recipe)]);
+            $safeRecipes = $safeRecipes
+                ->sortBy([fn (Recipe $a, Recipe $b) => $scores[$b->id] <=> $scores[$a->id], fn (Recipe $a, Recipe $b) => strcmp($a->name, $b->name)])
+                ->values();
+        }
         $results = new LengthAwarePaginator($safeRecipes->forPage($page, $perPage)->values(), $safeRecipes->count(), $perPage, $page, [
             'path' => LengthAwarePaginator::resolveCurrentPath(),
             'query' => $request->query(),
@@ -132,9 +180,9 @@ class RecipeController extends Controller
         // only the signed-in user's personal stock.
         $pantry = $this->pantryForSearch($request, $familyId);
         $signature = $this->recipeSearchCacheSignature($request, $familyId, $pantry, $filters, $page);
-        $cards = Cache::remember('recipe_search:v2:'.$signature, now()->addSeconds(30), function () use ($results, $matcher, $pantry) {
+        $cards = Cache::remember('recipe_search:v3:'.$signature, now()->addSeconds(30), function () use ($results, $matcher, $pantry, $expiringNames) {
             return $results->getCollection()
-                ->map(fn (Recipe $recipe) => $this->cacheableMatch($recipe, $pantry, $matcher))
+                ->map(fn (Recipe $recipe) => $this->cacheableMatch($recipe, $pantry, $matcher, $expiringNames))
                 ->values()
                 ->all();
         });
@@ -143,7 +191,7 @@ class RecipeController extends Controller
         return response()->json($results);
     }
 
-    private function cacheableMatch(Recipe $recipe, Collection $pantry, RecipeMatcher $matcher): array
+    private function cacheableMatch(Recipe $recipe, Collection $pantry, RecipeMatcher $matcher, array $expiringNames = []): array
     {
         $match = $matcher->match($recipe, $pantry);
         $match['recipe'] = $match['recipe']->toArray();
@@ -151,6 +199,11 @@ class RecipeController extends Controller
         foreach (['ingredients', 'available_ingredients', 'needs_review_ingredients', 'missing_ingredients'] as $key) {
             $match[$key] = $match[$key]->values()->all();
         }
+
+        $match['health'] = $this->insights->health($recipe);
+        $tags = $this->insights->tags($recipe, $expiringNames);
+        $match['tags'] = $tags['tags'];
+        $match['uses_expiring'] = $tags['uses_expiring'];
 
         return $match;
     }
@@ -194,7 +247,9 @@ class RecipeController extends Controller
 
     public function show(Recipe $recipe)
     {
-        return response()->json($recipe->load('ingredients'));
+        $recipe->load('ingredients');
+
+        return response()->json([...$recipe->toArray(), 'health' => $this->insights->health($recipe), 'tags' => $this->insights->tags($recipe)['tags']]);
     }
 
     public function nutrition(Recipe $recipe, RecipeNutritionService $nutrition)

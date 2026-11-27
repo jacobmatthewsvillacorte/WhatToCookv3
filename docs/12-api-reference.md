@@ -46,9 +46,9 @@
 
 | Method and path | Purpose |
 | --- | --- |
-| `GET /recipes` | Search (`q`, `meal_type`, `difficulty`, `max_time`, `region`, `include_match`, `per_page`). Safety filtered |
-| `GET /recipes/recommendations` | All safe recipes ranked by pantry match |
-| `GET /recipes/{recipe}`, `/match`, `/nutrition` | Detail / pantry match / nutrition totals |
+| `GET /recipes` | Search (`q`, `meal_type`, `difficulty`, `max_time`, `region`, `include_match`, `per_page`, `craving`, `sort=name\|healthiest`, `today`). Safety filtered. `craving` and `sort` apply **before** pagination. With `include_match=1`, each card carries `health`, `tags`, `uses_expiring` |
+| `GET /recipes/recommendations` (`?family_id=`, `?today=Y-m-d`) | All safe recipes ranked by pantry match. Each item has `health` (`grade` A–E, `score`, `reasons[]`), `tags[]` and `uses_expiring[]`; the response also has top-level `expiring_items[]` (`name`, `expiry_date`, `days_left`) |
+| `GET /recipes/{recipe}`, `/match`, `/nutrition` | Detail (+ `health`, `tags`) / pantry match / nutrition totals |
 | `POST, PUT, DELETE /recipes...` | Admin-style recipe CRUD via `apiResource` |
 | `POST /recipes/{recipe}/image` | Upload image |
 | `PUT /recipes/{recipe}/ingredients/{id}/nutrition` | Link ingredient to a USDA food |
@@ -85,10 +85,17 @@
 | Method and path | Purpose |
 | --- | --- |
 | `GET, POST, PUT, DELETE /shopping-list` | CRUD |
-| `DELETE /shopping-list/purchased` | Clear purchased items |
+| `DELETE /shopping-list/purchased` (`?family_id=`) | Clear purchased items in one scope (personal when omitted) |
 | `DELETE /shopping-list/clear` (`?family_id=`) | Delete every item in the list, bought or not |
 | `POST /shopping-list/{id}/confirm-purchase` | Record the purchase into the pantry (`ConfirmedPurchaseService`) |
 | `GET, POST, PUT, DELETE /meal-history` | History |
+
+### Rules every write follows
+
+- **Scope cannot move.** `PUT` on pantry items, shopping items and meal plans rejects a `family_id` that differs from the row's (422). Move an item by deleting and re-adding it.
+- **Drafts:** only the creator or the household owner can change or delete a draft meal (`assertCanChangeDraft`).
+- **Dates from the device:** `planned_date` and `today` are the user's calendar day (`Y-m-d`). The server runs on UTC, so "today" on the server can be yesterday in the Philippines. `today` more than a day away from server time is ignored.
+- **Errors:** 4xx bodies are written for users (`message`, `errors`). 5xx bodies are not; the app shows its own fallback text (`frontend/src/app/shared/errors.ts`).
 
 ## Typical call sequence (the happy path on the wire)
 

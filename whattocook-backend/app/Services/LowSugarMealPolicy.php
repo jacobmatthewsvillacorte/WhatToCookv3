@@ -21,7 +21,9 @@ class LowSugarMealPolicy
     public const SUGARY_PATTERN = '/(?<!free )\b(sugar|honey|syrup|sweetened|condensed milk|soft drink|soda|dessert|cake|candy|sweet and sour|sweet chili|teriyaki|ketchup|barbecue sauce|bbq sauce)\b(?![- ]?free)/i';
 
     private const PROTEIN_PATTERN = '/chicken|pork|beef|oxtail|fish|bangus|tilapia|salmon|tuna|shrimp|egg|tofu|beans|mung|lentil/';
-    private const VEGETABLE_PATTERN = '/kangkong|spinach|papaya|radish|labanos|eggplant|string beans|green beans|tomato|carrot|cabbage|cauliflower|snow peas|squash|malunggay|taro leaves|broccoli|ampalaya|pechay|bok choy|okra|chayote|sayote|upo/';
+    /** Also used by MealInsights to count vegetables for the health score. */
+    /** Whole words only (+ simple plurals); tomato sauce/paste and ketchup are condiments, not vegetables. */
+    public const VEGETABLE_PATTERN = '/\b(kangkong|spinach|papaya|radish|labanos|eggplant|string bean|green bean|tomato(?!e?s? (?:sauce|paste))|carrot|cabbage|cauliflower|snow pea|squash|kalabasa|malunggay|taro leaves|broccoli|ampalaya|pechay|bok choy|okra|chayote|sayote|upo|sitaw|bell pepper|bean sprout|chili leaves|mushroom|celery|lettuce|cucumber|banana blossom|bamboo shoot)(?:e?s)?\b/';
     private const STAPLE_CARB_PATTERN = '/\brice\b|noodle|pasta|pandesal|bread|potato|corn|sweet potato|\bbanana\b(?! blossom)/';
     public const LEAFY_VEGETABLE_PATTERN = '/kangkong|spinach|cabbage|cauliflower|eggplant|string beans|ampalaya|pechay|malunggay|broccoli/';
 
