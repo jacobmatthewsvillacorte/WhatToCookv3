@@ -124,7 +124,9 @@ export class MealDetailsPage {
     this.api.mealPlanPreflight(this.plan.id).subscribe({
       next: preflight => {
         this.preflight = preflight;
-        this.plan = { ...preflight.meal_plan, recipe: preflight.recipe };
+        // Preflight returns a slim meal_plan; merge it into the full plan so fields it omits
+        // (carb side, secondary dish, selection reason, child plan) are not lost.
+        this.plan = { ...this.plan, ...preflight.meal_plan, recipe: preflight.recipe };
         this.diners = preflight.diners || this.diners;
         this.checking = false;
         this.loading = false;

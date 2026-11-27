@@ -109,4 +109,22 @@ describe('MealDetailsPage', () => {
     expect(component.actionPending).toBeFalse();
   });
 
+
+  it('keeps the carb side and secondary dish after the ingredient check refreshes the plan', () => {
+    const carbSide = { default: '1 cup steamed rice', optional: true as const, per_member: [] };
+    component.plan = { ...familyPlan, status: 'scheduled', carb_side: carbSide, secondary_dish: { name: 'Steamed Pechay', type: 'vegetable', ingredients: [], steps: [] } };
+    api.mealPlanPreflight.and.returnValue(of({
+      meal_plan: { id: familyPlan.id, family_id: 7, planned_date: '2026-12-07', meal_type: 'dinner', servings: 2, diner_profile_ids: [], status: 'scheduled' },
+      recipe: { id: 3, name: 'Sinigang', ingredients: [] }, diners: [], pantry_scope: 'family', can_cook_from_pantry: false,
+      can_mark_cooked_without_deduction: true, match_percentage: 0, ingredients: [],
+      ingredients_by_status: { ready: [], low_stock: [], missing: [], needs_review: [] },
+    } as unknown as MealPlanPreflight));
+
+    component.checkIngredients();
+
+    expect(component.plan?.carb_side).toEqual(carbSide);
+    expect(component.plan?.secondary_dish?.name).toBe('Steamed Pechay');
+    expect(component.plan?.recipe?.name).toBe('Sinigang');
+  });
+
 });
