@@ -17,8 +17,8 @@ use Illuminate\Support\Collection;
  */
 class LowSugarMealPolicy
 {
-    /** Ingredients that make a dish unsuitable for a low-sugar diner ("sugar-free" is allowed). */
-    public const SUGARY_PATTERN = '/(?<!free )\b(sugar|honey|syrup|sweetened|condensed milk|soft drink|soda|dessert|cake|candy|sweet and sour|sweet chili|teriyaki|ketchup|barbecue sauce|bbq sauce)\b/i';
+    /** Ingredients that make a dish unsuitable for a low-sugar diner ("sugar-free" / "sugar free" items are allowed). */
+    public const SUGARY_PATTERN = '/(?<!free )\b(sugar|honey|syrup|sweetened|condensed milk|soft drink|soda|dessert|cake|candy|sweet and sour|sweet chili|teriyaki|ketchup|barbecue sauce|bbq sauce)\b(?![- ]?free)/i';
 
     private const PROTEIN_PATTERN = '/chicken|pork|beef|oxtail|fish|bangus|tilapia|salmon|tuna|shrimp|egg|tofu|beans|mung|lentil/';
     private const VEGETABLE_PATTERN = '/kangkong|spinach|papaya|radish|labanos|eggplant|string beans|green beans|tomato|carrot|cabbage|cauliflower|snow peas|squash|malunggay|taro leaves|broccoli|ampalaya|pechay|bok choy|okra|chayote|sayote|upo/';

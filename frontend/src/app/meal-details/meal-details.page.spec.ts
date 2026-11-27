@@ -1,6 +1,7 @@
 import { ActivatedRoute, Router } from '@angular/router';
 import { ApiService, MealPlan, MealPlanPreflight } from '../services/api.service';
 import { MealDetailsPage } from './meal-details.page';
+import { of } from 'rxjs';
 
 describe('MealDetailsPage', () => {
   let api: jasmine.SpyObj<ApiService>;
@@ -89,4 +90,23 @@ describe('MealDetailsPage', () => {
     expect(component.swapPantryLabel({ recipe: { id: 4, name: 'Mongo' }, match_percentage: 100, available_ingredients: [], missing_ingredients: [] })).toBe('Pantry ready');
     expect(component.swapPantryLabel({ recipe: { id: 5, name: 'Sinigang' }, match_percentage: 70, available_ingredients: [], missing_ingredients: [{ name: 'Tamarind', substitutes: [] }, { name: 'Pork', substitutes: [] }] })).toBe('2 ingredients to buy');
   });
+
+  it("skips one diner's optional carb and keeps the others (Josh's carb side)", () => {
+    const carbSide = { default: '1 cup steamed rice', optional: true as const, per_member: [
+      { member_profile_id: 1, member: 'Lola', carb: '1/2 cup steamed brown rice', optional: true as const, diabetic_friendly: true, included: true },
+      { member_profile_id: 2, member: 'Mika', carb: '1 cup steamed rice', optional: true as const, diabetic_friendly: false, included: true },
+    ] };
+    component.plan = { ...familyPlan, status: 'scheduled', carb_side: carbSide };
+    const updated = { ...component.plan, carb_side: { ...carbSide, per_member: [carbSide.per_member[0], { ...carbSide.per_member[1], included: false }] } };
+    const updateMealPlan = jasmine.createSpy('updateMealPlan').and.returnValue(of(updated));
+    (api as unknown as { updateMealPlan: jasmine.Spy }).updateMealPlan = updateMealPlan;
+
+    component.setMemberCarb(2, false);
+
+    const sent = updateMealPlan.calls.mostRecent().args[1].carb_side;
+    expect(sent.per_member.map((m: { included: boolean }) => m.included)).toEqual([true, false]);
+    expect(component.plan?.carb_side?.per_member[1].included).toBeFalse();
+    expect(component.actionPending).toBeFalse();
+  });
+
 });

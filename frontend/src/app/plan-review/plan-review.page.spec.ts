@@ -178,4 +178,18 @@ describe('PlanReviewPage', () => {
     expect(component.ingredientsByStatus('missing')).toHaveSize(1);
     expect(component.ingredientReadinessLabel).toBe('1 ready; 3 need attention');
   });
+
+  it("toggles one diner's optional carb on a draft meal", () => {
+    api.updateMealPlanBatchMeal.and.returnValue(of(response()));
+    const withCarb: MealPlan = { ...meal, carb_side: { default: '1 cup steamed rice', optional: true, per_member: [
+      { member_profile_id: diner.id, member: diner.name, carb: '1 cup steamed rice', optional: true, diabetic_friendly: false, included: true },
+    ] } };
+
+    component.setMemberCarb(withCarb, diner.id, false);
+
+    expect(api.updateMealPlanBatchMeal).toHaveBeenCalledWith(17, meal.id, {
+      carb_side: jasmine.objectContaining({ per_member: [jasmine.objectContaining({ member_profile_id: diner.id, included: false })] }),
+    });
+  });
+
 });

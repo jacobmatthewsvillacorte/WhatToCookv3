@@ -1,0 +1,48 @@
+import { of } from 'rxjs';
+import { ApiService, Family, HouseholdProfile } from '../services/api.service';
+import { AuthService } from '../services/auth.service';
+import { HouseholdContextService } from '../services/household-context.service';
+import { FamilyPage } from './family.page';
+
+describe('FamilyPage health picker', () => {
+  let api: jasmine.SpyObj<ApiService>;
+  let component: FamilyPage;
+  const family = { id: 7, name: 'Santos', owner_id: 1 } as Family;
+
+  beforeEach(() => {
+    api = jasmine.createSpyObj<ApiService>('ApiService', ['updateHouseholdProfile', 'createHouseholdProfile', 'householdProfiles']);
+    api.updateHouseholdProfile.and.returnValue(of({ household_profile: {} as HouseholdProfile }));
+    api.createHouseholdProfile.and.returnValue(of({ household_profile: {} as HouseholdProfile }));
+    api.householdProfiles.and.returnValue(of({ household_profiles: [] }));
+    component = new FamilyPage(api, {} as HouseholdContextService, { user: { id: 1 } } as unknown as AuthService);
+    component.selected = family;
+  });
+
+  it('reads the picker from health_conditions and keeps it out of the free-text field', () => {
+    component.startProfile({ id: 3, family_id: 7, name: 'Lola', health_conditions: ['Asthma', 'diabetic'] } as HouseholdProfile);
+
+    expect(component.diner.health_condition).toBe('diabetic');
+    expect(component.diner.health_conditions).toBe('Asthma');
+  });
+
+  it('saves the picker inside health_conditions, with no separate health_condition field', () => {
+    component.startProfile({ id: 3, family_id: 7, name: 'Lola', health_conditions: ['Asthma', 'diabetic'] } as HouseholdProfile);
+    component.diner.health_condition = 'low_sugar';
+
+    component.saveDiner();
+
+    const payload = api.updateHouseholdProfile.calls.mostRecent().args[2] as Record<string, unknown>;
+    expect(payload['health_conditions']).toEqual(['Asthma', 'low_sugar']);
+    expect('health_condition' in payload).toBeFalse();
+    expect(Object.keys(payload['visible_to_family'] as object)).not.toContain('health_condition');
+  });
+
+  it('choosing None removes the low-sugar entry', () => {
+    component.startProfile({ id: 3, family_id: 7, name: 'Lola', health_conditions: ['low_sugar'] } as HouseholdProfile);
+    component.diner.health_condition = 'none';
+
+    component.saveDiner();
+
+    expect((api.updateHouseholdProfile.calls.mostRecent().args[2] as Record<string, unknown>)['health_conditions']).toEqual([]);
+  });
+});
