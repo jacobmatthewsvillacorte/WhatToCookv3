@@ -85,23 +85,31 @@ export class ShoppingListPage {
     this.loadSubscription = undefined;
   }
 
+  /** Blocks a double tap from adding the same item twice. */
+  adding = false;
+
   add(): void {
-    if (!this.name.trim()) return;
+    if (this.adding) return;
+    if (!this.name.trim()) { this.message = 'Enter an ingredient name to add.'; return; }
+    this.adding = true;
+    this.message = '';
     this.api.addShoppingItem({ ingredient_name: this.name.trim(), quantity: this.quantity || null, unit: this.unit || null, is_purchased: false, family_id: this.household?.id || null }).subscribe({
       next: item => {
+        this.adding = false;
         this.name = this.quantity = this.unit = '';
         const existingIndex = this.items.findIndex(current => current.id === item.id);
         if (existingIndex >= 0) this.items = this.items.map((current, index) => index === existingIndex ? item : current);
         else this.items = [...this.items, item];
       },
-      error: () => this.message = 'Could not add the item.',
+      error: error => { this.adding = false; this.message = error?.error?.message || 'Could not add the item.'; },
     });
   }
 
   toggle(item: ShoppingListItem): void {
     this.api.updateShoppingItem(item.id, { is_purchased: !item.is_purchased }).subscribe({
       next: updated => item.is_purchased = updated.is_purchased,
-      error: () => this.message = 'Could not update the item.',
+      // Replace the row so its checkbox re-renders to the saved state instead of staying ticked.
+      error: () => { this.items = this.items.map(current => current.id === item.id ? { ...item } : current); this.message = 'Could not update the item.'; },
     });
   }
 

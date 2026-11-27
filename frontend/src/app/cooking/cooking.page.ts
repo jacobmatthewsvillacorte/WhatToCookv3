@@ -116,7 +116,8 @@ export class CookingPage {
     this.message = '';
     this.api.mealPlanPreflight(this.mealPlanId).subscribe({
       next: preflight => {
-        if (preflight.meal_plan.completed_at) {
+        // Preflight's slim meal_plan carries status/completion_method (not completed_at).
+        if (preflight.meal_plan.status === 'completed' || preflight.meal_plan.completion_method) {
           this.router.navigate(['/meal-details', this.mealPlanId], { replaceUrl: true });
           return;
         }

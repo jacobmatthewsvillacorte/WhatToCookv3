@@ -190,7 +190,9 @@ export class PlanSetupPage {
     this.api.mealPlans(this.household?.id, this.startDate, this.endDate).subscribe({
       next: plans => {
         const requestedSlots = new Set(this.mealTypesSelected.map(type => `${type}`));
-        const conflicts = plans.filter(plan => requestedSlots.has(plan.meal_type) && plan.status !== 'draft');
+        // Only meals in the scope being planned can clash (a personal plan used to count household meals).
+        const inScope = (plan: { family_id?: number | null }) => this.household ? plan.family_id === this.household.id : !plan.family_id;
+        const conflicts = plans.filter(plan => inScope(plan) && requestedSlots.has(plan.meal_type) && plan.status !== 'draft');
         this.generating = false;
         if (conflicts.length) {
           const dates = [...new Set(conflicts.map(plan => this.dateLabel(plan.planned_date.slice(0, 10))))];
@@ -288,6 +290,8 @@ export class PlanSetupPage {
     this.loading = true;
     this.api.householdProfiles(family.id).subscribe({
       next: result => {
+        // A slower reply for a household the user already switched away from must not overwrite the new one.
+        if (this.household?.id !== family.id) return;
         this.diners = result.household_profiles;
         this.selectedDinerIds = this.diners.map(diner => diner.id);
         this.attendanceModes = this.diners.reduce<Record<number, AttendanceMode>>((modes, diner) => {
@@ -302,6 +306,7 @@ export class PlanSetupPage {
         this.loading = false;
       },
       error: error => {
+        if (this.household?.id !== family.id) return;
         this.loading = false;
         this.message = this.errorMessage(error, 'Could not load household diner profiles.');
       },

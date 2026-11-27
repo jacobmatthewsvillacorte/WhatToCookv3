@@ -11,7 +11,7 @@
 <ion-content>
   <main class="page wtc-direct-page">
     <ion-spinner *ngIf="loading" class="loading" aria-label="Loading planned meal"></ion-spinner>
-    <ion-text color="danger" *ngIf="message"><p class="wtc-notice">{{ message }}</p></ion-text>
+    <p class="wtc-notice" *ngIf="message" role="status">{{ message }}</p>
 
     <ng-container *ngIf="!loading && plan">
       <ion-card>
@@ -110,7 +110,7 @@
   (didDismiss)="confirmingCook = false">
 </ion-alert>
 
-<ion-modal [isOpen]="showSwap" [breakpoints]="[0, 0.62, 0.92]" [initialBreakpoint]="0.62" handle="true" (didDismiss)="showSwap = false">
+<ion-modal [isOpen]="showSwap" [breakpoints]="[0, 0.62, 0.92]" [initialBreakpoint]="0.62" handle="true" (didDismiss)="showSwap = false; popupMessage = ''">
   <ng-template>
     <ion-header><ion-toolbar><ion-title>Swap meal</ion-title><ion-buttons slot="end"><ion-button (click)="showSwap = false">Cancel</ion-button></ion-buttons></ion-toolbar></ion-header>
     <ion-content class="ion-padding">
@@ -122,12 +122,13 @@
         </button>
       </div>
       <ng-template #noSwaps><ion-note color="medium">No alternative safe recipes are available right now.</ion-note></ng-template>
+      <p class="wtc-notice wtc-notice--danger" *ngIf="popupMessage" role="alert">{{ popupMessage }}</p>
       <ion-button expand="block" (click)="swapMeal()" [disabled]="!selectedSwapRecipeId || swapping">{{ swapping ? 'Swapping…' : 'Save swap' }}</ion-button>
     </ion-content>
   </ng-template>
 </ion-modal>
 
-<ion-modal [isOpen]="showExtra" (didDismiss)="showExtra = false">
+<ion-modal [isOpen]="showExtra" (didDismiss)="showExtra = false; popupMessage = ''">
   <ng-template>
     <ion-header><ion-toolbar><ion-title>Add meal extra</ion-title><ion-buttons slot="end"><ion-button (click)="showExtra = false">Cancel</ion-button></ion-buttons></ion-toolbar></ion-header>
     <ion-content class="ion-padding">
@@ -135,6 +136,7 @@
       <ion-item><ion-input label="Ingredient or side" labelPlacement="stacked" [(ngModel)]="extraName"></ion-input></ion-item>
       <ion-item><ion-input label="Quantity" labelPlacement="stacked" type="number" min="0.001" [(ngModel)]="extraQuantity"></ion-input></ion-item>
       <ion-item><ion-input label="Unit" labelPlacement="stacked" placeholder="e.g. g, pack, pieces" [(ngModel)]="extraUnit"></ion-input></ion-item>
+      <p class="wtc-notice wtc-notice--danger" *ngIf="popupMessage" role="alert">{{ popupMessage }}</p>
       <ion-button expand="block" (click)="addExtraToList()" [disabled]="addingExtra || !extraName.trim() || !extraQuantity || !extraUnit.trim()">{{ addingExtra ? 'Adding…' : 'Add to shopping list' }}</ion-button>
     </ion-content>
   </ng-template>

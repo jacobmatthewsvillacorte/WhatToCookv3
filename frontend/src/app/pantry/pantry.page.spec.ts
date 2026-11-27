@@ -191,6 +191,44 @@ describe('PantryPage', () => {
       jasmine.objectContaining({ id: 3, name: 'Eggs', family_id: null }),
     ]);
   });
+
+  it('keeps only the detected items that failed, so a retry cannot duplicate the saved ones', () => {
+    const api = TestBed.inject(ApiService);
+    spyOn(api, 'addPantry').and.callFake((item: { name: string }) => item.name === 'chair'
+      ? throwError(() => ({ error: { message: 'Not a food ingredient.' } }))
+      : of({ item: { id: 1, name: item.name } as never }));
+    spyOn(component, 'loadPantryItems');
+    component.drafts = [
+      { selected: true, name: 'rice', quantity: '1', unit: 'kg' } as never,
+      { selected: true, name: 'chair', quantity: '1', unit: 'pcs' } as never,
+    ];
+
+    component.addParsedItems();
+
+    expect(component.drafts.map(draft => draft.name)).toEqual(['chair']);
+    expect(component.message).toContain('1 added');
+    expect(component.message).toContain('chair (Not a food ingredient.)');
+    expect(component.loadPantryItems).toHaveBeenCalled();
+  });
+
+  it('rejects a detected quantity that is not a number', () => {
+    const api = TestBed.inject(ApiService);
+    const add = spyOn(api, 'addPantry');
+    component.drafts = [{ selected: true, name: 'rice', quantity: 'abc', unit: 'kg' } as never];
+
+    component.addParsedItems();
+
+    expect(add).not.toHaveBeenCalled();
+    expect(component.message).toContain('positive number');
+  });
+
+  it('steps fractional quantities without rounding them up', () => {
+    component.form.quantity = '0.5';
+    component.adjustQuantity(-1);
+    expect(component.form.quantity).toBe('0.5');
+    component.adjustQuantity(1);
+    expect(component.form.quantity).toBe('1.5');
+  });
 });
 
 describe('receiptCandidates', () => {
@@ -213,4 +251,6 @@ describe('UseAmountModalComponent', () => {
     expect(modal.remainder).toBe(1.75);
     expect(modal.item.unit).toBe('kg');
   });
+
+
 });

@@ -112,6 +112,7 @@
       <ion-list>
         <ion-item>
           <ion-select label="Recipe" labelPlacement="stacked" placeholder="Select a recipe" [(ngModel)]="draft.recipeId">
+            <ion-select-option *ngIf="draft.recipeId && !isRecommended(draft.recipeId)" [value]="draft.recipeId">{{ draft.currentRecipeName || 'Current recipe' }}</ion-select-option>
             <ion-select-option *ngFor="let item of recipes" [value]="item.recipe.id">{{ item.recipe.name }} · {{ item.match_percentage }}% pantry match</ion-select-option>
           </ion-select>
         </ion-item>
@@ -129,6 +130,7 @@
         </ion-list>
       </ng-container>
       <p class="helper">Carbohydrate needs vary. Choose or omit this side based on personal preference and guidance from your health care professional. This app does not provide diabetes nutrition advice.</p>
+      <p class="wtc-notice wtc-notice--danger" *ngIf="editorMessage" role="alert">{{ editorMessage }}</p>
       <ion-button expand="block" [disabled]="saving" (click)="save()">{{ saving ? 'Saving…' : 'Save meal' }}</ion-button>
       <ion-button *ngIf="draft.planId" expand="block" fill="outline" color="danger" (click)="remove()">Remove meal</ion-button>
     </ion-content>

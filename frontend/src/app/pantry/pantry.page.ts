@@ -122,8 +122,14 @@ export class PantryPage implements OnDestroy {
   loadFamilies() { const userId = this.auth.user?.id; this.householdContext.refresh(userId).subscribe({ next: context => { this.families = context.families; const requestedFamily = this.requestedScope === 'family' ? this.families.find(family => family.id === this.requestedFamilyId) : undefined; if (requestedFamily && userId) this.householdContext.select(userId, requestedFamily); this.activeFamily = requestedFamily || context.activeFamily || undefined; this.viewFamilyId = this.activeFamily?.id || null; if (!this.editingId && !this.form.name.trim() && this.requestedScope) this.form.family_id = this.requestedScope === 'family' ? this.viewFamilyId : null; if (this.form.family_id !== null && !this.families.some(family => family.id === this.form.family_id)) this.form.family_id = this.viewFamilyId; this.loadPantryItems(); }, error: () => { this.families = []; this.activeFamily = undefined; this.viewFamilyId = null; this.message = 'Could not load your household. Showing your personal pantry only.'; this.loadPantryItems(); } }); }
   startAdd() { const familyId = this.form.family_id; this.cancelIngredientValidation(); this.editingId = null; this.confirmingPantryAdd = false; this.addPanelOpen = true; this.form = this.emptyForm(familyId); this.showAdvancedDetails = false; this.message = ''; }
   closeAddPanel(): void { this.cancelIngredientValidation(); this.addPanelOpen = false; this.confirmingPantryAdd = false; this.pendingSuggestion = undefined; this.drafts = []; this.voiceReviewTranscript = ''; }
-  adjustQuantity(change: number) { this.form.quantity = String(Math.max(1, Number(this.form.quantity || 0) + change)); }
-  adjustParsedQuantity(draft: ParsedPantryDraft, change: number): void { draft.quantity = String(Math.max(1, Number(draft.quantity || 0) + change)); }
+  adjustQuantity(change: number) { this.form.quantity = this.steppedQuantity(this.form.quantity, change); }
+  adjustParsedQuantity(draft: ParsedPantryDraft, change: number): void { draft.quantity = this.steppedQuantity(draft.quantity, change); }
+  /** +/- by one without rounding fractions up (0.5 - 1 stays 0.5; it used to become 1). */
+  private steppedQuantity(value: string | number | undefined, change: number): string {
+    const current = Number(value || 0);
+    const next = current + change;
+    return String(next > 0 ? Math.round(next * 1000) / 1000 : (current > 0 ? current : 1));
+  }
   chooseUnit(unit: string) { this.form.unit = unit; }
   suggestUnit() { if (!this.form.unit) { const name = this.form.name.toLowerCase(); if (/\b(egg|eggs)\b/.test(name)) this.form.unit = 'pieces'; else if (/\b(can|tuna|sardines|coconut milk)\b/.test(name)) this.form.unit = 'cans'; } this.validateManualIngredient(); }
   validateManualIngredient() {
@@ -154,7 +160,29 @@ export class PantryPage implements OnDestroy {
   private applyResult(result: { message: string; candidates: PantryInputCandidate[]; accepted?: PantryInputCandidate[]; suggested?: PantryInputCandidate[]; rejected?: PantryInputCandidate[] }) { const reviewable = [...(result.accepted || result.candidates || []), ...(result.suggested || [])]; this.drafts = reviewable.map(candidate => ({ name: candidate.suggestion?.canonical_name || candidate.ingredient?.canonical_name || candidate.name, quantity: candidate.quantity || '1', unit: candidate.unit || candidate.suggestion?.default_units?.[0] || candidate.ingredient?.default_units?.[0] || 'pieces', selected: true })); this.rejectedCandidates = [...(result.rejected || [])]; this.processingInput = false; this.message = this.drafts.length ? 'Check the detected items once, then add all selected items together.' : result.message; }
   dismissRejected() { this.rejectedCandidates = []; }
   confirmCandidateSuggestion(_candidate: PantryInputCandidate) { /* Suggestions are applied directly to the batch above. */ }
-  addParsedItems() { const items = this.drafts.filter(item => item.selected); if (!items.length) { this.message = 'Select at least one recognised item to add.'; return; } if (items.some(item => !item.name.trim() || Number(item.quantity) <= 0 || !item.unit.trim())) { this.message = 'Each selected item needs a name, positive quantity, and unit.'; return; } this.saving = true; this.message = ''; forkJoin(items.map(item => this.api.addPantry({ ...this.emptyForm(this.form.family_id), name: item.name.trim(), quantity: item.quantity, unit: item.unit.trim() }))).subscribe({ next: () => { this.saving = false; this.drafts = []; this.message = `${items.length} pantry item${items.length === 1 ? '' : 's'} added.`; this.showSavedToast(items.length); this.loadPantryItems(); }, error: error => { this.saving = false; this.message = error?.error?.message || 'Could not add the selected items. Nothing was cleared; correct the item and try again.'; } }); }
+  addParsedItems() {
+    const items = this.drafts.filter(item => item.selected);
+    if (!items.length) { this.message = 'Select at least one recognised item to add.'; return; }
+    // !(x > 0) also rejects NaN ("abc", "1/2" typed as text), which "x <= 0" let through.
+    if (items.some(item => !item.name.trim() || !(Number(item.quantity) > 0) || !item.unit.trim())) { this.message = 'Each selected item needs a name, a positive number for quantity, and a unit.'; return; }
+    this.saving = true;
+    this.message = '';
+    // One request per item: the ones that succeed are removed from the review list, the failed ones stay
+    // with their reason. (All-or-nothing reporting left saved items in the list, so a retry duplicated them.)
+    forkJoin(items.map(item => this.api.addPantry({ ...this.emptyForm(this.form.family_id), name: item.name.trim(), quantity: item.quantity, unit: item.unit.trim() }).pipe(
+      map(() => ({ item, error: '' })),
+      catchError(error => of({ item, error: error?.error?.message || 'Could not add this item.' })),
+    ))).subscribe(results => {
+      this.saving = false;
+      const added = results.filter(result => !result.error);
+      const failed = results.filter(result => result.error);
+      this.drafts = this.drafts.filter(draft => !added.some(result => result.item === draft));
+      if (added.length) { this.showSavedToast(added.length); this.loadPantryItems(); }
+      this.message = failed.length
+        ? `${added.length} added. Not added: ${failed.map(result => `${result.item.name} (${result.error})`).join('; ')}. Fix ${failed.length === 1 ? 'it' : 'them'} and add again.`
+        : `${added.length} pantry item${added.length === 1 ? '' : 's'} added.`;
+    });
+  }
   private async showSavedToast(count: number): Promise<void> { const toast = await this.toastController.create({ message: `${count} item${count === 1 ? '' : 's'} added to your pantry`, duration: 2600, position: 'top', color: 'success', icon: 'checkmark-circle-outline', buttons: [{ text: 'OK', role: 'cancel' }] }); await toast.present(); }
   private applyCandidate(candidate: PantryInputCandidate | undefined, message: string) { if (candidate) { this.form.name = candidate.name || this.form.name; this.form.quantity = candidate.quantity || this.form.quantity; this.form.unit = candidate.unit || this.form.unit; this.form.purchase_source = candidate.purchase_source || this.form.purchase_source; this.form.storage_type = candidate.storage_type || this.form.storage_type; } this.message = message; this.processingInput = false; }
   requestSavePantryItem() { if (!this.isCompletePantryForm()) { this.message = 'Enter an ingredient, a positive quantity, and a unit before reviewing.'; return; } this.confirmingPantryAdd = true; }

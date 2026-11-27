@@ -31,15 +31,21 @@ export class MorePage {
     });
   }
 
+  /** Invitations being accepted; a second tap would fail with a false "Could not accept". */
+  readonly accepting = new Set<number>();
+
   accept(invitation: FamilyInvitation): void {
+    if (this.accepting.has(invitation.id)) return;
+    this.accepting.add(invitation.id);
     this.api.acceptInvitation(invitation.id).subscribe({
       next: ({ family }) => {
+        this.accepting.delete(invitation.id);
         this.householdContext.select(this.auth.user?.id, family);
         this.householdContext.refresh(this.auth.user?.id).subscribe({ error: () => undefined });
         this.invitations = this.invitations.filter(item => item.id !== invitation.id);
         this.message = `You joined ${family.name}. Your household pantry is ready.`;
       },
-      error: () => this.message = 'Could not accept this invitation.',
+      error: error => { this.accepting.delete(invitation.id); this.message = error?.error?.message || 'Could not accept this invitation.'; },
     });
   }
 }

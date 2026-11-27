@@ -241,15 +241,27 @@ export class PlanReviewPage {
     });
   }
 
+  /** Meals whose carb choice is being saved; their toggles are disabled until the server answers. */
+  readonly carbSaving = new Set<number>();
+
   setMemberCarb(meal: MealPlan, profileId: number, included: boolean): void {
-    if (!this.batchId || !meal.carb_side) return;
+    if (!this.batchId || !meal.carb_side || this.carbSaving.has(meal.id)) return;
+    const previous = meal.carb_side;
     const carbSide = {
-      ...meal.carb_side,
-      per_member: meal.carb_side.per_member.map(option => option.member_profile_id === profileId ? { ...option, included } : option),
+      ...previous,
+      per_member: previous.per_member.map(option => option.member_profile_id === profileId ? { ...option, included } : option),
     };
+    // Apply locally first so the next toggle builds on this one instead of undoing it.
+    meal.carb_side = carbSide;
+    this.carbSaving.add(meal.id);
     this.api.updateMealPlanBatchMeal(this.batchId, meal.id, { carb_side: carbSide }).subscribe({
-      next: response => this.applyResponse(response),
-      error: error => this.message = this.errorMessage(error, 'Could not update this carb choice.'),
+      next: response => { this.carbSaving.delete(meal.id); this.applyResponse(response); },
+      error: error => {
+        this.carbSaving.delete(meal.id);
+        // New object so the toggle re-renders back to the saved state instead of staying flipped.
+        meal.carb_side = { ...previous, per_member: previous.per_member.map(option => ({ ...option })) };
+        this.message = this.errorMessage(error, 'Could not update this carb choice.');
+      },
     });
   }
 

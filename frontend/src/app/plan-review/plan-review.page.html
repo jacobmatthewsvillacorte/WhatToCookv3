@@ -73,7 +73,7 @@
                     <ion-badge color="success" *ngIf="option.diabetic_friendly">Diabetic-friendly</ion-badge>
                     <p>{{ option.included === false ? 'Skipped' : 'Optional' }}</p>
                   </ion-label>
-                  <ion-toggle slot="end" [checked]="option.included !== false" [disabled]="!isDraft" aria-label="Include optional carb for {{ option.member }}" (ionChange)="setMemberCarb(meal, option.member_profile_id, $event.detail.checked); $event.stopPropagation()"></ion-toggle>
+                  <ion-toggle slot="end" [checked]="option.included !== false" [disabled]="!isDraft || carbSaving.has(meal.id)" aria-label="Include optional carb for {{ option.member }}" (ionChange)="setMemberCarb(meal, option.member_profile_id, $event.detail.checked); $event.stopPropagation()"></ion-toggle>
                 </div>
                 <p *ngIf="meal.diabetic_friendly_note">{{ meal.diabetic_friendly_note }}</p>
                 <p *ngIf="meal.estimated_carbs"><small>Estimated carbohydrates: {{ meal.estimated_carbs }}</small></p>

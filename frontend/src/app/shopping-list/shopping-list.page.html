@@ -15,7 +15,7 @@
         <h2 id="shopping-add-title">Add an item</h2>
         <ion-input label="Ingredient" labelPlacement="stacked" [(ngModel)]="name"></ion-input>
         <div class="wtc-field-row"><ion-input label="Quantity" labelPlacement="stacked" [(ngModel)]="quantity"></ion-input><ion-input label="Unit" labelPlacement="stacked" [(ngModel)]="unit"></ion-input></div>
-        <ion-button expand="block" (click)="add()">Add item</ion-button>
+        <ion-button expand="block" (click)="add()" [disabled]="adding">{{ adding ? 'Adding…' : 'Add item' }}</ion-button>
       </ion-card-content>
     </ion-card>
 

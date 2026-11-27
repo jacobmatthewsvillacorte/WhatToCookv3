@@ -82,6 +82,7 @@ export class MealDetailsPage {
       ...this.plan.carb_side,
       per_member: this.plan.carb_side.per_member.map(option => option.member_profile_id === profileId ? { ...option, included } : option),
     };
+    const previous = this.plan.carb_side;
     this.actionPending = true;
     this.api.updateMealPlan(this.plan.id, { carb_side: carbSide }).subscribe({
       next: updated => {
@@ -90,6 +91,8 @@ export class MealDetailsPage {
       },
       error: error => {
         this.actionPending = false;
+        // New object so the toggle re-renders back to the saved state instead of staying flipped.
+        if (this.plan) this.plan = { ...this.plan, carb_side: { ...previous, per_member: previous.per_member.map(option => ({ ...option })) } };
         this.message = error?.error?.message || 'Could not update this carb choice.';
       },
     });
@@ -180,24 +183,29 @@ export class MealDetailsPage {
     this.selectedSwapRecipeId = this.plan.recipe_id;
   }
 
+  /** Error shown inside the open popup (swap sheet or add-extra modal), which covers the page message. */
+  popupMessage = '';
+
   swapMeal(): void {
     if (!this.plan || !this.selectedSwapRecipeId || this.selectedSwapRecipeId === this.plan.recipe_id) {
       this.showSwap = false;
       return;
     }
     this.swapping = true;
+    this.popupMessage = '';
     this.api.updateMealPlan(this.plan.id, { recipe_id: this.selectedSwapRecipeId }).subscribe({
       next: () => { this.swapping = false; this.showSwap = false; this.load(this.plan?.id); },
-      error: error => { this.swapping = false; this.message = this.errorMessage(error, 'Could not swap this meal.'); },
+      error: error => { this.swapping = false; this.popupMessage = this.errorMessage(error, 'Could not swap this meal.'); },
     });
   }
 
   addExtraToList(): void {
     if (!this.plan || !this.extraName.trim() || !this.extraQuantity || this.extraQuantity <= 0 || !this.extraUnit.trim()) return;
     this.addingExtra = true;
+    this.popupMessage = '';
     this.api.addShoppingItem({ ingredient_name: this.extraName.trim(), quantity: String(this.extraQuantity), unit: this.extraUnit.trim(), family_id: this.plan.family_id || null, is_purchased: false }).subscribe({
       next: () => { this.addingExtra = false; this.showExtra = false; this.extraName = ''; this.extraQuantity = undefined; this.extraUnit = ''; this.message = 'Extra ingredient added to the matching shopping list.'; },
-      error: error => { this.addingExtra = false; this.message = this.errorMessage(error, 'Could not add the extra ingredient.'); },
+      error: error => { this.addingExtra = false; this.popupMessage = this.errorMessage(error, 'Could not add the extra ingredient.'); },
     });
   }
 

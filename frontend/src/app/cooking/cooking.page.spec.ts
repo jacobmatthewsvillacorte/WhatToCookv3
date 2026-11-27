@@ -96,4 +96,14 @@ describe('CookingPage', () => {
     expect(component.message).toContain('Ginger is missing');
     expect(component.message).toContain('Water needs review');
   });
+
+  it('sends an already-cooked meal to its details instead of reopening cooking', () => {
+    api.mealPlanPreflight.and.returnValue(of({ ...preflight, meal_plan: { ...preflight.meal_plan, status: 'completed' as const, completion_method: 'pantry_deducted' as const } }));
+
+    component.ionViewWillEnter();
+
+    expect(router.navigate).toHaveBeenCalledWith(['/meal-details', 42], { replaceUrl: true });
+    expect(component.preflight).toBeUndefined();
+  });
+
 });

@@ -113,6 +113,17 @@ describe('MealPlanPage request bounds', () => {
 
     expect(cancelled).toBeTrue();
   });
+
+  it('shows editor validation inside the editor, not behind it', () => {
+    component.draft = { date: '2099-08-03', mealType: 'Dinner', recipeId: null, servings: 2, dinerIds: [], carbChoice: 'white_rice', includeCarb: true };
+    component.message = '';
+
+    component.save();
+
+    expect(component.editorMessage).toBe('Choose a recipe before saving this meal.');
+    expect(component.message).toBe('');
+  });
+
 });
 
 function personalContext(): HouseholdContextState {

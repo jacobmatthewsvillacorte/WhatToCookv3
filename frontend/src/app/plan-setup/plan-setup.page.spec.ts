@@ -151,4 +151,18 @@ describe('PlanSetupPage', () => {
     expect(payload).not.toEqual(jasmine.objectContaining({ cuisine_preferences: jasmine.anything() }));
     expect(payload).not.toEqual(jasmine.objectContaining({ available_equipment: jasmine.anything() }));
   });
+
+  it('does not report household meals as clashes for a personal plan', () => {
+    component.household = undefined;
+    component.startDate = '2099-08-03';
+    component.endDate = '2099-08-03';
+    component.mealTypesSelected = ['dinner'];
+    api.mealPlans.and.returnValue(of([{ id: 5, recipe_id: 1, family_id: 7, planned_date: '2099-08-03', meal_type: 'dinner', status: 'scheduled', servings: 2 }]));
+    api.generateMealPlanBatch.and.returnValue(of(draftResponse));
+
+    component.generate();
+
+    expect(api.generateMealPlanBatch).toHaveBeenCalled();
+  });
+
 });

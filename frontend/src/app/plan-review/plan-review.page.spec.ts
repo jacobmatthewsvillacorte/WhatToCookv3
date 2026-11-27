@@ -192,4 +192,22 @@ describe('PlanReviewPage', () => {
     });
   });
 
+
+  it("blocks a second carb toggle while the first saves and restores the toggle if saving fails", () => {
+    const pending = new Subject<MealPlanBatchResponse>();
+    api.updateMealPlanBatchMeal.and.returnValue(pending);
+    const withCarb: MealPlan = { ...meal, carb_side: { default: '1 cup steamed rice', optional: true, per_member: [
+      { member_profile_id: diner.id, member: diner.name, carb: '1 cup steamed rice', optional: true, diabetic_friendly: false, included: true },
+    ] } };
+
+    component.setMemberCarb(withCarb, diner.id, false);
+    component.setMemberCarb(withCarb, diner.id, true);
+    expect(api.updateMealPlanBatchMeal).toHaveBeenCalledTimes(1);
+    expect(withCarb.carb_side?.per_member[0].included).toBeFalse();
+
+    pending.error({ error: { message: 'Denied.' } });
+    expect(withCarb.carb_side?.per_member[0].included).toBeTrue();
+    expect(component.carbSaving.has(meal.id)).toBeFalse();
+  });
+
 });

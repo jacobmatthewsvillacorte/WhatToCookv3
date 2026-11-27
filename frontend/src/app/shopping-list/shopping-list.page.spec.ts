@@ -4,6 +4,7 @@ import { AuthService } from '../services/auth.service';
 import { HouseholdContextService } from '../services/household-context.service';
 import { ExportService } from '../services/export.service';
 import { ShoppingListPage } from './shopping-list.page';
+import { Subject } from 'rxjs';
 
 describe('ShoppingListPage', () => {
   let api: jasmine.SpyObj<ApiService>;
@@ -72,6 +73,22 @@ describe('ShoppingListPage', () => {
     component.deleteBoughtItems();
 
     expect(api.deletePurchasedShoppingItems).toHaveBeenCalledWith(7);
+  });
+
+
+  it('adds an item once even when Add is tapped twice, and explains an empty name', () => {
+    const pending = new Subject<ShoppingListItem>();
+    const add = jasmine.createSpy('addShoppingItem').and.returnValue(pending);
+    (api as unknown as { addShoppingItem: jasmine.Spy }).addShoppingItem = add;
+
+    component.name = '';
+    component.add();
+    expect(component.message).toBe('Enter an ingredient name to add.');
+
+    component.name = 'rice';
+    component.add();
+    component.add();
+    expect(add).toHaveBeenCalledTimes(1);
   });
 
 });

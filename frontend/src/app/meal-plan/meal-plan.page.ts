@@ -8,7 +8,7 @@ import { AuthService } from '../services/auth.service';
 import { HouseholdContextService } from '../services/household-context.service';
 
 type MealType = 'Breakfast' | 'Lunch' | 'Dinner';
-interface PlannerDraft { date: string; mealType: MealType; recipeId: number | null; servings: number; dinerIds: number[]; planId?: number; carbChoice: CarbChoice; includeCarb: boolean; secondaryDish?: SecondaryDish | null; }
+interface PlannerDraft { date: string; mealType: MealType; recipeId: number | null; servings: number; dinerIds: number[]; planId?: number; carbChoice: CarbChoice; includeCarb: boolean; secondaryDish?: SecondaryDish | null; currentRecipeName?: string; }
 
 @Component({ selector: 'app-meal-plan', templateUrl: './meal-plan.page.html', styleUrls: ['./meal-plan.page.scss'], standalone: false })
 export class MealPlanPage implements OnDestroy {
@@ -25,6 +25,8 @@ export class MealPlanPage implements OnDestroy {
   plans: MealPlan[] = [];
   readonly readinessByPlan = new Map<number, 'ready' | 'attention' | 'unavailable'>();
   draft?: PlannerDraft;
+  /** Shown inside the editor popup; page-level messages sit behind it and were invisible. */
+  editorMessage = '';
   loading = false;
   saving = false;
   deleteCandidate?: MealPlan;
@@ -130,9 +132,12 @@ export class MealPlanPage implements OnDestroy {
       return;
     }
     this.rememberModalReturnFocus();
-    this.draft = { date: this.dateOnly(day), mealType, planId: plan?.id, recipeId: plan?.recipe_id || null, servings: plan?.servings || plan?.recipe?.servings || Math.max(this.diners.length, 1), dinerIds: plan?.diner_profile_ids || this.diners.map(diner => diner.id), carbChoice: plan?.carb_choice || 'white_rice', includeCarb: plan?.include_carb ?? true, secondaryDish: plan?.secondary_dish };
+    this.draft = { date: this.dateOnly(day), mealType, planId: plan?.id, recipeId: plan?.recipe_id || null, servings: plan?.servings || plan?.recipe?.servings || Math.max(this.diners.length, 1), dinerIds: plan?.diner_profile_ids || this.diners.map(diner => diner.id), carbChoice: plan?.carb_choice || 'white_rice', includeCarb: plan?.include_carb ?? true, secondaryDish: plan?.secondary_dish, currentRecipeName: plan?.recipe?.name || plan?.meal_name };
+    this.editorMessage = '';
   }
-  closeEditor(): void { this.draft = undefined; }
+  closeEditor(): void { this.draft = undefined; this.editorMessage = ''; }
+  /** The editor lists recommendations; keep the meal's current recipe selectable even when it is not one of them. */
+  isRecommended(recipeId: number | null): boolean { return recipeId !== null && this.recipes.some(item => item.recipe.id === recipeId); }
   onEditorDidDismiss(): void { this.closeEditor(); this.restoreModalFocus(); }
   toggleDiner(id: number): void { if (!this.draft) return; this.draft.dinerIds = this.draft.dinerIds.includes(id) ? this.draft.dinerIds.filter(dinerId => dinerId !== id) : [...this.draft.dinerIds, id]; if (this.draft.dinerIds.length) this.draft.servings = Math.max(this.draft.servings, this.draft.dinerIds.length); }
   recipeName(plan: MealPlan): string { return plan.recipe?.name || this.recipes.find(item => item.recipe.id === plan.recipe_id)?.recipe.name || 'Selected recipe'; }
@@ -153,19 +158,25 @@ export class MealPlanPage implements OnDestroy {
   readinessLabel(plan: MealPlan): string { return ({ ready: 'Pantry ready', attention: 'Needs groceries', cooked: 'Cooked', unavailable: 'Check pantry' })[this.readiness(plan)]; }
 
   save(): void {
-    if (!this.draft?.recipeId) { this.message = 'Choose a recipe before saving this meal.'; return; }
-    if (this.household && !this.draft.dinerIds.length) { this.message = 'Select at least one diner.'; return; }
+    if (!this.draft?.recipeId) { this.editorMessage = 'Choose a recipe before saving this meal.'; return; }
+    if (this.household && !this.draft.dinerIds.length) { this.editorMessage = 'Select at least one diner.'; return; }
+    this.editorMessage = '';
     this.saving = true;
     const payload = { recipe_id: this.draft.recipeId, ...(this.household ? { family_id: this.household.id, diner_profile_ids: this.draft.dinerIds } : {}), planned_date: this.draft.date, meal_type: this.draft.mealType.toLowerCase(), servings: this.draft.servings, carb_choice: this.draft.carbChoice, include_carb: this.draft.includeCarb };
     const request = this.draft.planId ? this.api.updateMealPlan(this.draft.planId, payload) : this.api.createMealPlan(payload);
-    request.subscribe({ next: () => { this.message = 'Meal scheduled.'; this.draft = undefined; this.saving = false; this.load(true); }, error: error => { this.message = error?.error?.message || 'Could not save this meal.'; this.saving = false; } });
+    request.subscribe({ next: () => { this.draft = undefined; this.saving = false; this.load(true); this.message = 'Meal scheduled.'; }, error: error => { this.editorMessage = this.firstError(error, 'Could not save this meal.'); this.saving = false; } });
   }
   requestRemove(plan: MealPlan): void { if (!this.isCooked(plan)) { this.deleteClosesEditor = false; this.deleteCandidate = plan; } }
   remove(): void { if (!this.draft?.planId) return; this.deleteClosesEditor = true; this.deleteCandidate = this.plans.find(plan => plan.id === this.draft?.planId); }
   onDeleteAlertWillPresent(): void { this.rememberModalReturnFocus(); }
   onDeleteAlertDidDismiss(): void { this.deleteCandidate = undefined; this.restoreModalFocus(); }
   confirmRemove(): void { if (this.deleteCandidate) this.deletePlan(this.deleteCandidate.id, this.deleteClosesEditor); }
-  private deletePlan(planId: number, closeEditor: boolean): void { this.deleteCandidate = undefined; this.api.deleteMealPlan(planId).subscribe({ next: () => { if (closeEditor) this.draft = undefined; this.message = 'Meal removed.'; this.load(true); }, error: error => this.message = error?.error?.message || 'Could not remove this meal.' }); }
+  private deletePlan(planId: number, closeEditor: boolean): void { this.deleteCandidate = undefined; this.api.deleteMealPlan(planId).subscribe({ next: () => { if (closeEditor) this.draft = undefined; this.load(true); this.message = 'Meal removed.'; }, error: error => this.message = error?.error?.message || 'Could not remove this meal.' }); }
+  /** First validation message (e.g. "This recipe conflicts with ..."), else the API message. */
+  private firstError(error: { error?: { message?: string; errors?: Record<string, string[]> } }, fallback: string): string {
+    const first = Object.values(error?.error?.errors || {})[0]?.[0];
+    return first || error?.error?.message || fallback;
+  }
   private rememberModalReturnFocus(): void { this.modalReturnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : undefined; }
   private restoreModalFocus(): void { const target = this.modalReturnFocus; this.modalReturnFocus = undefined; if (target?.isConnected) setTimeout(() => target.focus(), 0); }
   isCooked(plan: MealPlan): boolean { return !!plan.completed_at; }
