@@ -76,6 +76,68 @@ class RecipeNutritionService
         return collect($keys)->mapWithKeys(fn ($key) => [$key => $reliable ? $nutrition['per_serving'][$key] : null])->all();
     }
 
+    /**
+     * Where a recipe's calories come from, ingredient by ingredient, with advisory warnings that catch a
+     * wrongly chosen USDA food (for example skin-only chicken, or a salad dressing standing in for pepper).
+     * Warnings never change any saved value; they only tell an admin where to look.
+     *
+     * @return array{rows: list<array<string, mixed>>, total_kcal: float, per_serving_kcal: float, recipe_warning: ?string, has_warnings: bool}
+     */
+    public function breakdown(Recipe $recipe): array
+    {
+        $recipe->loadMissing('ingredients.nutritionFood');
+        $rows = [];
+        foreach ($recipe->ingredients->reject(fn ($item) => $item->is_substitute) as $ingredient) {
+            $food = $ingredient->nutritionFood;
+            $grams = $this->gramsFor($ingredient);
+            if (! $food || $grams === null) {
+                continue;
+            }
+            $per100 = (float) ($food->nutrients['calories'] ?? 0);
+            $rows[] = ['name' => $ingredient->name, 'food' => $food->description, 'grams' => $grams, 'kcal_per_100g' => $per100, 'kcal' => $per100 * $grams / 100, 'share' => 0.0, 'warnings' => []];
+        }
+
+        $total = array_sum(array_column($rows, 'kcal'));
+        foreach ($rows as &$row) {
+            $row['share'] = $total > 0 ? $row['kcal'] / $total : 0.0;
+            if ($row['kcal_per_100g'] > 900) {
+                $row['warnings'][] = round($row['kcal_per_100g']).' kcal per 100 g is higher than any real food (pure fat is about 900). This is probably the wrong USDA food.';
+            } elseif (count($rows) >= 2 && $row['share'] >= 0.7 && $row['kcal_per_100g'] > 350) {
+                $row['warnings'][] = 'This one ingredient is '.round($row['share'] * 100).'% of the calories and its food is very energy-dense ('.round($row['kcal_per_100g']).' kcal per 100 g). Check it is the right food, for example meat with skin rather than skin alone.';
+            }
+        }
+        unset($row);
+        usort($rows, fn ($a, $b) => $b['kcal'] <=> $a['kcal']);
+
+        $perServing = $total / max(1, (int) ($recipe->servings ?: 1));
+        $recipeWarning = $perServing > 900
+            ? 'About '.round($perServing).' kcal per serving is unusually high for one serving. Check the biggest ingredients below.'
+            : null;
+
+        return [
+            'rows' => $rows,
+            'total_kcal' => $total,
+            'per_serving_kcal' => $perServing,
+            'recipe_warning' => $recipeWarning,
+            'has_warnings' => $recipeWarning !== null || collect($rows)->contains(fn ($row) => $row['warnings'] !== []),
+        ];
+    }
+
+    /** True when a nutrient record (per 100 g) has a real value for every nutrient we track. */
+    public function coversAllNutrients(?array $nutrients, ?string $source = 'usda'): bool
+    {
+        if (! $nutrients) {
+            return false;
+        }
+        foreach (self::NUTRIENTS as $nutrient) {
+            if (! $this->hasNutrient($nutrients, $nutrient, $source)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     private function gramsFor(Ingredient $ingredient): ?float
     {
         if ($ingredient->nutrition_grams !== null) {

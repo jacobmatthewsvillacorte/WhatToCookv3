@@ -8,7 +8,9 @@
         <div>
             <h2 id="status-title">Recipe status</h2>
             <p class="subheading">
-                @if ($report['ready'])
+                @if ($report['ready'] && $report['breakdown']['has_warnings'])
+                    Everything is filled in, but some calorie numbers look wrong. See "Where the calories come from" below.
+                @elseif ($report['ready'])
                     Everything is filled in. This recipe is ready.
                 @else
                     {{ count($report['missing']) }} {{ count($report['missing']) === 1 ? 'thing is' : 'things are' }} still missing.
@@ -44,4 +46,29 @@
             <p class="nutrition-preview-status">{{ $statusWords[$nutrition['status']] ?? $nutrition['status'] }}. {{ $nutrition['linked'] }} of {{ $nutrition['total'] }} ingredients are connected. Calculated on the server from the saved recipe; the live preview further down updates as you edit.</p>
         @endif
     </div>
+
+    @php $breakdown = $report['breakdown']; @endphp
+    @if (count($breakdown['rows']) > 0)
+        <div class="breakdown">
+            <h3>Where the calories come from</h3>
+            <p class="subheading">The server adds up each ingredient's USDA calories. If one line looks wrong, open that ingredient and choose a better USDA food.</p>
+            @if ($breakdown['recipe_warning'])
+                <div class="notice notice--warning" role="status"><span><strong>Check this.</strong> {{ $breakdown['recipe_warning'] }}</span></div>
+            @endif
+            <ul class="breakdown-list">
+                @foreach ($breakdown['rows'] as $row)
+                    <li>
+                        <div class="breakdown-main">
+                            <span><strong>{{ $row['name'] }}</strong> <span class="meta">{{ $row['food'] }}, {{ rtrim(rtrim(number_format($row['grams'], 1), '0'), '.') }} g, {{ round($row['kcal_per_100g']) }} kcal per 100 g</span></span>
+                            <span class="breakdown-kcal">{{ number_format(round($row['kcal'])) }} kcal · {{ round($row['share'] * 100) }}%</span>
+                        </div>
+                        <progress class="health-bar" max="100" value="{{ round($row['share'] * 100) }}" aria-label="Share of calories: {{ $row['name'] }}">{{ round($row['share'] * 100) }}%</progress>
+                        @foreach ($row['warnings'] as $warning)
+                            <p class="breakdown-warning"><span class="badge badge--warning">Check this match</span> {{ $warning }}</p>
+                        @endforeach
+                    </li>
+                @endforeach
+            </ul>
+        </div>
+    @endif
 </section>

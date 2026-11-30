@@ -58,7 +58,7 @@ class RecipeCompleteness
                     $unlinked > 0 && $noWeight > 0 => "{$unlinked} of {$total} ingredients not linked to USDA; {$noWeight} linked ingredient(s) need a weight",
                     $unlinked > 0 => "{$unlinked} of {$total} ingredients not linked to USDA",
                     $noWeight > 0 => "{$noWeight} linked ingredient(s) need a weight in grams",
-                    default => 'Some nutrient values are unknown in the linked USDA records',
+                    default => 'The USDA records you picked have no value for: '.$this->unknownSummary($nutrition['unknown_nutrients'] ?? []).'. Pick a different USDA record for those ingredients (a plain "SR Legacy" or "Foundation" food usually has everything).',
                 },
             ],
         ];
@@ -67,6 +67,7 @@ class RecipeCompleteness
             'ready' => collect($checks)->every(fn ($check) => $check['ok']),
             'missing' => collect($checks)->reject(fn ($check) => $check['ok'])->keys()->all(),
             'checks' => $checks,
+            'breakdown' => $this->nutrition->breakdown($recipe),
             'nutrition' => [
                 'status' => $status,
                 'linked' => $linked,
@@ -75,5 +76,13 @@ class RecipeCompleteness
                 'per_serving' => $nutrition['per_serving'],
             ],
         ];
+    }
+
+    /** "fiber (potatoes, carrots); sugar (potatoes)" from RecipeNutritionService's unknown_nutrients map. */
+    private function unknownSummary(array $unknown): string
+    {
+        return collect($unknown)
+            ->map(fn ($ingredients, $nutrient) => $nutrient.' ('.implode(', ', $ingredients).')')
+            ->implode('; ') ?: 'some nutrients';
     }
 }

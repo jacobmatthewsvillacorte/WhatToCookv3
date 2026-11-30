@@ -104,7 +104,7 @@
     <div class="toolbar">
         <button class="btn btn--secondary btn--small" type="button" data-suggest-usda>Suggest USDA matches</button>
         <button class="btn btn--small" type="button" data-accept-suggestions hidden>Accept all suggestions</button>
-        <span class="help" data-suggest-status role="status" aria-live="polite">Finds a likely USDA food for each unconnected ingredient. You review before anything is connected.</span>
+        <span class="help" data-suggest-status role="status" aria-live="polite">Finds the best USDA food for each ingredient that is not connected, or whose USDA food has gaps. You review before anything changes.</span>
     </div>
 
     <div id="ingredientRows">
@@ -128,6 +128,7 @@
                 <div class="field">
                     <label>USDA food record</label>
                     <input data-nutrition-query value="{{ $ingredient['name'] ?? '' }}" placeholder="Search USDA food">
+                    <p class="help usda-hint" data-usda-hint hidden></p>
                     <button class="btn btn--secondary btn--small" type="button" data-search-nutrition>Search USDA</button>
                     <div data-nutrition-results class="nutrition-results" aria-live="polite">@if (!empty($ingredient['nutrition_fdc_id']))<p class="nutrition-selected">Saved USDA record: {{ ($ingredient['nutrition_description'] ?? null) ?: 'Food record' }} (FDC {{ $ingredient['nutrition_fdc_id'] }}).</p>@endif</div>
                 </div>
@@ -287,7 +288,112 @@
             return guessedWeight;
         };
 
+
+        // "What to type" hints: choosing an ingredient fills the USDA search box with words USDA understands
+        // (for example "whole peppercorns" becomes "spices pepper black"). Nothing is searched until you press the button.
+        const usdaHints = @json(config('usda_search_hints'));
+        const hintFor = (name) => {
+            const key = String(name || '').trim().toLowerCase();
+            if (!key) return null;
+            return usdaHints[key] || usdaHints[key.endsWith('s') ? key.slice(0, -1) : key + 's'] || null;
+        };
+        const applyHint = (row) => {
+            const box = row.querySelector('[data-nutrition-query]');
+            const note = row.querySelector('[data-usda-hint]');
+            const name = row.querySelector('input[name$="[name]"]').value;
+            const hint = hintFor(name);
+            // Never overwrite something the admin typed, and leave rows that are already connected alone.
+            if (!row._queryTouched && !row.querySelector('[data-fdc-id]').value) box.value = hint ? hint.search : name.trim();
+            if (note) {
+                if (hint && !row.querySelector('[data-fdc-id]').value) {
+                    note.textContent = `Suggested search: "${hint.search}".${hint.tip ? ' ' + hint.tip : ''} Press Search USDA, then check the name and the kcal per 100 g.`;
+                    note.hidden = false;
+                } else {
+                    note.textContent = '';
+                    note.hidden = true;
+                }
+            }
+        };
+
+        // "Search USDA": plain foods first, records with every nutrient on top, quick words to narrow the search.
+        const refineWords = ['raw', 'cooked', 'meat and skin', 'meat only', 'dried'];
+        const runUsdaSearch = (row, includeBrands, extraWord = '') => {
+            const input = row.querySelector('[data-nutrition-query]');
+            if (extraWord && !input.value.toLowerCase().includes(extraWord)) input.value = `${input.value.trim()} ${extraWord}`.trim();
+            const query = input.value.trim();
+            const results = row.querySelector('[data-nutrition-results]');
+            if (query.length < 2) { results.textContent = 'Enter at least two characters to search USDA.'; return; }
+            results.textContent = 'Searching USDA...';
+            const params = new URLSearchParams({ query });
+            if (includeBrands) params.set('brands', '1');
+            const brandToggle = () => {
+                const toggle = document.createElement('button');
+                toggle.type = 'button'; toggle.className = 'btn btn--secondary btn--small';
+                toggle.textContent = includeBrands ? 'Only plain foods' : 'Include store brands too';
+                toggle.addEventListener('click', () => runUsdaSearch(row, !includeBrands));
+                return toggle;
+            };
+            fetch(`{{ route('admin.nutrition.search') }}?${params}`, { headers: { Accept: 'application/json' } })
+                .then(async response => {
+                    const isJson = response.headers.get('content-type')?.includes('application/json');
+                    const payload = isJson ? await response.json() : null;
+                    if (!response.ok) throw new Error(payload?.message || (response.status === 503 ? 'USDA search is unavailable. Check the backend USDA_API_KEY configuration.' : `USDA search failed (HTTP ${response.status}).`));
+                    if (!payload) throw new Error('USDA search returned an unexpected response.');
+                    return payload;
+                })
+                .then(({ foods }) => {
+                    const intro = document.createElement('p');
+                    intro.className = 'nutrition-results-intro';
+                    intro.textContent = foods.length
+                        ? (includeBrands ? 'Showing everything, store brands included. Records with every nutrient come first.' : 'Showing plain USDA foods (SR Legacy and Foundation). Records with every nutrient come first. Narrow the search with the buttons below.')
+                        : 'No results. Try fewer or simpler words' + (includeBrands ? '.' : ', or include store brands.');
+                    const tools = document.createElement('div');
+                    tools.className = 'search-tools';
+                    refineWords.forEach(word => {
+                        const chip = document.createElement('button');
+                        chip.type = 'button'; chip.className = 'chip';
+                        chip.textContent = `+ ${word}`;
+                        chip.addEventListener('click', () => runUsdaSearch(row, includeBrands, word));
+                        tools.append(chip);
+                    });
+                    tools.append(brandToggle());
+                    let bestMarked = false;
+                    const items = foods.map(food => {
+                        const button = document.createElement('button');
+                        button.type = 'button'; button.className = 'nutrition-result';
+                        const title = document.createElement('strong');
+                        title.textContent = food.description || 'Unnamed USDA food';
+                        if (food.complete && !bestMarked) {
+                            bestMarked = true;
+                            const best = document.createElement('span');
+                            best.className = 'badge badge--success'; best.textContent = 'Best match';
+                            title.append(' ', best);
+                        }
+                        const metadata = document.createElement('span');
+                        metadata.className = 'nutrition-result-meta';
+                        metadata.textContent = [food.data_type || 'USDA record', food.brand_owner || 'Generic / no brand listed', `FDC ${food.fdc_id}`, food.complete ? 'All nutrients' : 'Some nutrients missing'].join(' | ');
+                        const nutrients = document.createElement('span');
+                        nutrients.className = 'nutrition-result-nutrients';
+                        const values = food.nutrients_per_100g || {};
+                        nutrients.textContent = `${values.calories ?? 0} kcal | ${values.protein ?? 0} g protein per 100 g`;
+                        button.append(title, metadata, nutrients);
+                        button.addEventListener('click', () => applyFood(row, food));
+                        return button;
+                    });
+                    results.replaceChildren(intro, tools, ...items);
+                })
+                .catch(error => { results.textContent = error.message || 'Could not search USDA.'; });
+        };
+
         // "Suggest USDA matches": proposals only. Nothing is connected until the admin accepts it.
+        // A connected food is "incomplete" when its USDA record has no value for one of the seven tracked nutrients.
+        const allNutrients = ['calories', 'protein', 'carbs', 'fat', 'fiber', 'sodium', 'sugar'];
+        const foodHasGaps = (row) => {
+            const nutrients = row._nutritionPer100g;
+            if (!nutrients) return false;
+            if (Array.isArray(nutrients.available_nutrients)) return allNutrients.some(key => !nutrients.available_nutrients.includes(key));
+            return !allNutrients.every(key => key in nutrients);
+        };
         const suggestButton = document.querySelector('[data-suggest-usda]');
         const suggestStatus = document.querySelector('[data-suggest-status]');
         const showSuggestion = (row, food) => {
@@ -299,9 +405,11 @@
             title.textContent = food.description;
             const note = document.createElement('small');
             note.className = 'meta';
+            const lead = food.replaces ? 'Better match than the current food' : 'Suggested';
+            const gaps = food.complete === false ? ' This record also has gaps.' : '';
             note.textContent = food.source === 'other_recipes'
-                ? `Suggested: already used for this ingredient in ${food.uses} other recipe${food.uses === 1 ? '' : 's'} (FDC ${food.fdc_id})`
-                : `Suggested: USDA ${food.data_type || 'record'} (FDC ${food.fdc_id}). Check it fits the ingredient.`;
+                ? `${lead}: already used for this ingredient in ${food.uses} other recipe${food.uses === 1 ? '' : 's'} (FDC ${food.fdc_id}).${gaps}`
+                : `${lead}: USDA ${food.data_type || 'record'} (FDC ${food.fdc_id}) with every nutrient filled in. Check it fits the ingredient.${gaps}`;
             text.append(title, document.createElement('br'), note);
             const use = document.createElement('button');
             use.type = 'button'; use.className = 'btn btn--secondary btn--small'; use.textContent = 'Use this';
@@ -313,13 +421,19 @@
         if (suggestButton) {
             suggestButton.addEventListener('click', async () => {
                 const pending = [...rows.querySelectorAll('[data-ingredient-row]')].filter(row =>
-                    row.querySelector('input[name$="[name]"]').value.trim().length >= 2 && !row.querySelector('[data-fdc-id]').value);
-                if (!pending.length) { suggestStatus.textContent = 'Every ingredient is already connected to a USDA food.'; return; }
+                    row.querySelector('input[name$="[name]"]').value.trim().length >= 2
+                    && (!row.querySelector('[data-fdc-id]').value || foodHasGaps(row)));
+                if (!pending.length) { suggestStatus.textContent = 'Every ingredient is connected to a USDA food that has all nutrients.'; return; }
                 suggestStatus.textContent = 'Looking for matches...';
                 suggestButton.disabled = true;
                 try {
                     const params = new URLSearchParams();
-                    pending.slice(0, 15).forEach(row => params.append('names[]', row.querySelector('input[name$="[name]"]').value.trim()));
+                    pending.slice(0, 15).forEach(row => {
+                        const name = row.querySelector('input[name$="[name]"]').value.trim();
+                        params.append('names[]', name);
+                        const fdc = row.querySelector('[data-fdc-id]').value;
+                        if (fdc) params.append(`current[${name}]`, fdc); // so the server never re-suggests the food already there
+                    });
                     const response = await fetch(`{{ route('admin.nutrition.suggest') }}?${params}`, { headers: { Accept: 'application/json' } });
                     const payload = await response.json();
                     if (!response.ok) throw new Error(payload.message || 'Could not look up suggestions.');
@@ -353,7 +467,7 @@
                 <div class="field"><label>Ingredient *</label><input name="ingredients[${index}][name]" required list="ingredient-names" autocomplete="off" placeholder="e.g. Chicken"></div>
                 <div class="field"><label>Quantity</label><input name="ingredients[${index}][quantity]" placeholder="e.g. 500"></div>
                 <div class="field"><label>Unit</label><input name="ingredients[${index}][unit]" placeholder="e.g. g, cup, pcs"></div>
-                <div class="field"><label>USDA food record</label><input data-nutrition-query placeholder="Search USDA food"><button class="btn btn--secondary btn--small" type="button" data-search-nutrition>Search USDA</button><div data-nutrition-results class="nutrition-results" aria-live="polite"></div></div>
+                <div class="field"><label>USDA food record</label><input data-nutrition-query placeholder="Search USDA food"><p class="help usda-hint" data-usda-hint hidden></p><button class="btn btn--secondary btn--small" type="button" data-search-nutrition>Search USDA</button><div data-nutrition-results class="nutrition-results" aria-live="polite"></div></div>
                 <div class="field"><label>USDA FDC ID</label><input data-fdc-id name="ingredients[${index}][nutrition_fdc_id]" type="number" min="1" placeholder="Select a search result"></div>
                 <div class="field"><label>Ingredient weight (g)</label><input name="ingredients[${index}][nutrition_grams]" type="number" min="0.001" step="0.001" placeholder="e.g. 500"><p class="help">Use the actual edible weight for this recipe.</p></div>
                 <div class="field ingredient-actions"><input type="hidden" name="ingredients[${index}][is_substitute]" value="0"><button class="btn btn--secondary btn--small" type="button" data-toggle-alternatives>Show alternative</button><button class="btn btn--danger btn--small" type="button" data-remove-ingredient>Remove</button></div>
@@ -457,42 +571,7 @@
             }
             const searchButton = event.target.closest('[data-search-nutrition]');
             if (searchButton) {
-                const row = searchButton.closest('[data-ingredient-row]');
-                const query = row.querySelector('[data-nutrition-query]').value.trim();
-                const results = row.querySelector('[data-nutrition-results]');
-                if (query.length < 2) { results.textContent = 'Enter at least two characters to search USDA.'; return; }
-                results.textContent = 'Searching USDA...';
-                fetch(`{{ route('admin.nutrition.search') }}?query=${encodeURIComponent(query)}`, { headers: { Accept: 'application/json' } })
-                    .then(async response => {
-                        const isJson = response.headers.get('content-type')?.includes('application/json');
-                        const payload = isJson ? await response.json() : null;
-                        if (!response.ok) throw new Error(payload?.message || (response.status === 503 ? 'USDA search is unavailable. Check the backend USDA_API_KEY configuration.' : `USDA search failed (HTTP ${response.status}).`));
-                        if (!payload) throw new Error('USDA search returned an unexpected response.');
-                        return payload;
-                    })
-                    .then(({ foods }) => {
-                        if (!foods.length) { results.textContent = 'No USDA results found. Try a simpler ingredient name.'; return; }
-                        const intro = document.createElement('p');
-                        intro.className = 'nutrition-results-intro';
-                        intro.textContent = 'Choose the record that best matches the ingredient state and brand in this recipe.';
-                        results.replaceChildren(intro, ...foods.map(food => {
-                            const button = document.createElement('button');
-                            button.type = 'button'; button.className = 'nutrition-result';
-                            const title = document.createElement('strong');
-                            title.textContent = food.description || 'Unnamed USDA food';
-                            const metadata = document.createElement('span');
-                            metadata.className = 'nutrition-result-meta';
-                            metadata.textContent = [food.data_type || 'USDA record', food.brand_owner || 'Generic / no brand listed', `FDC ${food.fdc_id}`].join(' | ');
-                            const nutrients = document.createElement('span');
-                            nutrients.className = 'nutrition-result-nutrients';
-                            const values = food.nutrients_per_100g || {};
-                            nutrients.textContent = `${values.calories ?? 0} kcal | ${values.protein ?? 0} g protein per 100 g`;
-                            button.append(title, metadata, nutrients);
-                            button.addEventListener('click', () => applyFood(row, food));
-                            return button;
-                        }));
-                    })
-                    .catch(error => { results.textContent = error.message || 'Could not search USDA.'; });
+                runUsdaSearch(searchButton.closest('[data-ingredient-row]'), false);
                 return;
             }
             if (!event.target.matches('[data-remove-ingredient]')) return;
@@ -508,9 +587,19 @@
         });
 
         rows.addEventListener('input', event => {
-            if (event.target.matches('input[name$="[name]"]')) suggestions.delete(event.target.closest('[data-ingredient-row]'));
+            if (event.target.matches('input[name$="[name]"]')) {
+                const changedRow = event.target.closest('[data-ingredient-row]');
+                suggestions.delete(changedRow);
+                if (hintFor(event.target.value)) applyHint(changedRow); // a known name (typed in full or picked from the list)
+            }
+            if (event.target.matches('[data-nutrition-query]')) event.target.closest('[data-ingredient-row]')._queryTouched = true;
             if (event.target.matches('input[name$="[nutrition_grams]"], input[name$="[quantity]"], input[name$="[unit]"]')) updateNutritionPreview();
         });
+        rows.addEventListener('change', event => {
+            if (event.target.matches('input[name$="[name]"]')) applyHint(event.target.closest('[data-ingredient-row]'));
+        });
+        // Rows already on the page that are not connected yet start with the hint too.
+        rows.querySelectorAll('[data-ingredient-row]').forEach(row => { if (!row.querySelector('[data-fdc-id]').value) applyHint(row); });
         document.getElementById('servings').addEventListener('input', updateNutritionPreview);
         updateNutritionPreview();
     })();

@@ -50,10 +50,40 @@ class UsdaFoodDataService
     }
 
     /**
+     * Search for the admin's "Search USDA" box. Plain foods (Foundation and SR Legacy) by default, because store-brand
+     * products are usually the wrong pick for a recipe ingredient; pass $includeBranded to see everything.
+     * Records that have a value for every tracked nutrient are listed first, otherwise in USDA's own order.
+     */
+    public function searchFoods(string $query, bool $includeBranded = false, int $pageSize = 12): array
+    {
+        $key = 'usda_search2:'.sha1(Str::lower(trim($query)).':'.(int) $includeBranded.':'.$pageSize);
+
+        return Cache::remember($key, now()->addMinutes(30), function () use ($query, $includeBranded, $pageSize) {
+            $params = ['query' => $query, 'pageSize' => $pageSize];
+            if (! $includeBranded) {
+                $params['dataType'] = 'Foundation,SR Legacy';
+            }
+            $foods = collect($this->normalizedFoods($this->client()->get('/foods/search', $params)->throw()->json()))
+                ->values()
+                ->map(fn ($food, $index) => $food + ['complete' => $this->hasEveryNutrient($food['nutrients_per_100g'] ?? []), 'order' => $index]);
+
+            return $foods->sort(fn ($a, $b) => [$b['complete'], $a['order']] <=> [$a['complete'], $b['order']])->values()
+                ->map(fn ($food) => collect($food)->except('order')->all())->all();
+        });
+    }
+
+    private function hasEveryNutrient(array $nutrients): bool
+    {
+        $available = $nutrients['available_nutrients'] ?? [];
+
+        return count(array_diff(['calories', 'protein', 'carbs', 'fat', 'fiber', 'sodium', 'sugar'], $available)) === 0;
+    }
+
+    /**
      * Best-guess foods for an ingredient name. Limited to the curated Foundation and SR Legacy data
      * (generic foods), because branded and prepared products are usually the wrong match for a recipe ingredient.
      */
-    public function suggest(string $query, int $pageSize = 3): array
+    public function suggest(string $query, int $pageSize = 8): array
     {
         $key = 'usda_suggest:'.sha1(Str::lower(trim($query)).':'.$pageSize);
 

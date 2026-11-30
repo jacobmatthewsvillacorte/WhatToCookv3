@@ -368,4 +368,211 @@ class AdminRecipeQualityTest extends TestCase
 
         $this->assertEquals(220, $recipe->fresh()->calories);
     }
+
+    public function test_unknown_nutrients_name_the_nutrient_and_the_ingredient(): void
+    {
+        $partial = $this->food(900, ['nutrients' => ['calories' => 100, 'protein' => 1, 'carbs' => 10, 'fat' => 1, 'available_nutrients' => ['calories', 'protein', 'carbs', 'fat']]]);
+        $recipe = $this->recipe('Missing Fiber', ['servings' => 1], [['name' => 'potatoes', 'quantity' => '100', 'unit' => 'g', 'nutrition_food_id' => $partial->id]]);
+        $this->actingAs($this->admin());
+
+        $report = app(RecipeCompleteness::class)->assess($recipe);
+        $this->assertStringContainsString('fiber (potatoes)', $report['checks']['nutrition']['detail']);
+
+        $this->get('/admin/recipes')->assertSee('All connected, some nutrients unknown');
+    }
+
+    private function usdaFood(int $fdc, string $name, bool $complete): array
+    {
+        $nutrients = [['nutrientId' => 1008, 'value' => 50], ['nutrientId' => 1003, 'value' => 1], ['nutrientId' => 1005, 'value' => 10], ['nutrientId' => 1004, 'value' => 0.5]];
+        if ($complete) {
+            $nutrients = array_merge($nutrients, [['nutrientId' => 1079, 'value' => 2], ['nutrientId' => 1093, 'value' => 5], ['nutrientId' => 2000, 'value' => 3]]);
+        }
+
+        return ['fdcId' => $fdc, 'description' => $name, 'dataType' => 'SR Legacy', 'foodNutrients' => $nutrients];
+    }
+
+    public function test_usda_suggestion_skips_records_with_gaps_and_takes_the_first_complete_one(): void
+    {
+        config(['services.usda.key' => 'test-key']);
+        Http::fake(['*foods/search*' => Http::response(['foods' => [
+            $this->usdaFood(1, 'Potatoes, branded, gaps', false),
+            $this->usdaFood(2, 'Potatoes, raw', true),
+            $this->usdaFood(3, 'Potatoes, boiled', true),
+        ]])]);
+        $this->actingAs($this->admin());
+
+        $this->getJson('/admin/nutrition/suggest?names[]=potatoes')->assertOk()
+            ->assertJsonPath('suggestions.potatoes.fdc_id', 2)
+            ->assertJsonPath('suggestions.potatoes.complete', true)
+            ->assertJsonPath('suggestions.potatoes.replaces', false);
+    }
+
+    public function test_a_connected_food_with_gaps_is_only_replaced_by_a_complete_record_never_by_itself(): void
+    {
+        config(['services.usda.key' => 'test-key']);
+        Http::fake(['*foods/search*' => Http::response(['foods' => [
+            $this->usdaFood(10, 'Carrots, current (gaps)', false),
+            $this->usdaFood(11, 'Carrots, other (gaps)', false),
+            $this->usdaFood(12, 'Carrots, raw', true),
+        ]])]);
+        $this->actingAs($this->admin());
+
+        $this->getJson('/admin/nutrition/suggest?names[]=carrots&current[carrots]=10')->assertOk()
+            ->assertJsonPath('suggestions.carrots.fdc_id', 12)
+            ->assertJsonPath('suggestions.carrots.replaces', true);
+
+        // Nothing complete on offer: a connected row gets no suggestion rather than a sideways move.
+        Http::fake(['*foods/search*' => Http::response(['foods' => [$this->usdaFood(10, 'Carrots, current', false), $this->usdaFood(11, 'Carrots, other', false)]])]);
+        $this->getJson('/admin/nutrition/suggest?names[]=onions&current[onions]=10')->assertOk()->assertJson(['suggestions' => []]);
+    }
+
+    public function test_other_recipe_suggestions_prefer_a_complete_food_and_never_repeat_the_current_one(): void
+    {
+        $this->approve('rice');
+        $gappy = $this->food(701, ['nutrients' => ['calories' => 100, 'protein' => 1, 'carbs' => 1, 'fat' => 1, 'available_nutrients' => ['calories', 'protein', 'carbs', 'fat']]]);
+        $full = $this->food(702);
+        foreach (['A', 'B', 'C'] as $n) {
+            $this->recipe("Gappy {$n}", [], [['name' => 'rice', 'quantity' => '1', 'unit' => 'kg', 'nutrition_food_id' => $gappy->id]]);
+        }
+        $this->recipe('Full A', [], [['name' => 'rice', 'quantity' => '1', 'unit' => 'kg', 'nutrition_food_id' => $full->id]]);
+        $this->actingAs($this->admin());
+        Http::fake();
+
+        // The gappy food is used more often, but the complete one wins.
+        $this->getJson('/admin/nutrition/suggest?names[]=rice')->assertOk()
+            ->assertJsonPath('suggestions.rice.fdc_id', 702)->assertJsonPath('suggestions.rice.complete', true);
+
+        // A row already on the complete food gets no sideways suggestion.
+        $this->getJson('/admin/nutrition/suggest?names[]=rice&current[rice]=702')->assertOk()->assertJson(['suggestions' => []]);
+        Http::assertNothingSent();
+    }
+
+    private function kcalFood(int $fdc, string $name, float $kcal): NutritionFood
+    {
+        return $this->food($fdc, ['description' => $name, 'nutrients' => ['calories' => $kcal, 'protein' => 1, 'carbs' => 1, 'fat' => 1, 'fiber' => 0, 'sodium' => 0, 'sugar' => 0,
+            'available_nutrients' => ['calories', 'protein', 'carbs', 'fat', 'fiber', 'sodium', 'sugar']]]);
+    }
+
+    public function test_breakdown_flags_a_skin_only_chicken_and_an_impossible_pepper(): void
+    {
+        $skin = $this->kcalFood(1, 'Chicken, skin (drumsticks and thighs), raw', 440);
+        $dressing = $this->kcalFood(2, 'Salad dressing, peppercorn dressing', 2360);
+        $soy = $this->kcalFood(3, 'Soy sauce', 53);
+        $recipe = $this->recipe('Wrong Matches', ['servings' => 4], [
+            ['name' => 'chicken thighs', 'quantity' => '1', 'unit' => 'kg', 'nutrition_food_id' => $skin->id],
+            ['name' => 'whole peppercorns', 'quantity' => '2.3', 'unit' => 'g', 'nutrition_food_id' => $dressing->id],
+            ['name' => 'soy sauce', 'quantity' => '120', 'unit' => 'g', 'nutrition_food_id' => $soy->id],
+        ]);
+
+        $breakdown = app(\App\Services\RecipeNutritionService::class)->breakdown($recipe->fresh());
+
+        $this->assertTrue($breakdown['has_warnings']);
+        $this->assertSame('chicken thighs', $breakdown['rows'][0]['name']); // biggest first
+        $this->assertEqualsWithDelta(1.0, collect($breakdown['rows'])->sum('share'), 0.0001);
+        $chicken = collect($breakdown['rows'])->firstWhere('name', 'chicken thighs');
+        $pepper = collect($breakdown['rows'])->firstWhere('name', 'whole peppercorns');
+        $this->assertStringContainsString('very energy-dense', $chicken['warnings'][0]);
+        $this->assertStringContainsString('higher than any real food', $pepper['warnings'][0]);
+        $this->assertNotNull($breakdown['recipe_warning']); // about 1100 kcal per serving
+
+        $this->actingAs($this->admin());
+        $this->get("/admin/recipes/{$recipe->id}/edit")->assertOk()->assertSee('Where the calories come from')->assertSee('Check this match');
+        $this->get('/admin/recipes')->assertSee('Check calories');
+    }
+
+    public function test_a_sensible_recipe_has_no_calorie_warnings(): void
+    {
+        $thigh = $this->kcalFood(11, 'Chicken, thigh, meat and skin, raw', 211);
+        $pepper = $this->kcalFood(12, 'Spices, pepper, black', 251);
+        $soy = $this->kcalFood(13, 'Soy sauce', 53);
+        $recipe = $this->recipe('Sensible', ['servings' => 4], [
+            ['name' => 'chicken thighs', 'quantity' => '1', 'unit' => 'kg', 'nutrition_food_id' => $thigh->id],
+            ['name' => 'whole peppercorns', 'quantity' => '2.3', 'unit' => 'g', 'nutrition_food_id' => $pepper->id],
+            ['name' => 'soy sauce', 'quantity' => '120', 'unit' => 'g', 'nutrition_food_id' => $soy->id],
+        ]);
+
+        $breakdown = app(\App\Services\RecipeNutritionService::class)->breakdown($recipe->fresh());
+
+        $this->assertFalse($breakdown['has_warnings']);
+        $this->assertEqualsWithDelta(544, $breakdown['per_serving_kcal'], 1); // (2110 + 5.8 + 63.6) / 4
+    }
+
+    public function test_breakdown_skips_alternatives_and_unconnected_ingredients(): void
+    {
+        $food = $this->kcalFood(21, 'Rice', 130);
+        $recipe = $this->recipe('Partial Rows', ['servings' => 1], [
+            ['name' => 'rice', 'quantity' => '100', 'unit' => 'g', 'nutrition_food_id' => $food->id],
+            ['name' => 'tofu', 'quantity' => '100', 'unit' => 'g', 'nutrition_food_id' => $food->id, 'is_substitute' => true],
+            ['name' => 'salt', 'quantity' => '1', 'unit' => 'tsp'],
+        ]);
+
+        $rows = app(\App\Services\RecipeNutritionService::class)->breakdown($recipe->fresh())['rows'];
+
+        $this->assertCount(1, $rows);
+        $this->assertSame('rice', $rows[0]['name']);
+    }
+
+    public function test_search_usda_defaults_to_plain_foods_and_lists_complete_records_first(): void
+    {
+        config(['services.usda.key' => 'test-key']);
+        Http::fake(['*foods/search*' => Http::response(['foods' => [
+            $this->usdaFood(1, 'Gappy first in USDA order', false),
+            $this->usdaFood(2, 'Complete second', true),
+            $this->usdaFood(3, 'Complete third', true),
+        ]])]);
+        $this->actingAs($this->admin());
+
+        $response = $this->getJson('/admin/nutrition/search?query=chicken+thigh')->assertOk();
+
+        $this->assertSame([2, 3, 1], collect($response->json('foods'))->pluck('fdc_id')->all());
+        $this->assertSame([true, true, false], collect($response->json('foods'))->pluck('complete')->all());
+        Http::assertSent(fn ($request) => str_contains(urldecode($request->url()), 'dataType=Foundation,SR Legacy'));
+    }
+
+    public function test_search_usda_can_include_store_brands_on_request(): void
+    {
+        config(['services.usda.key' => 'test-key']);
+        Http::fake(['*foods/search*' => Http::response(['foods' => [$this->usdaFood(5, 'Branded thing', false)]])]);
+        $this->actingAs($this->admin());
+
+        $this->getJson('/admin/nutrition/search?query=beef+brands&brands=1')->assertOk()->assertJsonPath('foods.0.fdc_id', 5);
+
+        Http::assertSent(fn ($request) => ! str_contains($request->url(), 'dataType'));
+    }
+
+    public function test_every_approved_catalogue_ingredient_has_a_usda_search_hint(): void
+    {
+        $this->seed(\Database\Seeders\IngredientCatalogSeeder::class);
+        $hints = config('usda_search_hints');
+
+        $missing = IngredientCatalog::where('is_approved', true)->pluck('canonical_name')
+            ->reject(fn ($name) => isset($hints[mb_strtolower($name)]['search']) && filled($hints[mb_strtolower($name)]['search']))
+            ->values()->all();
+
+        $this->assertSame([], $missing, 'Add a search hint for these ingredients in config/usda_search_hints.php: '.implode(', ', $missing));
+    }
+
+    public function test_the_edit_form_ships_the_hints_to_the_page(): void
+    {
+        $this->approve('rice');
+        $this->actingAs($this->admin());
+
+        $this->get('/admin/recipes/create')->assertOk()
+            ->assertSee('spices pepper black', false)
+            ->assertSee('chicken broilers or fryers thigh meat and skin raw', false)
+            ->assertSee('data-usda-hint', false);
+    }
+
+    public function test_suggest_searches_usda_with_the_hint_phrase_not_the_plain_name(): void
+    {
+        config(['services.usda.key' => 'test-key']);
+        $this->approve('whole peppercorns');
+        Http::fake(['*foods/search*' => Http::response(['foods' => [$this->usdaFood(77, 'Spices, pepper, black', true)]])]);
+        $this->actingAs($this->admin());
+
+        $this->getJson('/admin/nutrition/suggest?names[]=whole+peppercorns')->assertOk()
+            ->assertJsonPath('suggestions.whole peppercorns.fdc_id', 77);
+
+        Http::assertSent(fn ($request) => str_contains(urldecode($request->url()), 'query=spices pepper black') || str_contains($request->url(), 'query=spices+pepper+black') || str_contains($request->url(), 'query=spices%20pepper%20black'));
+    }
 }

@@ -281,3 +281,20 @@ code { padding: 0.1em 0.4em; border-radius: var(--wtc-radius-sm); background: va
 .toolbar .help { flex: 1 1 16rem; }
 .suggestion { display: flex; justify-content: space-between; align-items: center; gap: var(--wtc-space-3); padding: var(--wtc-space-3); border: 1px dashed var(--wtc-color-border-strong); border-radius: var(--wtc-radius-md); background: var(--wtc-color-surface); font-size: var(--wtc-font-size-sm); }
 .suggestion .btn { flex: none; white-space: nowrap; }
+
+/* ---------- Calorie breakdown ---------- */
+.breakdown { margin-top: var(--wtc-space-5); }
+.breakdown h3 { margin: 0 0 var(--wtc-space-2); font-size: var(--wtc-font-size-md); }
+.breakdown-list { list-style: none; margin: var(--wtc-space-3) 0 0; padding: 0; display: grid; }
+.breakdown-list li { display: grid; gap: var(--wtc-space-2); padding: var(--wtc-space-3) 0; border-top: 1px solid var(--wtc-color-border); }
+.breakdown-main { display: flex; justify-content: space-between; align-items: baseline; gap: var(--wtc-space-4); }
+.breakdown-main .meta { display: block; font-size: var(--wtc-font-size-sm); }
+.breakdown-kcal { font-variant-numeric: tabular-nums; font-weight: 600; white-space: nowrap; }
+.breakdown-list .health-bar { width: 100%; }
+.breakdown-warning { margin: 0; font-size: var(--wtc-font-size-sm); }
+@media (max-width: 720px) { .breakdown-main { flex-direction: column; gap: var(--wtc-space-1); } }
+.breakdown .notice { margin: var(--wtc-space-3) 0 0; }
+.search-tools { display: flex; flex-wrap: wrap; gap: var(--wtc-space-2); }
+.search-tools .chip, .search-tools .btn { min-height: 2.25rem; }
+button.chip { border: 0; font: inherit; font-size: var(--wtc-font-size-sm); font-weight: 600; cursor: pointer; }
+.usda-hint { margin: 0; }

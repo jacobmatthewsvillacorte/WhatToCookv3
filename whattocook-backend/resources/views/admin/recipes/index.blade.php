@@ -109,15 +109,21 @@
                             </td>
                             <td role="cell" data-label="Status" class="status-cell">
                                 @if ($report['ready'])
-                                    <span class="badge badge--success">Ready</span>
+                                    <span class="badge-list">
+                                        <span class="badge badge--success">Ready</span>
+                                        @if ($report['breakdown']['has_warnings']) <span class="badge badge--warning" title="Open the recipe to see which ingredient looks wrong">Check calories</span> @endif
+                                    </span>
                                 @else
                                     <span class="badge-list">
                                         @if (in_array('photo', $report['missing'], true)) <span class="badge badge--warning">No photo</span> @endif
                                         @if (in_array('description', $report['missing'], true)) <span class="badge badge--warning">No description</span> @endif
                                         @if (in_array('times', $report['missing'], true)) <span class="badge badge--warning">No times</span> @endif
+                                        @if ($report['breakdown']['has_warnings']) <span class="badge badge--warning" title="Open the recipe to see which ingredient looks wrong">Check calories</span> @endif
                                         @if (in_array('nutrition', $report['missing'], true))
                                             @if ($nutrition['linked'] === 0)
                                                 <span class="badge badge--danger" title="{{ $report['checks']['nutrition']['detail'] }}">USDA not connected</span>
+                                            @elseif ($nutrition['linked'] === $nutrition['total'] && $nutrition['no_weight'] === 0)
+                                                <span class="badge badge--warning" title="{{ $report['checks']['nutrition']['detail'] }}">All connected, some nutrients unknown</span>
                                             @else
                                                 <span class="badge badge--warning" title="{{ $report['checks']['nutrition']['detail'] }}">USDA {{ $nutrition['linked'] }}/{{ $nutrition['total'] }} connected{{ $nutrition['no_weight'] > 0 ? ', needs weight' : '' }}</span>
                                             @endif

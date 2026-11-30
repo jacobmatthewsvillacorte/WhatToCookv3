@@ -186,7 +186,7 @@ class AdminRecipeController extends Controller
     /** Search FoodData Central without exposing the USDA key to the browser. */
     public function nutritionSearch(Request $request, UsdaFoodDataService $usda): JsonResponse
     {
-        $data = $request->validate(['query' => ['required', 'string', 'min:2', 'max:255']]);
+        $data = $request->validate(['query' => ['required', 'string', 'min:2', 'max:255'], 'brands' => ['nullable', 'boolean']]);
 
         if (! filled(config('services.usda.key'))) {
             return response()->json([
@@ -194,19 +194,23 @@ class AdminRecipeController extends Controller
             ], 503);
         }
 
-        return response()->json(['foods' => $usda->normalizedSearch($data['query'], 8)]);
+        return response()->json(['foods' => $usda->searchFoods($data['query'], (bool) ($data['brands'] ?? false))]);
     }
 
     /**
      * Proposes a USDA food for each ingredient name. Proposals only: nothing is saved or connected here.
      * Prefers the food an admin already chose for the same ingredient in other recipes, then a generic USDA match.
      */
-    public function nutritionSuggest(Request $request, UsdaFoodDataService $usda, IngredientCatalogService $catalog): JsonResponse
+    public function nutritionSuggest(Request $request, UsdaFoodDataService $usda, IngredientCatalogService $catalog, RecipeNutritionService $nutrition): JsonResponse
     {
-        $names = $request->validate([
+        $request->validate([
             'names' => ['required', 'array', 'min:1', 'max:15'],
             'names.*' => ['nullable', 'string', 'max:255'],
-        ])['names'];
+            'current' => ['nullable', 'array'],
+            'current.*' => ['nullable', 'integer'],
+        ]);
+        $names = $request->input('names', []);
+        $current = (array) $request->input('current', []);
 
         $suggestions = [];
         foreach (array_unique($names) as $name) {
@@ -214,7 +218,16 @@ class AdminRecipeController extends Controller
                 continue; // too short to match anything meaningful
             }
             $canonical = $catalog->approvedCanonicalName($name) ?? $name;
+            $currentFdc = (int) ($current[$name] ?? 0); // the food already connected to this row, if any
+            $connected = $currentFdc > 0;
+            if ($connected) {
+                $currentFood = NutritionFood::where('fdc_id', $currentFdc)->first();
+                if ($currentFood && $nutrition->coversAllNutrients($currentFood->nutrients, $currentFood->source)) {
+                    continue; // already on a record with every nutrient: nothing to improve
+                }
+            }
 
+            // 1. Foods an admin already chose for the same ingredient in other recipes, most used first.
             $used = Ingredient::query()
                 ->whereNotNull('nutrition_food_id')
                 ->whereHas('nutritionFood', fn ($query) => $query->whereNotNull('fdc_id'))
@@ -222,31 +235,43 @@ class AdminRecipeController extends Controller
                 ->selectRaw('nutrition_food_id, count(*) as uses')
                 ->groupBy('nutrition_food_id')
                 ->orderByDesc('uses')
-                ->first();
+                ->limit(5)
+                ->get()
+                ->map(fn ($row) => ['food' => NutritionFood::find($row->nutrition_food_id), 'uses' => (int) $row->uses])
+                ->filter(fn ($row) => $row['food'] && (int) $row['food']->fdc_id !== $currentFdc);
 
-            if ($used) {
-                $food = NutritionFood::find($used->nutrition_food_id);
+            $pick = $used->first(fn ($row) => $nutrition->coversAllNutrients($row['food']->nutrients, $row['food']->source))
+                ?? ($connected ? null : $used->first()); // for an unconnected row an imperfect known food still beats nothing
+            if ($pick) {
+                $food = $pick['food'];
                 $suggestions[$name] = [
                     'source' => 'other_recipes',
-                    'uses' => (int) $used->uses,
+                    'uses' => $pick['uses'],
                     'fdc_id' => $food->fdc_id,
                     'description' => $food->description,
                     'nutrients_per_100g' => $food->nutrients,
+                    'complete' => $nutrition->coversAllNutrients($food->nutrients, $food->source),
+                    'replaces' => $connected,
                 ];
 
                 continue;
             }
 
+            // 2. USDA: generic foods only; take the first result that has every nutrient.
             if (! filled(config('services.usda.key'))) {
                 continue;
             }
             try {
-                $match = $usda->suggest($canonical)[0] ?? null;
+                $searchPhrase = config('usda_search_hints.'.mb_strtolower($canonical).'.search') ?: $canonical;
+                $results = collect($usda->suggest($searchPhrase, 8))
+                    ->filter(fn ($food) => $food['fdc_id'] && $food['description'] && (int) $food['fdc_id'] !== $currentFdc);
             } catch (\Throwable) {
-                $match = null; // USDA down or rate limited: this ingredient just gets no suggestion.
+                continue; // USDA down or rate limited: this ingredient just gets no suggestion.
             }
-            if ($match && $match['fdc_id'] && $match['description']) {
-                $suggestions[$name] = ['source' => 'usda'] + $match;
+            $best = $results->first(fn ($food) => $nutrition->coversAllNutrients($food['nutrients_per_100g'] ?? null))
+                ?? ($connected ? null : $results->first());
+            if ($best) {
+                $suggestions[$name] = ['source' => 'usda', 'complete' => $nutrition->coversAllNutrients($best['nutrients_per_100g'] ?? null), 'replaces' => $connected] + $best;
             }
         }
 
