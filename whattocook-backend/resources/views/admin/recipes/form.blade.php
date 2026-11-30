@@ -1,16 +1,27 @@
 @php
     $formIngredients = old('ingredients', $ingredients);
+    // After a failed save the submitted rows only carry an FDC id; restore the cached USDA record so the row looks and previews as before.
+    $formIngredients = collect($formIngredients)->map(function ($row) {
+        if (filled($row['nutrition_fdc_id'] ?? null) && ! array_key_exists('nutrition_per_100g', $row)) {
+            $food = \App\Models\NutritionFood::where('fdc_id', (int) $row['nutrition_fdc_id'])->first();
+            $row['nutrition_description'] = $food?->description;
+            $row['nutrition_per_100g'] = $food?->nutrients;
+        }
+
+        return $row;
+    })->all();
     if (count($formIngredients) === 0) {
         $formIngredients = [['name' => '', 'quantity' => '', 'nutrition_fdc_id' => '', 'nutrition_grams' => '', 'unit' => '', 'is_substitute' => false]];
     }
 @endphp
 
-<form class="card" method="POST" action="{{ $action }}" enctype="multipart/form-data">
+<form class="stack" method="POST" action="{{ $action }}" enctype="multipart/form-data">
     @csrf
     @if ($method !== 'POST')
         @method($method)
     @endif
 
+    <section class="card">
     <h2>Recipe details</h2>
     <div class="field-grid">
         <div class="field">
@@ -80,16 +91,28 @@
         </div>
     </div>
 
-    <h2 style="margin-top:30px;">Ingredients</h2>
-    <p class="subheading" style="margin-top:-8px;">At least one approved pantry-catalogue ingredient is required. Names are standardized for pantry matching and shopping lists.</p>
+    </section>
+
+    <section class="card">
+    <h2>Ingredients</h2>
+    <p class="subheading">At least one approved pantry-catalogue ingredient is required. Names are standardized for pantry matching and shopping lists.</p>
     @error('ingredients') <p class="error-text">{{ $message }}</p> @enderror
+
+    @php($catalogNames = \App\Models\IngredientCatalog::where('is_approved', true)->orderBy('canonical_name')->pluck('canonical_name'))
+    <datalist id="ingredient-names">@foreach ($catalogNames as $catalogName)<option value="{{ $catalogName }}">@endforeach</datalist>
+
+    <div class="toolbar">
+        <button class="btn btn--secondary btn--small" type="button" data-suggest-usda>Suggest USDA matches</button>
+        <button class="btn btn--small" type="button" data-accept-suggestions hidden>Accept all suggestions</button>
+        <span class="help" data-suggest-status role="status" aria-live="polite">Finds a likely USDA food for each unconnected ingredient. You review before anything is connected.</span>
+    </div>
 
     <div id="ingredientRows">
         @foreach ($formIngredients as $index => $ingredient)
-            <div class="ingredient-row field-grid four" data-ingredient-row data-nutrition-per-100g='@json($ingredient["nutrition_per_100g"] ?? null)' style="margin-top:12px; padding:14px; border:1px solid var(--line); border-radius:10px;">
+            <div class="ingredient-row" data-ingredient-row data-nutrition-per-100g='@json($ingredient["nutrition_per_100g"] ?? null)'>
                 <div class="field">
                     <label>Ingredient *</label>
-                    <input name="ingredients[{{ $index }}][name]" value="{{ $ingredient['name'] ?? '' }}" required placeholder="e.g. Chicken">
+                    <input name="ingredients[{{ $index }}][name]" value="{{ $ingredient['name'] ?? '' }}" required list="ingredient-names" autocomplete="off" placeholder="e.g. Chicken">
                     @error("ingredients.$index.name") <p class="error-text">{{ $message }}</p> @enderror
                 </div>
                 <div class="field">
@@ -105,8 +128,8 @@
                 <div class="field">
                     <label>USDA food record</label>
                     <input data-nutrition-query value="{{ $ingredient['name'] ?? '' }}" placeholder="Search USDA food">
-                    <button class="secondary" type="button" data-search-nutrition>Search USDA</button>
-                    <div data-nutrition-results class="nutrition-results" aria-live="polite">@if (!empty($ingredient['nutrition_fdc_id']))<p class="nutrition-selected">Saved USDA record: {{ $ingredient['nutrition_description'] ?: 'Food record' }} (FDC {{ $ingredient['nutrition_fdc_id'] }}).</p>@endif</div>
+                    <button class="btn btn--secondary btn--small" type="button" data-search-nutrition>Search USDA</button>
+                    <div data-nutrition-results class="nutrition-results" aria-live="polite">@if (!empty($ingredient['nutrition_fdc_id']))<p class="nutrition-selected">Saved USDA record: {{ ($ingredient['nutrition_description'] ?? null) ?: 'Food record' }} (FDC {{ $ingredient['nutrition_fdc_id'] }}).</p>@endif</div>
                 </div>
                 <div class="field">
                     <label>USDA FDC ID</label>
@@ -119,34 +142,37 @@
                     <p class="help">Use the actual edible weight for this recipe.</p>
                     @error("ingredients.$index.nutrition_grams") <p class="error-text">{{ $message }}</p> @enderror
                 </div>
-                <div class="field" style="display:flex; align-items:end; gap:10px; padding-bottom:2px;">
+                <div class="field ingredient-actions">
                     <input type="hidden" name="ingredients[{{ $index }}][is_substitute]" value="{{ (int) ($ingredient['is_substitute'] ?? false) }}">
                     @if (!($ingredient['is_substitute'] ?? false))
-                        <button class="secondary" type="button" data-toggle-alternatives>{{ (($ingredient['is_substitute'] ?? false) || (($ingredient['name'] ?? '') !== '')) ? 'Hide alternative' : 'Show alternative' }}</button>
+                        <button class="btn btn--secondary btn--small" type="button" data-toggle-alternatives>{{ (($ingredient['is_substitute'] ?? false) || (($ingredient['name'] ?? '') !== '')) ? 'Hide alternative' : 'Show alternative' }}</button>
                     @endif
-                    <button class="danger" type="button" data-remove-ingredient>Remove</button>
+                    <button class="btn btn--danger btn--small" type="button" data-remove-ingredient>Remove</button>
                 </div>
                 @if (!($ingredient['is_substitute'] ?? false))
                     <div class="field full" data-alternatives>
                         <label>Alternative ingredients</label>
                         <div data-alternative-list class="help" aria-live="polite"></div>
-                        <div data-alternative-form hidden style="margin-top:8px; display:grid; grid-template-columns:2fr 1fr 1fr auto auto; gap:8px; align-items:end;">
+                        <div data-alternative-form class="alt-form">
                             <div><label>Ingredient</label><input data-alternative-name placeholder="e.g. Tofu"></div>
                             <div><label>Quantity</label><input data-alternative-quantity placeholder="Same"></div>
                             <div><label>Unit</label><input data-alternative-unit placeholder="Same"></div>
-                            <button class="secondary" type="button" data-add-alternative>Add ingredient</button>
-                            <button class="secondary" type="button" data-hide-alternative-form>Hide</button>
+                            <button class="btn btn--secondary btn--small" type="button" data-add-alternative>Add ingredient</button>
+                            <button class="btn btn--secondary btn--small" type="button" data-hide-alternative-form>Hide</button>
                         </div>
                     </div>
                 @endif
             </div>
         @endforeach
     </div>
-    <div class="actions" style="margin-top:14px;">
-        <button class="secondary" type="button" id="addIngredient">+ Add another ingredient</button>
+    <div class="actions end">
+        <button class="btn btn--secondary btn--small" type="button" id="addIngredient">+ Add another ingredient</button>
     </div>
 
-    <h2 style="margin-top:30px;">Automatic nutrition preview</h2>
+    </section>
+
+    <section class="card">
+    <h2>Automatic nutrition preview</h2>
     <p class="subheading nutrition-preview-copy">Values are calculated from the selected USDA food records and ingredient weights. Save the recipe to calculate and store the final nutrition.</p>
     <div class="nutrition-preview" data-nutrition-preview>
         <div><span>Calories</span><strong data-preview-value="calories">0</strong><small> kcal per serving</small></div>
@@ -156,9 +182,11 @@
     </div>
     <p class="nutrition-preview-status" data-nutrition-preview-status>Choose a USDA record and enter its edible weight to preview nutrition.</p>
 
+    </section>
+
     <div class="actions">
-        <button type="submit">{{ $submitLabel }}</button>
-        <a class="button secondary" href="{{ route('admin.recipes.index') }}">Cancel</a>
+        <button class="btn" type="submit">{{ $submitLabel }}</button>
+        <a class="btn btn--secondary" href="{{ route('admin.recipes.index') }}">Cancel</a>
     </div>
 </form>
 
@@ -189,20 +217,40 @@
         let nextIndex = {{ count($formIngredients) }};
 
         rows.querySelectorAll('[data-nutrition-per-100g]').forEach(row => {
-            try { row._nutritionPer100g = JSON.parse(row.dataset.nutritionPer100g); } catch (_) { row._nutritionPer100g = null; }
+            try { row._nutritionPer100g = JSON.parse(row.getAttribute('data-nutrition-per-100g')); } catch (_) { row._nutritionPer100g = null; }
         });
+
+        // Same weight conversions as RecipeNutritionService::gramsFor, so the live preview and the saved result agree.
+        const gramsPerUnit = { g: 1, gram: 1, grams: 1, kg: 1000, kilogram: 1000, kilograms: 1000, mg: 0.001, milligram: 0.001, milligrams: 0.001, oz: 28.3495, ounce: 28.3495, ounces: 28.3495, lb: 453.592, lbs: 453.592, pound: 453.592, pounds: 453.592 };
+        const parseQuantity = (text) => {
+            const value = String(text || '').trim();
+            if (value !== '' && Number.isFinite(Number(value))) return Number(value);
+            let m = value.match(/^(\d+)\s*\/\s*(\d+)$/);
+            if (m && Number(m[2]) !== 0) return Number(m[1]) / Number(m[2]);
+            m = value.match(/^(\d+)\s+(\d+)\s*\/\s*(\d+)$/);
+            if (m && Number(m[3]) !== 0) return Number(m[1]) + Number(m[2]) / Number(m[3]);
+            return null;
+        };
+        const rowGrams = (row) => {
+            const typed = Number(row.querySelector('input[name$="[nutrition_grams]"]')?.value);
+            if (Number.isFinite(typed) && typed > 0) return typed;
+            const quantity = parseQuantity(row.querySelector('input[name$="[quantity]"]')?.value);
+            const factor = gramsPerUnit[String(row.querySelector('input[name$="[unit]"]')?.value || '').trim().toLowerCase()];
+            return quantity !== null && quantity > 0 && factor ? quantity * factor : null;
+        };
 
         const updateNutritionPreview = () => {
             const totals = Object.fromEntries(nutrientKeys.map(key => [key, 0]));
-            let linkedIngredients = 0;
-            let weightedIngredients = 0;
-            rows.querySelectorAll('[data-ingredient-row]').forEach(row => {
+            const rowList = [...rows.querySelectorAll('[data-ingredient-row]')];
+            let counted = 0;
+            let linked = 0;
+            rowList.forEach(row => {
                 const nutrients = row._nutritionPer100g;
-                const weight = Number(row.querySelector('input[name$="[nutrition_grams]"]')?.value);
                 if (!nutrients) return;
-                linkedIngredients++;
-                if (!Number.isFinite(weight) || weight <= 0) return;
-                weightedIngredients++;
+                linked++;
+                const weight = rowGrams(row);
+                if (weight === null) return;
+                counted++;
                 nutrientKeys.forEach(key => { totals[key] += (Number(nutrients[key]) || 0) * weight / 100; });
             });
             const servings = Math.max(1, Number(document.getElementById('servings')?.value) || 1);
@@ -210,21 +258,106 @@
                 const value = Math.round(totals[key] / servings * 100) / 100;
                 preview.querySelector(`[data-preview-value="${key}"]`).textContent = value;
             });
-            if (!linkedIngredients) previewStatus.textContent = 'Choose a USDA record and enter its edible weight to preview nutrition.';
-            else if (weightedIngredients < linkedIngredients) previewStatus.textContent = 'Enter a weight in grams for every selected USDA record.';
-            else previewStatus.textContent = 'Preview calculated from selected USDA records. The saved recipe uses the server-calculated result.';
+            const total = rowList.length;
+            if (!linked) previewStatus.textContent = 'No ingredient is connected to a USDA food yet, so there is nothing to add up. Use "Search USDA" on an ingredient.';
+            else if (counted < linked) previewStatus.textContent = `Counting ${counted} of ${total} ingredients. Enter a weight in grams (or a quantity in g, kg, oz or lb) for the connected ones that are missing it.`;
+            else if (counted < total) previewStatus.textContent = `Counting ${counted} of ${total} ingredients. The rest are not connected to USDA yet, so these numbers are lower than the real dish.`;
+            else previewStatus.textContent = `All ${total} ingredients counted. The saved recipe uses the server-calculated result.`;
         };
 
+
+        const suggestions = new Map();
+        // Connects one ingredient row to a USDA food and refreshes the preview.
+        const applyFood = (row, food) => {
+            suggestions.delete(row); // a stale suggestion must never overwrite this choice later
+            row.querySelector('[data-fdc-id]').value = food.fdc_id;
+            row._nutritionPer100g = food.nutrients_per_100g || {};
+            // A plain weight quantity ("2 kg") already gives the weight; otherwise pre-fill the USDA serving in grams, else 100 g.
+            const weightInput = row.querySelector('input[name$="[nutrition_grams]"]');
+            const servingUnit = String(food.serving_size_unit || '').toLowerCase();
+            const servingInGrams = ['g', 'gram', 'grams'].includes(servingUnit) && Number(food.serving_size) > 0;
+            let guessedWeight = false;
+            if (weightInput && !Number(weightInput.value) && rowGrams(row) === null) { weightInput.value = servingInGrams ? Number(food.serving_size) : 100; guessedWeight = true; }
+            const results = row.querySelector('[data-nutrition-results]');
+            const selected = document.createElement('p');
+            selected.className = 'nutrition-selected';
+            selected.textContent = `Selected: ${food.description} (FDC ${food.fdc_id}).`;
+            results.replaceChildren(selected);
+            updateNutritionPreview();
+            return guessedWeight;
+        };
+
+        // "Suggest USDA matches": proposals only. Nothing is connected until the admin accepts it.
+        const suggestButton = document.querySelector('[data-suggest-usda]');
+        const suggestStatus = document.querySelector('[data-suggest-status]');
+        const showSuggestion = (row, food) => {
+            const results = row.querySelector('[data-nutrition-results]');
+            const card = document.createElement('div');
+            card.className = 'suggestion';
+            const text = document.createElement('span');
+            const title = document.createElement('strong');
+            title.textContent = food.description;
+            const note = document.createElement('small');
+            note.className = 'meta';
+            note.textContent = food.source === 'other_recipes'
+                ? `Suggested: already used for this ingredient in ${food.uses} other recipe${food.uses === 1 ? '' : 's'} (FDC ${food.fdc_id})`
+                : `Suggested: USDA ${food.data_type || 'record'} (FDC ${food.fdc_id}). Check it fits the ingredient.`;
+            text.append(title, document.createElement('br'), note);
+            const use = document.createElement('button');
+            use.type = 'button'; use.className = 'btn btn--secondary btn--small'; use.textContent = 'Use this';
+            use.addEventListener('click', () => applyFood(row, food));
+            card.append(text, use);
+            results.replaceChildren(card);
+            suggestions.set(row, food);
+        };
+        if (suggestButton) {
+            suggestButton.addEventListener('click', async () => {
+                const pending = [...rows.querySelectorAll('[data-ingredient-row]')].filter(row =>
+                    row.querySelector('input[name$="[name]"]').value.trim().length >= 2 && !row.querySelector('[data-fdc-id]').value);
+                if (!pending.length) { suggestStatus.textContent = 'Every ingredient is already connected to a USDA food.'; return; }
+                suggestStatus.textContent = 'Looking for matches...';
+                suggestButton.disabled = true;
+                try {
+                    const params = new URLSearchParams();
+                    pending.slice(0, 15).forEach(row => params.append('names[]', row.querySelector('input[name$="[name]"]').value.trim()));
+                    const response = await fetch(`{{ route('admin.nutrition.suggest') }}?${params}`, { headers: { Accept: 'application/json' } });
+                    const payload = await response.json();
+                    if (!response.ok) throw new Error(payload.message || 'Could not look up suggestions.');
+                    let found = 0;
+                    pending.slice(0, 15).forEach(row => {
+                        const food = payload.suggestions[row.querySelector('input[name$="[name]"]').value.trim()];
+                        if (food) { showSuggestion(row, food); found++; }
+                    });
+                    suggestStatus.textContent = found
+                        ? `${found} suggestion${found === 1 ? '' : 's'} below. Review each one, then press "Use this", or accept them all.`
+                        : 'No suggestions found. Use "Search USDA" on each ingredient.';
+                    if (found) acceptAll.hidden = false;
+                } catch (error) {
+                    suggestStatus.textContent = error.message || 'Could not look up suggestions.';
+                } finally { suggestButton.disabled = false; }
+            });
+        }
+        const acceptAll = document.querySelector('[data-accept-suggestions]');
+        if (acceptAll) acceptAll.addEventListener('click', () => {
+            let guesses = 0;
+            [...suggestions].forEach(([row, food]) => { if (applyFood(row, food)) guesses++; });
+            suggestions.clear();
+            acceptAll.hidden = true;
+            suggestStatus.textContent = guesses
+                ? `Suggestions applied. ${guesses} weight${guesses === 1 ? ' was' : 's were'} pre-filled as a 100 g guess because the unit is not a weight. Please check them.`
+                : 'Suggestions applied. Check the preview below, then save.';
+        });
+
         const rowMarkup = (index) => `
-            <div class="ingredient-row field-grid four" data-ingredient-row data-nutrition-per-100g="" style="margin-top:12px; padding:14px; border:1px solid var(--line); border-radius:10px;">
-                <div class="field"><label>Ingredient *</label><input name="ingredients[${index}][name]" required placeholder="e.g. Chicken"></div>
+            <div class="ingredient-row" data-ingredient-row data-nutrition-per-100g="">
+                <div class="field"><label>Ingredient *</label><input name="ingredients[${index}][name]" required list="ingredient-names" autocomplete="off" placeholder="e.g. Chicken"></div>
                 <div class="field"><label>Quantity</label><input name="ingredients[${index}][quantity]" placeholder="e.g. 500"></div>
                 <div class="field"><label>Unit</label><input name="ingredients[${index}][unit]" placeholder="e.g. g, cup, pcs"></div>
-                <div class="field"><label>USDA food record</label><input data-nutrition-query placeholder="Search USDA food"><button class="secondary" type="button" data-search-nutrition>Search USDA</button><div data-nutrition-results class="nutrition-results" aria-live="polite"></div></div>
+                <div class="field"><label>USDA food record</label><input data-nutrition-query placeholder="Search USDA food"><button class="btn btn--secondary btn--small" type="button" data-search-nutrition>Search USDA</button><div data-nutrition-results class="nutrition-results" aria-live="polite"></div></div>
                 <div class="field"><label>USDA FDC ID</label><input data-fdc-id name="ingredients[${index}][nutrition_fdc_id]" type="number" min="1" placeholder="Select a search result"></div>
                 <div class="field"><label>Ingredient weight (g)</label><input name="ingredients[${index}][nutrition_grams]" type="number" min="0.001" step="0.001" placeholder="e.g. 500"><p class="help">Use the actual edible weight for this recipe.</p></div>
-                <div class="field" style="display:flex; align-items:end; gap:10px; padding-bottom:2px;"><input type="hidden" name="ingredients[${index}][is_substitute]" value="0"><button class="secondary" type="button" data-toggle-alternatives>Show alternative</button><button class="danger" type="button" data-remove-ingredient>Remove</button></div>
-                <div class="field full" data-alternatives><label>Alternative ingredients</label><div data-alternative-list class="help" aria-live="polite"></div><div data-alternative-form hidden style="margin-top:8px; display:grid; grid-template-columns:2fr 1fr 1fr auto auto; gap:8px; align-items:end;"><div><label>Ingredient</label><input data-alternative-name placeholder="e.g. Tofu"></div><div><label>Quantity</label><input data-alternative-quantity placeholder="Same"></div><div><label>Unit</label><input data-alternative-unit placeholder="Same"></div><button class="secondary" type="button" data-add-alternative>Add ingredient</button><button class="secondary" type="button" data-hide-alternative-form>Hide</button></div></div>
+                <div class="field ingredient-actions"><input type="hidden" name="ingredients[${index}][is_substitute]" value="0"><button class="btn btn--secondary btn--small" type="button" data-toggle-alternatives>Show alternative</button><button class="btn btn--danger btn--small" type="button" data-remove-ingredient>Remove</button></div>
+                <div class="field full" data-alternatives><label>Alternative ingredients</label><div data-alternative-list class="help" aria-live="polite"></div><div data-alternative-form class="alt-form"><div><label>Ingredient</label><input data-alternative-name placeholder="e.g. Tofu"></div><div><label>Quantity</label><input data-alternative-quantity placeholder="Same"></div><div><label>Unit</label><input data-alternative-unit placeholder="Same"></div><button class="btn btn--secondary btn--small" type="button" data-add-alternative>Add ingredient</button><button class="btn btn--secondary btn--small" type="button" data-hide-alternative-form>Hide</button></div></div>
             </div>`;
 
         const addAlternative = (row, name, quantity = '', unit = '', fdcId = '', grams = '') => {
@@ -232,13 +365,12 @@
             const list = row.querySelector('[data-alternative-list]');
             const item = document.createElement('div');
             item.className = 'alternative-item';
-            item.style = 'display:flex; align-items:center; gap:8px; margin-top:6px;';
             const label = document.createElement('strong');
             label.textContent = name;
             const details = document.createElement('span');
             details.textContent = `${quantity || 'same'} ${unit || ''}`;
             const remove = document.createElement('button');
-            remove.type = 'button'; remove.className = 'danger'; remove.textContent = 'Remove'; remove.dataset.removeAlternative = '';
+            remove.type = 'button'; remove.className = 'btn btn--danger btn--small'; remove.textContent = 'Remove'; remove.dataset.removeAlternative = '';
             item.append(label, details, remove);
             [['name', name], ['quantity', quantity], ['unit', unit], ['nutrition_fdc_id', fdcId], ['nutrition_grams', grams], ['is_substitute', '1']].forEach(([field, value]) => {
                 if (value === '' && (field === 'nutrition_fdc_id' || field === 'nutrition_grams')) return;
@@ -270,12 +402,10 @@
 
         const updateAlternativeVisibility = (row, visible) => {
             const section = row.querySelector('[data-alternatives]');
-            const form = row.querySelector('[data-alternative-form]');
             const button = row.querySelector('[data-toggle-alternatives]');
             if (!section || !button) return;
 
             section.hidden = !visible;
-            if (form) form.hidden = true;
             button.textContent = visible ? 'Hide alternative' : 'Show alternative';
         };
 
@@ -301,10 +431,6 @@
                 const section = row.querySelector('[data-alternatives]');
                 const nextVisible = section.hidden;
                 updateAlternativeVisibility(row, nextVisible);
-                if (nextVisible) {
-                    const form = row.querySelector('[data-alternative-form]');
-                    form.hidden = true;
-                }
                 return;
             }
             const addAlternativeButton = event.target.closest('[data-add-alternative]');
@@ -316,7 +442,6 @@
                 if (name.length < 2) { nameInput.focus(); return; }
                 addAlternative(row, name, form.querySelector('[data-alternative-quantity]').value.trim(), form.querySelector('[data-alternative-unit]').value.trim());
                 form.querySelectorAll('input').forEach((input) => { input.value = ''; });
-                form.hidden = true;
                 updateAlternativeVisibility(row, true);
                 return;
             }
@@ -363,21 +488,7 @@
                             const values = food.nutrients_per_100g || {};
                             nutrients.textContent = `${values.calories ?? 0} kcal | ${values.protein ?? 0} g protein per 100 g`;
                             button.append(title, metadata, nutrients);
-                            button.addEventListener('click', () => {
-                                row.querySelector('[data-fdc-id]').value = food.fdc_id;
-                                row._nutritionPer100g = food.nutrients_per_100g || {};
-                                // Pre-fill the edible weight from the USDA serving size when it is in grams; otherwise 100 g (the USDA basis).
-                                const weightInput = row.querySelector('input[name$="[nutrition_grams]"]');
-                                const servingUnit = String(food.serving_size_unit || '').toLowerCase();
-                                const servingInGrams = ['g', 'gram', 'grams'].includes(servingUnit) && Number(food.serving_size) > 0;
-                                if (weightInput && !Number(weightInput.value)) weightInput.value = servingInGrams ? Number(food.serving_size) : 100;
-                                results.replaceChildren();
-                                const selected = document.createElement('p');
-                                selected.className = 'nutrition-selected';
-                                selected.textContent = `Selected: ${food.description} (FDC ${food.fdc_id}).`;
-                                results.append(selected);
-                                updateNutritionPreview();
-                            });
+                            button.addEventListener('click', () => applyFood(row, food));
                             return button;
                         }));
                     })
@@ -390,12 +501,15 @@
                 allRows[0].querySelector('input[name$="[name]"]').focus();
                 return;
             }
-            event.target.closest('[data-ingredient-row]').remove();
+            const removedRow = event.target.closest('[data-ingredient-row]');
+            suggestions.delete(removedRow);
+            removedRow.remove();
             updateNutritionPreview();
         });
 
         rows.addEventListener('input', event => {
-            if (event.target.matches('input[name$="[nutrition_grams]"]')) updateNutritionPreview();
+            if (event.target.matches('input[name$="[name]"]')) suggestions.delete(event.target.closest('[data-ingredient-row]'));
+            if (event.target.matches('input[name$="[nutrition_grams]"], input[name$="[quantity]"], input[name$="[unit]"]')) updateNutritionPreview();
         });
         document.getElementById('servings').addEventListener('input', updateNutritionPreview);
         updateNutritionPreview();

@@ -49,6 +49,23 @@ class UsdaFoodDataService
         });
     }
 
+    /**
+     * Best-guess foods for an ingredient name. Limited to the curated Foundation and SR Legacy data
+     * (generic foods), because branded and prepared products are usually the wrong match for a recipe ingredient.
+     */
+    public function suggest(string $query, int $pageSize = 3): array
+    {
+        $key = 'usda_suggest:'.sha1(Str::lower(trim($query)).':'.$pageSize);
+
+        return Cache::remember($key, now()->addHours(6), fn () => $this->normalizedFoods(
+            $this->client()->get('/foods/search', [
+                'query' => $query,
+                'pageSize' => $pageSize,
+                'dataType' => 'Foundation,SR Legacy',
+            ])->throw()->json()
+        ));
+    }
+
     public function normalizedFoods(array $data): array
     {
         return collect($data['foods'] ?? [])->map(fn (array $food) => [

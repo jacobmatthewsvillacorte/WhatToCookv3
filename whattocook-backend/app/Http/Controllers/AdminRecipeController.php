@@ -2,14 +2,18 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Ingredient;
 use App\Models\MealPlan;
+use App\Models\NutritionFood;
 use App\Models\Recipe;
 use App\Services\IngredientCatalogService;
+use App\Services\RecipeCompleteness;
 use App\Services\RecipeNutritionService;
 use App\Services\UsdaFoodDataService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -17,11 +21,24 @@ use Illuminate\View\View;
 
 class AdminRecipeController extends Controller
 {
-    public function index(Request $request): View
+    private const FILTERS = [
+        'all' => 'All',
+        'attention' => 'Needs attention',
+        'photo' => 'No photo',
+        'nutrition' => 'Nutrition not connected',
+        'description' => 'No description',
+        'ready' => 'Ready',
+    ];
+
+    public function index(Request $request, RecipeCompleteness $completeness): View
     {
         $search = trim((string) $request->query('q', ''));
+        $filter = array_key_exists((string) $request->query('filter'), self::FILTERS) ? (string) $request->query('filter') : 'all';
 
-        $recipes = Recipe::query()
+        // The recipe catalogue is small (hundreds, not millions), so assess every match once,
+        // count each problem for the summary tiles, then filter and paginate in memory.
+        $assessed = Recipe::query()
+            ->with('ingredients.nutritionFood')
             ->withCount('ingredients')
             ->when($search !== '', fn ($query) => $query->where(function ($recipes) use ($search) {
                 $recipes->where('name', 'like', "%{$search}%")
@@ -29,10 +46,47 @@ class AdminRecipeController extends Controller
                     ->orWhere('meal_type', 'like', "%{$search}%");
             }))
             ->orderBy('name')
-            ->paginate(15)
-            ->withQueryString();
+            ->get()
+            ->map(function (Recipe $recipe) use ($completeness) {
+                $recipe->setRelation('completeness', null);
+                $recipe->setAttribute('completeness_report', $completeness->assess($recipe));
 
-        return view('admin.recipes.index', compact('recipes', 'search'));
+                return $recipe;
+            });
+
+        $counts = [
+            'all' => $assessed->count(),
+            'ready' => $assessed->filter(fn ($r) => $r->completeness_report['ready'])->count(),
+            'attention' => $assessed->filter(fn ($r) => ! $r->completeness_report['ready'])->count(),
+            'photo' => $assessed->filter(fn ($r) => in_array('photo', $r->completeness_report['missing'], true))->count(),
+            'nutrition' => $assessed->filter(fn ($r) => in_array('nutrition', $r->completeness_report['missing'], true))->count(),
+            'description' => $assessed->filter(fn ($r) => in_array('description', $r->completeness_report['missing'], true))->count(),
+        ];
+
+        $visible = match ($filter) {
+            'attention' => $assessed->reject(fn ($r) => $r->completeness_report['ready']),
+            'ready' => $assessed->filter(fn ($r) => $r->completeness_report['ready']),
+            'photo', 'nutrition', 'description' => $assessed->filter(fn ($r) => in_array($filter, $r->completeness_report['missing'], true)),
+            default => $assessed,
+        };
+
+        $page = max(1, (int) $request->query('page', 1));
+        $recipes = new LengthAwarePaginator(
+            $visible->forPage($page, 15)->values(),
+            $visible->count(),
+            15,
+            $page,
+            ['path' => $request->url(), 'query' => $request->query()],
+        );
+
+        return view('admin.recipes.index', [
+            'recipes' => $recipes,
+            'search' => $search,
+            'filter' => $filter,
+            'filters' => self::FILTERS,
+            'counts' => $counts,
+            'usdaConfigured' => filled(config('services.usda.key')),
+        ]);
     }
 
     public function mealPlansIndex(Request $request): View
@@ -74,19 +128,20 @@ class AdminRecipeController extends Controller
 
             return $recipe;
         });
-        $nutrition->updateRecipeMacros($recipe);
+        $this->refreshMacros($recipe, $nutrition);
 
         return redirect()->route('admin.recipes.edit', $recipe)
             ->with('success', 'Recipe created. You can continue editing it below.');
     }
 
-    public function edit(Recipe $recipe): View
+    public function edit(Recipe $recipe, RecipeCompleteness $completeness): View
     {
         // Nutrition is previewed in the form and calculated server-side on save (updateRecipeMacros).
         $recipe->load('ingredients.nutritionFood');
 
         return view('admin.recipes.edit', [
             'recipe' => $recipe,
+            'report' => $completeness->assess($recipe),
             'ingredients' => $recipe->ingredients
                 ->map(fn ($ingredient) => array_merge(
                     $ingredient->only(['name', 'quantity', 'unit', 'nutrition_grams', 'is_substitute']),
@@ -113,7 +168,7 @@ class AdminRecipeController extends Controller
         if ($oldImage !== $recipe->image) {
             $this->deleteStoredImage($oldImage);
         }
-        $nutrition->updateRecipeMacros($recipe->fresh());
+        $this->refreshMacros($recipe->fresh(), $nutrition);
 
         return redirect()->route('admin.recipes.edit', $recipe)
             ->with('success', 'Recipe updated.');
@@ -140,6 +195,62 @@ class AdminRecipeController extends Controller
         }
 
         return response()->json(['foods' => $usda->normalizedSearch($data['query'], 8)]);
+    }
+
+    /**
+     * Proposes a USDA food for each ingredient name. Proposals only: nothing is saved or connected here.
+     * Prefers the food an admin already chose for the same ingredient in other recipes, then a generic USDA match.
+     */
+    public function nutritionSuggest(Request $request, UsdaFoodDataService $usda, IngredientCatalogService $catalog): JsonResponse
+    {
+        $names = $request->validate([
+            'names' => ['required', 'array', 'min:1', 'max:15'],
+            'names.*' => ['nullable', 'string', 'max:255'],
+        ])['names'];
+
+        $suggestions = [];
+        foreach (array_unique($names) as $name) {
+            if (mb_strlen(trim((string) $name)) < 2) {
+                continue; // too short to match anything meaningful
+            }
+            $canonical = $catalog->approvedCanonicalName($name) ?? $name;
+
+            $used = Ingredient::query()
+                ->whereNotNull('nutrition_food_id')
+                ->whereHas('nutritionFood', fn ($query) => $query->whereNotNull('fdc_id'))
+                ->whereRaw('lower(name) = ?', [mb_strtolower($canonical)])
+                ->selectRaw('nutrition_food_id, count(*) as uses')
+                ->groupBy('nutrition_food_id')
+                ->orderByDesc('uses')
+                ->first();
+
+            if ($used) {
+                $food = NutritionFood::find($used->nutrition_food_id);
+                $suggestions[$name] = [
+                    'source' => 'other_recipes',
+                    'uses' => (int) $used->uses,
+                    'fdc_id' => $food->fdc_id,
+                    'description' => $food->description,
+                    'nutrients_per_100g' => $food->nutrients,
+                ];
+
+                continue;
+            }
+
+            if (! filled(config('services.usda.key'))) {
+                continue;
+            }
+            try {
+                $match = $usda->suggest($canonical)[0] ?? null;
+            } catch (\Throwable) {
+                $match = null; // USDA down or rate limited: this ingredient just gets no suggestion.
+            }
+            if ($match && $match['fdc_id'] && $match['description']) {
+                $suggestions[$name] = ['source' => 'usda'] + $match;
+            }
+        }
+
+        return response()->json(['suggestions' => $suggestions]);
     }
 
     private function validated(Request $request, ?Recipe $recipe = null): array
@@ -185,9 +296,20 @@ class AdminRecipeController extends Controller
             'ingredients.*.quantity' => ['nullable', 'string', 'max:255'],
             'ingredients.*.unit' => ['nullable', 'string', 'max:255'],
             'ingredients.*.nutrition_fdc_id' => ['nullable', 'integer', 'min:1', 'required_with:ingredients.*.nutrition_grams'],
-            'ingredients.*.nutrition_grams' => ['nullable', 'numeric', 'gt:0', 'max:100000', 'required_with:ingredients.*.nutrition_fdc_id'],
+            'ingredients.*.nutrition_grams' => ['nullable', 'numeric', 'gt:0', 'max:100000'],
             'ingredients.*.is_substitute' => ['nullable', 'boolean'],
         ]);
+
+        // A connected USDA food needs a weight: typed grams, or a plain weight quantity ("2 kg") we can convert.
+        $nutritionService = app(RecipeNutritionService::class);
+        foreach ($data['ingredients'] as $index => $ingredient) {
+            $isLinked = filled($ingredient['nutrition_fdc_id'] ?? null);
+            $hasWeight = filled($ingredient['nutrition_grams'] ?? null)
+                || $nutritionService->gramsFromQuantity($ingredient['quantity'] ?? null, $ingredient['unit'] ?? null) !== null;
+            if ($isLinked && ! $hasWeight) {
+                throw ValidationException::withMessages(["ingredients.$index.nutrition_grams" => ['Enter the ingredient weight in grams, or give the quantity in g, kg, oz or lb.']]);
+            }
+        }
 
         $existing = Recipe::query()
             ->whereRaw('LOWER(name) = ?', [mb_strtolower(trim($data['name']))])
@@ -215,7 +337,7 @@ class AdminRecipeController extends Controller
 
         if ($request->hasFile('image_file')) {
             $data['image'] = $request->file('image_file')->store('recipes', 'public');
-        } elseif ($recipe && str_starts_with((string) $recipe->image, 'recipes/')) {
+        } elseif ($recipe && filled($recipe->image)) {
             $data['image'] = $recipe->image;
         } else {
             $data['image'] = null;
@@ -232,6 +354,28 @@ class AdminRecipeController extends Controller
         }
     }
 
+    /** Recalculate saved macros, but never wipe hand-entered values when no ingredient is connected to USDA yet. */
+    private function refreshMacros(Recipe $recipe, RecipeNutritionService $nutrition): void
+    {
+        $recipe->loadMissing('ingredients');
+        if ($recipe->ingredients->reject(fn ($item) => $item->is_substitute)->whereNotNull('nutrition_food_id')->isEmpty()) {
+            return;
+        }
+
+        $nutrition->updateRecipeMacros($recipe);
+    }
+
+    /** Reuse a cached USDA record that has nutrient coverage info; otherwise fetch (and upgrade) it. */
+    private function cachedFoodOrFetch(int $fdcId, UsdaFoodDataService $usda): NutritionFood
+    {
+        $cached = NutritionFood::where('fdc_id', $fdcId)->first();
+        if ($cached && is_array($cached->nutrients) && array_key_exists('available_nutrients', $cached->nutrients)) {
+            return $cached;
+        }
+
+        return $usda->cacheFood($fdcId);
+    }
+
     private function nutritionLinkedIngredients(array $ingredients, UsdaFoodDataService $usda): array
     {
         return collect($ingredients)->map(function (array $ingredient) use ($usda) {
@@ -239,7 +383,8 @@ class AdminRecipeController extends Controller
             unset($ingredient['nutrition_fdc_id']);
 
             if ($fdcId !== null) {
-                $ingredient['nutrition_food_id'] = $usda->cacheFood((int) $fdcId)->id;
+                // Reuse an already-cached USDA record so saving never needs the live API for a food we already have.
+                $ingredient['nutrition_food_id'] = $this->cachedFoodOrFetch((int) $fdcId, $usda)->id;
             }
 
             return $ingredient;

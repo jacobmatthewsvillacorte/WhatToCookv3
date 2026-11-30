@@ -11,45 +11,47 @@
     </div>
 
     <section class="card">
-        <form method="GET" action="{{ route('admin.meal-plans.index') }}" class="field-grid" style="align-items:end; margin-bottom:20px;">
+        <form method="GET" action="{{ route('admin.meal-plans.index') }}" class="search-bar" role="search">
             <div class="field">
                 <label for="q">Search meal plans</label>
-                <input id="q" name="q" value="{{ $search }}" placeholder="Recipe, date, meal type, or status">
+                <input id="q" name="q" type="search" value="{{ $search }}" placeholder="Recipe, date, meal type, or status">
             </div>
-            <div class="actions" style="margin:0;">
-                <button type="submit">Search</button>
+            <div class="actions">
+                <button class="btn" type="submit">Search</button>
                 @if ($search !== '')
-                    <a class="button secondary" href="{{ route('admin.meal-plans.index') }}">Clear</a>
+                    <a class="btn btn--secondary" href="{{ route('admin.meal-plans.index') }}">Clear</a>
                 @endif
             </div>
         </form>
 
         <div class="table-wrap">
-            <table>
-                <thead>
-                    <tr>
-                        <th>Recipe</th>
-                        <th>Date</th>
-                        <th>Meal type</th>
-                        <th>Servings</th>
-                        <th>Status</th>
-                        <th>Family</th>
+            <table class="stack-table" role="table">
+                <thead role="rowgroup">
+                    <tr role="row">
+                        <th role="columnheader">Recipe</th>
+                        <th role="columnheader">Date</th>
+                        <th role="columnheader">Meal type</th>
+                        <th role="columnheader">Servings</th>
+                        <th role="columnheader">Status</th>
+                        <th role="columnheader">Family</th>
                     </tr>
                 </thead>
-                <tbody>
+                <tbody role="rowgroup">
                     @forelse ($mealPlans as $mealPlan)
-                        <tr>
-                            <td><strong>{{ $mealPlan->recipe?->name ?? 'Unknown recipe' }}</strong></td>
-                            <td>{{ $mealPlan->planned_date?->toDateString() ?? '—' }}</td>
-                            <td>{{ $mealPlan->meal_type ?: '—' }}</td>
-                            <td>{{ $mealPlan->servings ?? '—' }}</td>
-                            <td><span class="badge">{{ ucfirst((string) ($mealPlan->status ?? 'scheduled')) }}</span></td>
-                            <td>
-                                {{ $mealPlan->family ? $mealPlan->family->name : ($mealPlan->user?->name ?? 'Personal') }}
-                            </td>
+                        @php
+                            $status = (string) ($mealPlan->status ?? 'scheduled');
+                            $tone = ['completed' => 'success', 'cooked' => 'success', 'skipped' => 'warning', 'cancelled' => 'danger'][strtolower($status)] ?? '';
+                        @endphp
+                        <tr role="row">
+                            <td role="cell" class="primary-cell"><strong>{{ $mealPlan->recipe?->name ?? 'Unknown recipe' }}</strong></td>
+                            <td role="cell" data-label="Date">{{ $mealPlan->planned_date?->toDateString() ?? '—' }}</td>
+                            <td role="cell" data-label="Meal type">{{ $mealPlan->meal_type ?: '—' }}</td>
+                            <td role="cell" data-label="Servings">{{ $mealPlan->servings ?? '—' }}</td>
+                            <td role="cell" data-label="Status"><span class="badge {{ $tone ? 'badge--'.$tone : '' }}">{{ ucfirst($status) }}</span></td>
+                            <td role="cell" data-label="Family">{{ $mealPlan->family ? $mealPlan->family->name : ($mealPlan->user?->name ?? 'Personal') }}</td>
                         </tr>
                     @empty
-                        <tr><td class="empty" colspan="6">No meal plans found in storage.</td></tr>
+                        <tr role="row"><td role="cell" class="empty" colspan="6">No meal plans found in storage.</td></tr>
                     @endforelse
                 </tbody>
             </table>

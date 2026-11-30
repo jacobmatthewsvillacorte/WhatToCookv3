@@ -134,3 +134,21 @@ Controls: Back / Next with a progress label; a timer of 1-180 minutes (start, pa
 | Cooked without pantry update | `POST /meal-plans/{id}/complete-without-deduction` | always, after confirmation |
 
 Both redirect to `/meal-details/{id}`. While a completion request runs, completion and step buttons are disabled. The client never deducts stock or writes history itself.
+
+## Admin UI (Blade) uses the same tokens
+
+The recipe admin (`whattocook-backend/resources/views/admin`) is server-rendered Blade, not Ionic. It shares the app's look through two plain CSS files in `whattocook-backend/public/css/`, with no CDN and no web fonts, so it works offline:
+
+| File | Purpose |
+| --- | --- |
+| `wtc-tokens.css` | **Generated** from `frontend/src/theme/variables.scss` (light, plus dark under `prefers-color-scheme`). Never edit by hand. Regenerate with `node scripts/sync-admin-tokens.mjs` (run in `whattocook-backend`) after changing tokens; `--check` fails if it is stale. `AdminDesignTokensTest` fails the backend suite on drift |
+| `admin.css` | Layout and components only (`.btn`, `.card`, `.badge`, `.notice`, `.stack-table`...). Colour, radius, type and focus ring come from `var(--wtc-*)`; no hex values |
+
+Rules: buttons are `.btn` (+ `--secondary`, `--danger`, `--plain`, `--small`); badges always carry a word; tables use `class="stack-table"` with explicit ARIA roles and `data-label` on each cell so they become stacked cells at 720 px; the `[hidden]` attribute always wins; no inline `style` attributes or `<style>` blocks in admin views.
+
+### Admin recipe quality tools
+
+- **Library health** (`/admin/recipes`): `App\Services\RecipeCompleteness` checks photo, description, prep/cook time and nutrition per recipe. Nutrition status comes from `RecipeNutritionService::calculate()` so the list, the editor and the app agree. Filters: `?filter=attention|photo|nutrition|description|ready`, combinable with `?q=` and paging. Recipes are assessed in memory (the catalogue is small) with one eager-loaded query set.
+- **Edit page** shows the same checklist plus the server-calculated saved nutrition even before you touch anything. The live preview below it loads saved USDA data on page load (it used to read the wrong attribute name) and says "Counting X of Y ingredients".
+- **Less typing:** ingredient names autocomplete from the approved catalogue; a plain weight quantity (`2 kg`, `1 1/2 lb`) needs no separate grams; **Suggest USDA matches** proposes a food per unconnected ingredient (first the food already chosen for the same ingredient in other recipes, then a generic Foundation/SR Legacy USDA match). Suggestions are never saved until the admin presses "Use this" and then saves the recipe.
+- Alternatives ("substitutes") are excluded from nutrition totals. After upgrading an existing database, run `php artisan recipes:recalculate-nutrition --dry-run`, then without `--dry-run`; recipes with no USDA link keep their hand-entered values.

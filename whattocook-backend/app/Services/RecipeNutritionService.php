@@ -17,7 +17,8 @@ class RecipeNutritionService
         $unmatched = [];
         $unknownNutrients = array_fill_keys(self::NUTRIENTS, []);
 
-        foreach ($recipe->ingredients as $ingredient) {
+        // Alternatives ("or use tofu") are not extra food in the dish, so they never count toward totals.
+        foreach ($recipe->ingredients->reject(fn ($item) => $item->is_substitute) as $ingredient) {
             $grams = $this->gramsFor($ingredient);
             if (! $ingredient->nutritionFood || $grams === null) {
                 $unmatched[] = ['ingredient_id' => $ingredient->id, 'name' => $ingredient->name, 'reason' => ! $ingredient->nutritionFood ? 'nutrition_food_not_linked' : 'quantity_cannot_be_converted_to_grams'];
@@ -58,9 +59,21 @@ class RecipeNutritionService
     public function updateRecipeMacros(Recipe $recipe): array
     {
         $nutrition = $this->calculate($recipe);
-        $recipe->update(collect($nutrition['per_serving'])->only(['calories', 'protein', 'carbs', 'fat'])->all());
+        $recipe->update($this->macrosToStore($nutrition));
 
         return $nutrition;
+    }
+
+    /**
+     * Calories, protein, carbs and fat are stored only when every ingredient is counted and those four values are
+     * known. A partial sum would look like a real (and far too low) number to the app, so it is stored as empty instead.
+     */
+    public function macrosToStore(array $nutrition): array
+    {
+        $keys = ['calories', 'protein', 'carbs', 'fat'];
+        $reliable = $nutrition['is_complete'] && array_intersect($keys, array_keys($nutrition['unknown_nutrients'])) === [];
+
+        return collect($keys)->mapWithKeys(fn ($key) => [$key => $reliable ? $nutrition['per_serving'][$key] : null])->all();
     }
 
     private function gramsFor(Ingredient $ingredient): ?float
@@ -68,12 +81,18 @@ class RecipeNutritionService
         if ($ingredient->nutrition_grams !== null) {
             return (float) $ingredient->nutrition_grams;
         }
-        $quantity = $this->number((string) $ingredient->quantity);
-        if ($quantity === null) {
+        return $this->gramsFromQuantity((string) $ingredient->quantity, (string) $ingredient->unit);
+    }
+
+    /** Grams for a plain weight quantity such as "2 kg" or "1 1/2 lb"; null for cups, pieces and the like. */
+    public function gramsFromQuantity(?string $quantityText, ?string $unitText): ?float
+    {
+        $quantity = $this->number((string) $quantityText);
+        if ($quantity === null || $quantity <= 0) {
             return null;
         }
 
-        return match (strtolower(trim((string) $ingredient->unit))) {
+        return match (strtolower(trim((string) $unitText))) {
             'g', 'gram', 'grams' => $quantity,
             'kg', 'kilogram', 'kilograms' => $quantity * 1000,
             'mg', 'milligram', 'milligrams' => $quantity / 1000,
