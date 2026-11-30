@@ -51,10 +51,11 @@
     <app-state *ngIf="!loading && loadError" kind="error" heading="Shopping list is unavailable" [message]="loadError" actionLabel="Try again" (action)="load()"></app-state>
     <ion-list *ngIf="!loading && !loadError && items.length" aria-label="Shopping list items">
       <ion-item *ngFor="let item of items">
-        <ion-checkbox slot="start" [checked]="item.is_purchased" (ionChange)="toggle(item)" aria-label="Mark {{ item.ingredient_name }} as bought"></ion-checkbox>
+        <ion-checkbox slot="start" [checked]="item.is_purchased" (ionChange)="toggle(item)" [attr.aria-label]="'Mark ' + item.ingredient_name + ' as bought'"></ion-checkbox>
         <ion-label [class.done]="item.is_purchased">{{ item.ingredient_name }}<p *ngIf="!item.is_purchased">Buy: {{ item.purchase_quantity || item.quantity || 'Amount to confirm' }} {{ item.purchase_unit || item.unit || '' }}</p><p *ngIf="item.quantity && (item.purchase_quantity || item.purchase_unit) && !item.is_purchased">Recipe need: {{ item.quantity }} {{ item.unit || '' }}</p><p *ngIf="item.purchase_note && !item.is_purchased">{{ item.purchase_note }}</p><p *ngIf="item.is_purchased">{{ item.quantity || '' }} {{ item.unit || '' }}</p></ion-label>
         <ion-button *ngIf="!item.is_purchased" fill="outline" size="small" slot="end" (click)="beginPurchase(item)">Buy & add</ion-button>
-        <ion-button fill="clear" color="danger" slot="end" (click)="remove(item)" aria-label="Remove {{ item.ingredient_name }}"><ion-icon name="trash-outline"></ion-icon></ion-button>
+        <ion-button *ngIf="!item.is_purchased" fill="clear" slot="end" (click)="beginEdit(item)" [attr.aria-label]="'Edit ' + item.ingredient_name"><ion-icon name="create-outline"></ion-icon></ion-button>
+        <ion-button fill="clear" color="danger" slot="end" (click)="remove(item)" [attr.aria-label]="'Remove ' + item.ingredient_name"><ion-icon name="trash-outline"></ion-icon></ion-button>
       </ion-item>
     </ion-list>
     <app-state *ngIf="!loading && !loadError && !items.length" kind="empty" iconName="cart-outline" heading="Your shopping list is empty" message="Add an ingredient or add missing recipe ingredients from Recipes.">
@@ -62,6 +63,22 @@
       </app-state>
   </main>
 </ion-content>
+
+<ion-modal [isOpen]="!!editItem" [initialBreakpoint]="0.7" [breakpoints]="[0, 0.7, 0.95]" (didDismiss)="cancelEdit()" aria-labelledby="edit-item-title">
+  <ng-template>
+    <ion-content class="ion-padding">
+      <div class="wtc-form edit-sheet">
+        <h2 id="edit-item-title">Edit item</h2>
+        <ion-input label="Ingredient" labelPlacement="stacked" [(ngModel)]="edit.name"></ion-input>
+        <div class="wtc-field-row"><ion-input label="Quantity" labelPlacement="stacked" [(ngModel)]="edit.quantity"></ion-input><ion-input label="Unit" labelPlacement="stacked" [(ngModel)]="edit.unit"></ion-input></div>
+        <p class="hint">Leave the quantity empty if you are not sure; it will ask you to confirm the amount when you buy it.</p>
+        <p class="wtc-notice wtc-notice--danger" *ngIf="editError" role="alert">{{ editError }}</p>
+        <ion-button expand="block" (click)="saveEdit()" [disabled]="savingEdit">{{ savingEdit ? 'Saving…' : 'Save changes' }}</ion-button>
+        <ion-button expand="block" fill="clear" color="medium" (click)="cancelEdit()" [disabled]="savingEdit">Cancel</ion-button>
+      </div>
+    </ion-content>
+  </ng-template>
+</ion-modal>
 
 <ion-alert [isOpen]="confirmMarkAll" header="Mark all remaining items as bought?" [message]="'This checks every remaining item in this ' + (household ? 'shared' : 'personal') + ' shopping list. You can uncheck an item afterwards if needed.'" [buttons]="markAllAlertButtons" (didDismiss)="confirmMarkAll = false"></ion-alert>
 <ion-alert [isOpen]="confirmDeleteBought" header="Delete bought items?" [message]="'This permanently removes ' + purchasedItems.length + ' bought item' + (purchasedItems.length === 1 ? '' : 's') + ' from this ' + (household ? 'shared' : 'personal') + ' list. Unpurchased items will remain.'" [buttons]="deleteBoughtAlertButtons" (didDismiss)="confirmDeleteBought = false"></ion-alert>

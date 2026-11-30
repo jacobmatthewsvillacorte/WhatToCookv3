@@ -114,7 +114,46 @@ export class ShoppingListPage {
     });
   }
 
+  // ---- Edit an item (name, amount, unit) in a bottom sheet ----
+  editItem?: ShoppingListItem;
+  edit = { name: '', quantity: '', unit: '' };
+  savingEdit = false;
+  editError = '';
+
+  beginEdit(item: ShoppingListItem): void {
+    this.purchaseItem = undefined;
+    this.editItem = item;
+    this.edit = { name: item.ingredient_name, quantity: item.quantity ?? '', unit: item.unit ?? '' };
+    this.editError = '';
+  }
+
+  cancelEdit(): void {
+    if (this.savingEdit) return;
+    this.editItem = undefined;
+    this.editError = '';
+  }
+
+  saveEdit(): void {
+    const item = this.editItem;
+    if (!item || this.savingEdit) return;
+    const name = this.edit.name.trim(), quantity = this.edit.quantity.trim(), unit = this.edit.unit.trim();
+    if (!name) { this.editError = 'Enter an ingredient name.'; return; }
+    if (quantity !== '' && Number.isFinite(Number(quantity)) && Number(quantity) <= 0) { this.editError = 'The amount must be more than zero, or leave it empty.'; return; }
+    this.savingEdit = true;
+    this.editError = '';
+    this.api.updateShoppingItem(item.id, { ingredient_name: name, quantity: quantity || null, unit: unit || null }).subscribe({
+      next: updated => {
+        this.savingEdit = false;
+        this.items = this.items.map(current => current.id === item.id ? { ...current, ...updated } : current);
+        this.message = `${updated.ingredient_name} updated.`;
+        this.editItem = undefined;
+      },
+      error: error => { this.savingEdit = false; this.editError = apiErrorMessage(error, 'Could not save the changes. Please try again.'); },
+    });
+  }
+
   beginPurchase(item: ShoppingListItem): void {
+    this.editItem = undefined;
     this.purchaseItem = item;
     this.purchase = { ...this.emptyPurchase(), name: item.ingredient_name, quantity: item.purchase_quantity || item.quantity || '', unit: item.purchase_unit || item.unit || '' };
   }

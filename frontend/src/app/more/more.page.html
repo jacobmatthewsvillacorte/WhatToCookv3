@@ -2,6 +2,8 @@
   <main class="page wtc-tab-page more-page" id="main-content">
     <h1 class="more-title">More</h1>
 
+    <app-quick-nav class="more-quick-nav"></app-quick-nav>
+
     <a class="profile-row" routerLink="/profile">
       <span class="avatar" aria-hidden="true">{{ auth.user?.name?.slice(0, 1) || '?' }}</span>
       <span class="profile-row__text"><strong>{{ auth.user?.name }}</strong><small>{{ auth.user?.email }}</small></span>

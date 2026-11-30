@@ -343,4 +343,42 @@ class RecipeShoppingListApiTest extends TestCase
 
         $this->assertSame('a big bag', ShoppingList::value('quantity'));
     }
+
+    public function test_editing_a_list_item_updates_the_name_amount_unit_and_the_buy_suggestion(): void
+    {
+        $user = User::factory()->create();
+        $item = ShoppingList::create(['user_id' => $user->id, 'ingredient_name' => 'Rice', 'quantity' => '1', 'unit' => 'kg', 'purchase_quantity' => '1', 'purchase_unit' => 'kg', 'purchase_note' => 'old', 'is_purchased' => false]);
+
+        $response = $this->actingAs($user, 'sanctum')->putJson("/api/shopping-list/{$item->id}", ['ingredient_name' => 'brown rice', 'quantity' => '3', 'unit' => 'kg'])->assertOk();
+
+        $response->assertJsonPath('quantity', '3')->assertJsonPath('unit', 'kg');
+        $this->assertSame('3000', $item->fresh()->purchase_quantity);       // the "Buy:" line follows the edit (the service shows 3 kg as 3000 g)
+        $this->assertNotSame('old', $item->fresh()->purchase_note);
+        $this->assertSame('brown rice', mb_strtolower($item->fresh()->ingredient_name));
+    }
+
+    public function test_editing_only_the_name_leaves_the_amounts_alone(): void
+    {
+        $user = User::factory()->create();
+        $item = ShoppingList::create(['user_id' => $user->id, 'ingredient_name' => 'Rice', 'quantity' => '2', 'unit' => 'kg', 'purchase_quantity' => '2', 'purchase_unit' => 'kg', 'is_purchased' => false]);
+
+        $this->actingAs($user, 'sanctum')->putJson("/api/shopping-list/{$item->id}", ['ingredient_name' => 'Jasmine rice'])->assertOk();
+
+        $this->assertSame('2', $item->fresh()->quantity);
+        $this->assertSame('2', $item->fresh()->purchase_quantity);
+    }
+
+    public function test_clearing_the_amount_asks_to_confirm_it_and_nobody_else_can_edit_a_personal_item(): void
+    {
+        $user = User::factory()->create();
+        $other = User::factory()->create();
+        $item = ShoppingList::create(['user_id' => $user->id, 'ingredient_name' => 'Rice', 'quantity' => '2', 'unit' => 'kg', 'purchase_quantity' => '2', 'purchase_unit' => 'kg', 'is_purchased' => false]);
+
+        $this->actingAs($other, 'sanctum')->putJson("/api/shopping-list/{$item->id}", ['quantity' => '99'])->assertForbidden();
+        $this->actingAs($user, 'sanctum')->putJson("/api/shopping-list/{$item->id}", ['quantity' => null])->assertOk();
+
+        $this->assertNull($item->fresh()->quantity);
+        $this->assertNull($item->fresh()->purchase_quantity);
+        $this->assertSame('Amount to confirm', $item->fresh()->purchase_note);
+    }
 }

@@ -10,7 +10,7 @@ import { scaleQuantity } from '../shared/quantity';
 
 @Component({ selector: 'app-recipe-detail', templateUrl: './recipe-detail.page.html', styleUrls: ['./recipe-detail.page.scss'], standalone: false })
 export class RecipeDetailPage {
-  recipe?: RecipeDetail; nutrition?: RecipeNutrition; reviews: RecipeReview[] = []; servings = 2; rating = 5; reviewText = ''; favorite = false; loading = false; startingCooking = false; message = '';
+  recipe?: RecipeDetail; nutrition?: RecipeNutrition; reviews: RecipeReview[] = []; servings = 2; rating = 0; reviewText = ''; favorite = false; loading = false; startingCooking = false; message = '';
   /** Shown right under Cook now, so a failure is visible where the user tapped. */
   cookMessage = '';
   private requestedFamilyId?: number;
@@ -149,7 +149,50 @@ export class RecipeDetailPage {
       error: () => { this.startingCooking = false; this.cookMessage = 'Could not determine which pantry to cook from.'; },
     });
   }
-  submitReview(): void { if (!this.recipe) return; this.api.reviewRecipe(this.recipe.id, this.rating, this.reviewText).subscribe({ next: () => { this.reviewText = ''; this.loadReviews(this.recipe!.id); }, error: () => this.message = 'Could not save your rating.' }); }
-  private loadReviews(id: number): void { this.api.recipeReviews(id).subscribe({ next: response => this.reviews = Array.isArray(response) ? response : response.reviews, error: () => this.reviews = [] }); }
+  // ---- Star rating ----
+  savingRating = false;
+  ratingMessage = '';
+  ratingError = '';
+  readonly stars = [1, 2, 3, 4, 5];
+  get ratingCount(): number { return this.reviews.length; }
+  /** The average of everyone's ratings, to one decimal; null when nobody has rated yet. */
+  get averageRating(): number | null {
+    return this.reviews.length ? Math.round(this.reviews.reduce((sum, review) => sum + review.rating, 0) / this.reviews.length * 10) / 10 : null;
+  }
+  get myReview(): RecipeReview | undefined { const id = this.auth.user?.id; return id ? this.reviews.find(review => review.user?.id === id) : undefined; }
+  /** Shape of star number n in the average display: full, half or empty. */
+  averageStarIcon(n: number): string {
+    const average = this.averageRating ?? 0;
+    return average >= n ? 'star' : average >= n - 0.5 ? 'star-half' : 'star-outline';
+  }
+  setRating(value: number): void { this.rating = Math.min(5, Math.max(1, Math.round(value))); this.ratingMessage = ''; this.ratingError = ''; }
+  /** Arrow keys move the rating (radio-group behaviour); Home and End jump to 1 and 5. */
+  onStarKey(event: KeyboardEvent, value: number): void {
+    const next = ({ ArrowRight: value + 1, ArrowUp: value + 1, ArrowLeft: value - 1, ArrowDown: value - 1, Home: 1, End: 5 } as Record<string, number | undefined>)[event.key];
+    if (next === undefined) return;
+    event.preventDefault();
+    this.setRating(next);
+    const buttons = (event.currentTarget as HTMLElement | null)?.parentElement?.querySelectorAll('button');
+    buttons?.[this.rating - 1]?.focus();
+  }
+  submitReview(): void { if (!this.recipe || !this.rating || this.savingRating) return; this.saveRating(); }
+  private saveRating(): void {
+    const recipe = this.recipe!;
+    this.savingRating = true; this.ratingMessage = ''; this.ratingError = '';
+    this.api.reviewRecipe(recipe.id, this.rating, this.reviewText).subscribe({
+      next: () => { this.savingRating = false; this.ratingMessage = 'Your rating was saved.'; this.loadReviews(recipe.id); },
+      error: error => { this.savingRating = false; this.ratingError = apiErrorMessage(error, 'Could not save your rating. Please try again.'); },
+    });
+  }
+  private loadReviews(id: number): void {
+    this.api.recipeReviews(id).subscribe({
+      next: response => {
+        this.reviews = Array.isArray(response) ? response : response.reviews;
+        const mine = this.myReview;
+        if (mine && !this.rating) { this.rating = mine.rating; this.reviewText = mine.review ?? ''; } // show what I rated before
+      },
+      error: () => this.reviews = [],
+    });
+  }
   private loadFavorite(id: number): void { this.api.favorites().subscribe({ next: recipes => this.favorite = recipes.some(recipe => recipe.id === id), error: () => this.favorite = false }); }
 }

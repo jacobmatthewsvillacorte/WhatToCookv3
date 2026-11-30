@@ -76,7 +76,29 @@
 
       <section class="recipe-section"><div class="wtc-section-heading"><div><p class="wtc-eyebrow">Let’s cook</p><h2>Cooking steps</h2></div></div><ol class="steps-list"><li *ngFor="let step of cookingSteps; let index = index"><span>{{ index + 1 }}</span><p>{{ step }}</p></li></ol><aside *ngIf="recipe.cooking_tips" class="cooking-tip"><ion-icon name="bulb-outline" aria-hidden="true"></ion-icon><div><strong>Cook’s tip</strong><p>{{ recipe.cooking_tips }}</p></div></aside></section>
 
-      <section class="recipe-section review-section"><div class="wtc-section-heading"><div><p class="wtc-eyebrow">Share your take</p><h2>Rate this recipe</h2></div></div><ion-item><ion-select label="Rating" [(ngModel)]="rating"><ion-select-option *ngFor="let star of [5,4,3,2,1]" [value]="star">{{ star }} / 5</ion-select-option></ion-select></ion-item><ion-textarea label="Comment (optional)" labelPlacement="stacked" [(ngModel)]="reviewText"></ion-textarea><ion-button (click)="submitReview()">Save rating</ion-button><ion-list *ngIf="reviews.length" inset="true"><ion-item *ngFor="let review of reviews"><ion-label><strong>{{ review.rating }} / 5</strong><p *ngIf="review.review">{{ review.review }}</p></ion-label></ion-item></ion-list></section>
+      <section class="recipe-section review-section" aria-labelledby="rate-heading">
+        <div class="wtc-section-heading"><div><p class="wtc-eyebrow">Share your take</p><h2 id="rate-heading">Rate this recipe</h2></div></div>
+
+        <p class="rating-summary" *ngIf="averageRating !== null; else noRatings" [attr.aria-label]="averageRating + ' out of 5 stars from ' + ratingCount + (ratingCount === 1 ? ' rating' : ' ratings')">
+          <span class="stars-static" aria-hidden="true"><ion-icon *ngFor="let n of stars" [name]="averageStarIcon(n)"></ion-icon></span>
+          <strong aria-hidden="true">{{ averageRating }}</strong><span aria-hidden="true"> · {{ ratingCount }} {{ ratingCount === 1 ? 'rating' : 'ratings' }}</span>
+        </p>
+        <ng-template #noRatings><p class="rating-summary">No ratings yet. Be the first.</p></ng-template>
+
+        <div role="radiogroup" aria-labelledby="rate-heading" class="star-input">
+          <button type="button" role="radio" *ngFor="let n of stars" [attr.aria-checked]="rating === n" [attr.aria-label]="n + (n === 1 ? ' star' : ' stars')" [attr.tabindex]="(rating ? rating === n : n === 1) ? 0 : -1" (click)="setRating(n)" (keydown)="onStarKey($event, n)">
+            <ion-icon [name]="n <= rating ? 'star' : 'star-outline'" aria-hidden="true"></ion-icon>
+          </button>
+        </div>
+        <p class="rating-hint" aria-live="polite">{{ rating ? (myReview ? 'Your rating: ' : 'Selected: ') + rating + ' of 5' : 'Tap a star to rate this recipe' }}</p>
+
+        <ion-textarea label="Comment (optional)" labelPlacement="stacked" [(ngModel)]="reviewText"></ion-textarea>
+        <ion-button (click)="submitReview()" [disabled]="!rating || savingRating">{{ savingRating ? 'Saving…' : (myReview ? 'Update rating' : 'Save rating') }}</ion-button>
+        <p *ngIf="ratingMessage" class="wtc-notice wtc-notice--success list-result" role="status">{{ ratingMessage }}</p>
+        <p *ngIf="ratingError" class="wtc-notice wtc-notice--danger list-result" role="alert">{{ ratingError }}</p>
+
+        <ion-list *ngIf="reviews.length" inset="true" aria-label="Ratings and comments"><ion-item *ngFor="let review of reviews"><ion-label><strong><ion-icon name="star" aria-hidden="true" class="review-star"></ion-icon> {{ review.rating }} / 5</strong><p *ngIf="review.review">{{ review.review }}</p></ion-label></ion-item></ion-list>
+      </section>
     </ng-container>
   </main>
 </ion-content>

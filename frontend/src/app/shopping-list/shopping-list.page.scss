@@ -6,3 +6,6 @@
 @media (min-width: 52rem) { .shopping-page { max-width: 52rem; } .shopping-add-card ion-grid { max-width: 38rem; }; }
 .purchase-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--wtc-space-2); }
 @media (max-width: 30rem) { .purchase-actions { flex-direction: column; } }
+
+.edit-sheet { display: grid; gap: var(--wtc-space-3); }
+.edit-sheet h2 { margin: 0; }

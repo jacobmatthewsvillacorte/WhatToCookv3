@@ -30,7 +30,7 @@ describe('RecipeDetailPage shopping list', () => {
   ]);
 
   const build = (query: Record<string, string> = {}, activeFamily: { id: number } | null = null) => {
-    api = jasmine.createSpyObj<ApiService>('ApiService', ['recipe', 'recipeNutrition', 'recipeReviews', 'favorites', 'recipePantryCheck', 'addRecipeIngredientsToList']);
+    api = jasmine.createSpyObj<ApiService>('ApiService', ['recipe', 'recipeNutrition', 'recipeReviews', 'favorites', 'recipePantryCheck', 'addRecipeIngredientsToList', 'reviewRecipe']);
     api.recipe.and.returnValue(of(recipe));
     api.recipeNutrition.and.returnValue(throwError(() => new Error('none')));
     api.recipeReviews.and.returnValue(of([]));
@@ -224,5 +224,90 @@ describe('RecipeDetailPage shopping list', () => {
     expect(page.listError).toBe('');
     expect(page.addingToList).toBeFalse();
     expect(page.selectedNames).toEqual(['Chicken', 'Tomatoes']);          // pantry defaults again, not last visit's choices
+  });
+
+  describe('star rating', () => {
+    const review = (rating: number, userId = 99, text?: string) => ({ id: userId * 10 + rating, rating, review: text ?? null, user: { id: userId, name: 'Someone' } });
+
+    it('shows the average to one decimal with the number of ratings, or "no ratings"', () => {
+      expect(page.averageRating).toBeNull();
+      expect(page.ratingCount).toBe(0);
+
+      page.reviews = [review(5, 1), review(4, 2), review(4, 3)];
+      expect(page.averageRating).toBe(4.3);
+      expect(page.ratingCount).toBe(3);
+      expect(page.stars.map(n => page.averageStarIcon(n))).toEqual(['star', 'star', 'star', 'star', 'star-outline']);
+      page.reviews = [review(3, 1), review(4, 2)];                      // 3.5 shows four stars with the last half
+      expect(page.stars.map(n => page.averageStarIcon(n))).toEqual(['star', 'star', 'star', 'star-half', 'star-outline']);
+    });
+
+    it('shows my own earlier rating and comment when the reviews load', () => {
+      api.recipeReviews.and.returnValue(of([review(2, 99), review(5, 7, 'Lovely')]));    // I am user 7
+      page.rating = 0;
+      page.ionViewWillEnter();
+
+      expect(page.myReview?.rating).toBe(5);
+      expect(page.rating).toBe(5);
+      expect(page.reviewText).toBe('Lovely');
+    });
+
+    it('starts with nothing chosen and cannot save until a star is picked', () => {
+      expect(page.rating).toBe(0);
+      page.submitReview();
+      expect(api.reviewRecipe).not.toHaveBeenCalled();
+    });
+
+    it('picks a rating by tap and by keyboard, staying between 1 and 5', () => {
+      const key = (name: string) => ({ key: name, preventDefault: () => undefined, currentTarget: null } as unknown as KeyboardEvent);
+      page.setRating(4);
+      expect(page.rating).toBe(4);
+      page.onStarKey(key('ArrowRight'), 4);
+      expect(page.rating).toBe(5);
+      page.onStarKey(key('ArrowRight'), 5);                              // cannot go past 5
+      expect(page.rating).toBe(5);
+      page.onStarKey(key('Home'), 5);
+      expect(page.rating).toBe(1);
+      page.onStarKey(key('ArrowLeft'), 1);                               // cannot go below 1
+      expect(page.rating).toBe(1);
+      page.onStarKey(key('End'), 1);
+      expect(page.rating).toBe(5);
+      page.onStarKey(key('a'), 5);                                       // other keys do nothing
+      expect(page.rating).toBe(5);
+    });
+
+    it('saves once, confirms, and reloads the ratings', () => {
+      api.reviewRecipe.and.returnValue(of({}));
+      page.setRating(4);
+      page.reviewText = 'Good';
+
+      page.submitReview();
+
+      expect(api.reviewRecipe).toHaveBeenCalledOnceWith(9, 4, 'Good');
+      expect(page.ratingMessage).toBe('Your rating was saved.');
+      expect(page.savingRating).toBeFalse();
+      expect(api.recipeReviews).toHaveBeenCalledTimes(2);                 // loaded at open, and again after saving
+    });
+
+    it('shows an error beside the button when saving fails and lets the cook try again', () => {
+      api.reviewRecipe.and.returnValue(throwError(() => ({ status: 500 })));
+      page.setRating(3);
+
+      page.submitReview();
+
+      expect(page.ratingError).toContain('Could not save your rating');
+      expect(page.ratingMessage).toBe('');
+      expect(page.savingRating).toBeFalse();
+    });
+
+    it('cannot be double-submitted while saving', () => {
+      const pending = new Subject<unknown>();
+      api.reviewRecipe.and.returnValue(pending);
+      page.setRating(5);
+
+      page.submitReview();
+      page.submitReview();
+
+      expect(api.reviewRecipe).toHaveBeenCalledTimes(1);
+    });
   });
 });

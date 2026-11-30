@@ -91,4 +91,96 @@ describe('ShoppingListPage', () => {
     expect(add).toHaveBeenCalledTimes(1);
   });
 
+
+  describe('editing an item', () => {
+    const build = () => {
+      const editApi = jasmine.createSpyObj<ApiService>('ApiService', ['updateShoppingItem']);
+      const page = new ShoppingListPage(editApi, { user: { id: 1 } } as AuthService, {} as HouseholdContextService, {} as ExportService);
+      page.items = [item(1, false), item(2, false)];
+      return { editApi, page };
+    };
+
+    it('opens with the current name, amount and unit', () => {
+      const { page } = build();
+      page.beginEdit(page.items[0]);
+
+      expect(page.editItem?.id).toBe(1);
+      expect(page.edit).toEqual({ name: 'Item 1', quantity: '6.6', unit: 'tbsp' });
+    });
+
+    it('saves the changes, updates just that row and closes', () => {
+      const { editApi, page } = build();
+      editApi.updateShoppingItem.and.returnValue(of({ ...item(1, false), ingredient_name: 'Brown rice', quantity: '3', unit: 'kg', purchase_quantity: '3000', purchase_unit: 'g' }));
+      page.beginEdit(page.items[0]);
+      page.edit = { name: ' Brown rice ', quantity: '3', unit: 'kg' };
+
+      page.saveEdit();
+
+      expect(editApi.updateShoppingItem).toHaveBeenCalledWith(1, { ingredient_name: 'Brown rice', quantity: '3', unit: 'kg' });
+      expect(page.items[0].ingredient_name).toBe('Brown rice');
+      expect(page.items[0].purchase_quantity).toBe('3000');     // the "Buy:" line refreshes too
+      expect(page.items[1].ingredient_name).toBe('Item 2');     // the other row is untouched
+      expect(page.editItem).toBeUndefined();
+      expect(page.message).toBe('Brown rice updated.');
+    });
+
+    it('sends an empty amount as "not sure" instead of a blank string', () => {
+      const { editApi, page } = build();
+      editApi.updateShoppingItem.and.returnValue(of(item(1, false)));
+      page.beginEdit(page.items[0]);
+      page.edit = { name: 'Rice', quantity: '  ', unit: '' };
+
+      page.saveEdit();
+
+      expect(editApi.updateShoppingItem).toHaveBeenCalledWith(1, { ingredient_name: 'Rice', quantity: null, unit: null });
+    });
+
+    it('asks for a name and a sensible amount before sending anything', () => {
+      const { editApi, page } = build();
+      page.beginEdit(page.items[0]);
+
+      page.edit = { name: '   ', quantity: '1', unit: 'kg' };
+      page.saveEdit();
+      expect(page.editError).toBe('Enter an ingredient name.');
+
+      page.edit = { name: 'Rice', quantity: '-2', unit: 'kg' };
+      page.saveEdit();
+      expect(page.editError).toContain('more than zero');
+      page.edit = { name: 'Rice', quantity: '0', unit: 'kg' };
+      page.saveEdit();
+      expect(page.editError).toContain('more than zero');
+
+      expect(editApi.updateShoppingItem).not.toHaveBeenCalled();
+      expect(page.editItem).toBeDefined();                      // the sheet stays open
+    });
+
+    it('keeps the sheet open with a clear error when saving fails, and cannot be double-saved', () => {
+      const { editApi, page } = build();
+      const pending = new Subject<ShoppingListItem>();
+      editApi.updateShoppingItem.and.returnValue(pending);
+      page.beginEdit(page.items[0]);
+
+      page.saveEdit();
+      page.saveEdit();
+      expect(editApi.updateShoppingItem).toHaveBeenCalledTimes(1);
+      expect(page.savingEdit).toBeTrue();
+      page.cancelEdit();                                        // cannot be closed mid-save
+      expect(page.editItem).toBeDefined();
+
+      pending.error({ status: 500 });
+      expect(page.savingEdit).toBeFalse();
+      expect(page.editError).toContain('Could not save the changes');
+      expect(page.editItem).toBeDefined();
+      expect(page.items[0].ingredient_name).toBe('Item 1');     // nothing changed locally
+    });
+
+    it('closes the Buy review when editing starts (one sheet at a time)', () => {
+      const { page } = build();
+      page.beginPurchase(page.items[0]);
+      page.beginEdit(page.items[1]);
+
+      expect(page.purchaseItem).toBeUndefined();
+      expect(page.editItem?.id).toBe(2);
+    });
+  });
 });

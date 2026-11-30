@@ -53,9 +53,21 @@ class ShoppingListController extends Controller
         $this->rejectScopeChange($request, $shoppingList->family_id);
         $data = $this->data($request, true);
         unset($data['family_id']);
+        // Changing the amount or unit must also refresh the "Buy: ..." suggestion shown on the list, or the row keeps the old number.
+        if (array_key_exists('quantity', $data) || array_key_exists('unit', $data)) {
+            $suggestion = app(\App\Services\ShoppingQuantitySuggestionService::class)->suggest(
+                array_key_exists('quantity', $data) ? $data['quantity'] : $shoppingList->quantity,
+                array_key_exists('unit', $data) ? $data['unit'] : $shoppingList->unit,
+            );
+            $data += [
+                'purchase_quantity' => $suggestion['quantity'] === null ? null : (string) $suggestion['quantity'],
+                'purchase_unit' => $suggestion['unit'],
+                'purchase_note' => $suggestion['note'],
+            ];
+        }
         $shoppingList->update($data);
 
-        return response()->json($shoppingList);
+        return response()->json($shoppingList->fresh());
     }
 
     public function confirmPurchase(Request $request, ShoppingList $shoppingList, ConfirmedPurchaseService $purchases)

@@ -51,7 +51,7 @@ class PantryController extends Controller
         $isStaple = ! empty($data['is_staple']);
         $hasPrintedExpiry = ! empty($data['expiry_date']);
         $source = $data['purchase_source'] ?? 'unknown';
-        $estimated = $freshness->estimate($data['name'], $data['unit'] ?? null, $data['storage_type'] ?? null, $source);
+        $estimated = $freshness->estimate($data['name'], $data['unit'] ?? null, $data['storage_type'] ?? null, $source, $data['purchase_date'] ?? null);
         if ($isStaple && ! $hasPrintedExpiry) {
             // A staple ("always have") is not perishable stock: no estimated expiry, no next-day review
             // (otherwise garlic or toyo flagged as a staple shows "Expired" the day after).
@@ -145,6 +145,7 @@ class PantryController extends Controller
                 $data['unit'] ?? $item->unit,
                 $data['storage_type'] ?? $item->storage_type,
                 $data['purchase_source'] ?? $item->purchase_source ?? 'unknown',
+                $purchaseDate ?? null,
             );
             $expiryDate = $estimate['expiry_date'];
             $data['expiry_date'] = $expiryDate;
@@ -171,6 +172,7 @@ class PantryController extends Controller
         $data = $request->validate([
             'action' => ['required', Rule::in(['still_fresh', 'spoiled', 'used', 'discarded', 'undo_used'])],
             'review_date' => ['nullable', 'date'],
+            'local_date' => ['nullable', 'date_format:Y-m-d'], // the app's own "today" (the server clock is UTC)
             'used_quantity' => ['nullable', 'numeric', 'gt:0'],
             'usage_reason' => ['nullable', 'string', 'max:500'],
         ]);
@@ -197,7 +199,8 @@ class PantryController extends Controller
 
             return response()->json(['item' => $item->fresh(), 'message' => 'Last usage was undone.']);
         }
-        if ($data['action'] === 'still_fresh' && $item->expiry_date !== null && $item->expiry_date->lt(today())) {
+        $today = app(\App\Services\PantryFreshnessService::class)->referenceDate($data['local_date'] ?? null);
+        if ($data['action'] === 'still_fresh' && $item->expiry_date !== null && $item->expiry_date->lt($today)) {
             throw ValidationException::withMessages([
                 'action' => ['An expired ingredient cannot be marked as still fresh.'],
             ]);
@@ -206,7 +209,7 @@ class PantryController extends Controller
             'still_fresh' => [
                 'freshness_status' => 'fresh',
                 'freshness_condition' => 'fresh',
-                'freshness_review_date' => now()->addDay()->toDateString(),
+                'freshness_review_date' => $today->copy()->addDay()->toDateString(),
             ],
             'spoiled' => ['freshness_status' => 'spoiled'],
             'used' => ['freshness_status' => 'used'],

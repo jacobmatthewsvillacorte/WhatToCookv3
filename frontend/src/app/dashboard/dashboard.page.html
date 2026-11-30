@@ -10,6 +10,8 @@
         </ion-button>
       </header>
 
+    <app-quick-nav class="home-quick-nav"></app-quick-nav>
+
     <app-state *ngIf="loading" kind="loading" skeleton="cards" heading="Getting your kitchen ready" message="Loading your pantry and meal ideas." spinnerLabel="Loading your kitchen overview"></app-state>
 
     <app-state *ngIf="!loading && error" kind="error" heading="We couldn’t load Home" [message]="error" actionLabel="Try again" (action)="loadDashboardData()"></app-state>

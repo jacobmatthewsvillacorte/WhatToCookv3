@@ -40,7 +40,7 @@ class ConfirmedPurchaseService
         if ($printedExpiry !== null && \Carbon\Carbon::parse($printedExpiry)->startOfDay()->lt(\Carbon\Carbon::parse($purchaseDate)->startOfDay())) {
             throw ValidationException::withMessages(['expiry_date' => ['The expiry date must be on or after the purchase date.']]);
         }
-        $estimate = $this->freshness->estimate($name, $unit, $storage, $source);
+        $estimate = $this->freshness->estimate($name, $unit, $storage, $source, $purchaseDate);
         $expiry = $printedExpiry ?: $estimate['expiry_date'];
 
         // Keep lots with different expiry/source details separate so freshness
