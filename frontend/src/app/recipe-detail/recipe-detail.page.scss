@@ -46,3 +46,12 @@
 .review-section ion-textarea { margin-top: var(--wtc-space-2); }
 .review-section ion-button { justify-self: start; margin: 0; }
 @media (max-width: 36rem) { .servings-control { display: grid; } .servings-control ion-item { width: 100%; } .nutrition-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }; }
+
+.shopping-hint { margin: 0; color: var(--wtc-color-text-muted); font-size: var(--wtc-font-size-sm); }
+.shopping-tools { display: flex; gap: var(--wtc-space-2); margin: 0 calc(var(--wtc-space-2) * -1); ion-button { margin: 0; } }
+.shopping-checklist ion-item { --min-height: 3rem; }
+.ingredient-row { display: grid; gap: var(--wtc-space-1); padding: var(--wtc-space-2) 0; white-space: normal; }
+.chip-line { display: flex; flex-wrap: wrap; gap: var(--wtc-space-1); }
+.pantry-chip { height: auto; min-height: 1.5rem; padding: 0.125rem var(--wtc-space-2); line-height: 1.3; white-space: normal; text-align: left; }
+.add-to-list { margin: 0; min-height: 3.125rem; }
+.list-result { margin: 0; }

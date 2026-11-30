@@ -1,12 +1,16 @@
 import { Component, OnDestroy } from '@angular/core';
 import { Subscription } from 'rxjs';
 import { ActivatedRoute, Router } from '@angular/router';
-import { ApiService, MealPlanPreflight, RecipeIngredient } from '../services/api.service';
+import { ApiService, MealPlanIngredientCheck, MealPlanPreflight, RecipeIngredient } from '../services/api.service';
 import { AuthService } from '../services/auth.service';
 import { CookingProgressService } from '../services/cooking-progress.service';
 import { apiErrorMessage } from '../shared/errors';
 import { setFlashMessage } from '../shared/flash-message';
+import { PantryChip, pantryChip } from '../shared/pantry-chip';
 import { clockLabel, parseSteps, stepTimers } from './cooking-steps';
+
+/** One line of the "Get ready" list: the recipe ingredient plus what the pantry says about it. */
+export interface PrepRow { index: number; ingredient: RecipeIngredient; check?: MealPlanIngredientCheck; chip: PantryChip | null; notReady: boolean; alternative: boolean; }
 
 /**
  * Cook mode (2026-11-28 redo, modelled on Paprika / Samsung Food / Tasty):
@@ -23,7 +27,14 @@ import { clockLabel, parseSteps, stepTimers } from './cooking-steps';
 export class CookingPage implements OnDestroy {
   preflight?: MealPlanPreflight;
   steps: string[] = [];
+  /** Ticked = gathered. Ingredients the pantry says are ready start ticked; the cook can untick any of them. */
   ingredientChecks: boolean[] = [];
+  /** The "Get ready" rows, problem ingredients first. Built once per load. */
+  prepRows: PrepRow[] = [];
+  shoppingBusy = false;
+  shoppingAdded = false;
+  shoppingMessage = '';
+  shoppingError = '';
   stepIndex = 0;
   loading = false;
   finishing = false;
@@ -95,14 +106,84 @@ export class CookingPage implements OnDestroy {
   useFallbackImage(event: Event): void { (event.target as HTMLImageElement).src = 'assets/shapes.svg'; }
   /** Timers written in the current step, e.g. [20] for "simmer 15-20 minutes". */
   get currentStepTimers(): number[] { return stepTimers(this.currentStep); }
-  get allIngredientsChecked(): boolean { return this.ingredientChecks.length > 0 && this.ingredientChecks.every(Boolean); }
-  get checkedIngredientCount(): number { return this.ingredientChecks.filter(Boolean).length; }
+  /** Alternatives ("or use tofu") are optional extras: they never count toward "everything gathered". */
+  private get mainRows(): PrepRow[] { return this.prepRows.filter(row => !row.alternative); }
+  get allIngredientsChecked(): boolean { return this.mainRows.length > 0 && this.mainRows.every(row => this.ingredientChecks[row.index]); }
+  get checkedIngredientCount(): number { return this.mainRows.filter(row => this.ingredientChecks[row.index]).length; }
+  get mainIngredientCount(): number { return this.mainRows.length; }
+  /** Ingredients the pantry cannot cover yet: not enough, missing, or an amount that needs checking. */
+  get problemCount(): number { return this.prepRows.filter(row => row.notReady).length; }
+  /** Only shortages can be put on a shopping list ("check the amount" cannot). */
+  get hasShortages(): boolean { return this.mainRows.some(row => row.check?.status === 'low_stock' || row.check?.status === 'missing'); }
+  /** Rows the shopping list cannot take: the amount must be checked by hand. */
+  get needsReviewCount(): number { return this.mainRows.filter(row => row.check?.status === 'needs_review').length; }
+  get prepHint(): string {
+    if (!this.preflight?.ingredients.length) return 'Gather and tick off each ingredient before you start.';
+    return this.problemCount
+      ? 'Ticked items are in your pantry. Check the rest, and untick anything you cannot find.'
+      : 'Everything is in your pantry and ticked. Untick anything you cannot find.';
+  }
+
+  /** The pantry's answer for one recipe ingredient. The server builds both lists from the same recipe, so the
+   *  positions normally match; the name check makes sure we never show another ingredient's status. */
+  ingredientCheck(index: number): MealPlanIngredientCheck | undefined {
+    const preflight = this.preflight;
+    const name = preflight?.recipe.ingredients[index]?.name;
+    if (!preflight || name === undefined) return undefined;
+    const byPosition = preflight.ingredients[index];
+    return byPosition && byPosition.name === name ? byPosition : preflight.ingredients.find(check => check.name === name);
+  }
+
+  pantryChip(check?: MealPlanIngredientCheck): PantryChip | null { return pantryChip(check); }
+
+  private buildPrepRows(preflight: MealPlanPreflight): PrepRow[] {
+    const rows: PrepRow[] = preflight.recipe.ingredients.map((ingredient, index) => {
+      const alternative = !!ingredient.is_substitute;
+      const check = this.ingredientCheck(index);
+      return {
+        index, ingredient, check, alternative,
+        // An alternative is optional: it gets a plain tag, never a "missing" status.
+        chip: alternative ? { label: 'Alternative', tone: 'neutral', icon: 'swap-horizontal-outline' } : this.pantryChip(check),
+        notReady: !alternative && !!check && check.status !== 'ready',
+      };
+    });
+    // Problems first, then the rest in recipe order, alternatives last.
+    const rank = (row: PrepRow) => (row.alternative ? 2 : row.notReady ? 0 : 1);
+    return rows.sort((a, b) => rank(a) - rank(b) || a.index - b.index);
+  }
+
+  /** Puts this meal's shortages (missing and low-stock items) on the right shopping list. */
+  addShortagesToShoppingList(): void {
+    if (!this.mealPlanId || this.shoppingBusy || this.shoppingAdded) return;
+    this.shoppingBusy = true;
+    this.shoppingError = '';
+    this.api.addMealPlanShortagesToShoppingList(this.mealPlanId).subscribe({
+      next: result => {
+        this.shoppingBusy = false;
+        this.shoppingAdded = true;
+        const base = result.message || 'Added to your shopping list.';
+        const review = this.needsReviewCount;
+        this.shoppingMessage = review ? `${base} ${review} ${review === 1 ? 'item needs' : 'items need'} checking by hand.` : base;
+      },
+      error: error => { this.shoppingBusy = false; this.shoppingError = apiErrorMessage(error, 'Could not add to the shopping list. Please try again.'); },
+    });
+  }
+
   get notReadyIngredients() { return this.preflight?.ingredients_by_status.low_stock.concat(this.preflight.ingredients_by_status.missing, this.preflight.ingredients_by_status.needs_review) || []; }
   get pantryReadinessMessage(): string {
     const items = this.notReadyIngredients;
     if (!items.length) return 'All required ingredients are ready in the pantry.';
     return `Pantry check: ${items.map(item => item.status === 'needs_review' ? `${item.name} needs review` : `${item.name} ${item.status === 'low_stock' ? `needs ${item.missing_quantity ?? 'more'}` : 'is missing'}`).join('; ')}.`;
   }
+
+  /** "200 g pork" using the amount scaled to this meal's servings, the same number the pantry check uses. */
+  rowLabel(row: PrepRow): string {
+    const scaled = row.check?.required_quantity;
+    const quantity = scaled != null ? String(Math.round(scaled * 100) / 100) : row.ingredient.quantity;
+    return [quantity, row.ingredient.unit, row.ingredient.name].filter(Boolean).join(' ');
+  }
+
+  openPantry(): void { this.router.navigateByUrl('/tabs/pantry'); }
 
   ingredientLabel(ingredient: RecipeIngredient): string {
     return [ingredient.quantity, ingredient.unit, ingredient.name].filter(Boolean).join(' ');
@@ -137,7 +218,10 @@ export class CookingPage implements OnDestroy {
     if (Math.abs(dx) < 60 || (window.getSelection?.()?.toString() || '').trim()) return;
     if (dx < 0) this.next(); else this.previous();
   }
-  toggleIngredient(index: number, checked: boolean): void { this.ingredientChecks[index] = checked; }
+  /** Ticks the cook set by hand (by ingredient id, or name). Ticks the app made from the pantry are not kept: they follow the pantry. */
+  private manualTicks = new Map<number | string, boolean>();
+  private tickKey(index: number): number | string { const item = this.preflight?.recipe.ingredients[index]; return item?.id ?? item?.name ?? index; }
+  toggleIngredient(index: number, checked: boolean): void { this.ingredientChecks[index] = checked; this.manualTicks.set(this.tickKey(index), checked); }
   /** Start a countdown: from a step's detected minutes, or from the custom minutes field. Resumes when paused. */
   startTimer(minutes?: number): void {
     if (this.timerRunning) this.stopInterval();
@@ -210,9 +294,17 @@ export class CookingPage implements OnDestroy {
           this.router.navigate(['/meal-details', this.mealPlanId], { replaceUrl: true });
           return;
         }
-        this.preflight = preflight;
         this.steps = this.parseSteps(preflight.recipe.instructions);
-        this.ingredientChecks = preflight.recipe.ingredients.map(() => false);
+        if (!returning) this.manualTicks.clear();
+        this.preflight = preflight;
+        this.prepRows = this.buildPrepRows(preflight);
+        // Ingredients the pantry says are ready start ticked. A refresh keeps only what the cook ticked or unticked by hand,
+        // so an item they just added to the pantry becomes ticked, and one they removed becomes unticked.
+        this.ingredientChecks = preflight.recipe.ingredients.map((item, index) => {
+          const key = item.id ?? item.name;
+          return this.manualTicks.has(key) ? !!this.manualTicks.get(key) : !item.is_substitute && this.ingredientCheck(index)?.status === 'ready';
+        });
+        if (!returning) { this.shoppingAdded = false; this.shoppingMessage = ''; this.shoppingError = ''; }
         this.stepIndex = this.progress.load(this.auth.user!.id, this.mealPlanId!, this.steps.length).stepIndex;
         // A fresh session starts with "Get ready"; a resumed one goes straight back to its step.
         // Coming back to the same meal keeps the phase the cook was in.

@@ -484,17 +484,7 @@ class MealPlanController extends Controller
     /** Turn matcher data into the four UI states used on the meal-details page. */
     private function preflightIngredients(array $match)
     {
-        $source = $match['ingredients'] ?? $match['available_ingredients']->concat($match['missing_ingredients']);
-
-        return collect($source)->map(function (array $ingredient) {
-            $status = ($ingredient['is_staple'] ?? false)
-                ? 'ready' // staples ("always have") are ready even without a measurable quantity
-                : (($ingredient['needs_review'] ?? false) || $ingredient['required_quantity'] === null
-                    ? 'needs_review'
-                    : ($ingredient['sufficient'] ? 'ready' : ($ingredient['available'] ? 'low_stock' : 'missing')));
-
-            return $ingredient + ['status' => $status];
-        })->values();
+        return app(RecipeMatcher::class)->withStatus($match);
     }
 
     private function dinersForPlan(Request $request, MealPlan $mealPlan)

@@ -1,10 +1,11 @@
 import { Component } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
-import { ApiService, RecipeDetail, RecipeNutrition, RecipeReview } from '../services/api.service';
+import { ApiService, RecipeDetail, RecipeNutrition, RecipePantryCheck, RecipePantryRow, RecipeReview } from '../services/api.service';
 import { AuthService } from '../services/auth.service';
 import { HouseholdContextService } from '../services/household-context.service';
 import { localDateString } from '../shared/dates';
 import { apiErrorMessage } from '../shared/errors';
+import { PantryChip, pantryChip } from '../shared/pantry-chip';
 import { scaleQuantity } from '../shared/quantity';
 
 @Component({ selector: 'app-recipe-detail', templateUrl: './recipe-detail.page.html', styleUrls: ['./recipe-detail.page.scss'], standalone: false })
@@ -16,13 +17,15 @@ export class RecipeDetailPage {
   /** The list this recipe was opened from asked for the personal pantry explicitly. */
   private requestedPersonal = false;
   constructor(private api: ApiService, private route: ActivatedRoute, private router: Router, private householdContext: HouseholdContextService, private auth: AuthService) {}
-  ionViewWillEnter(): void { const id = Number(this.route.snapshot.paramMap.get('id')); const familyId = Number(this.route.snapshot.queryParamMap.get('family_id')); this.requestedFamilyId = Number.isInteger(familyId) && familyId > 0 ? familyId : undefined; this.requestedPersonal = this.route.snapshot.queryParamMap.get('personal') === '1'; this.startingCooking = false; this.cookMessage = ''; if (!Number.isInteger(id) || id < 1) { this.router.navigateByUrl('/tabs/recipes', { replaceUrl: true }); return; } this.load(id); }
-  load(id: number): void { this.loading = true; this.message = ''; this.api.recipe(id).subscribe({ next: recipe => { this.recipe = recipe; this.servings = recipe.servings || 2; this.loading = false; this.loadReviews(id); this.loadFavorite(id); this.api.recipeNutrition(id).subscribe({ next: nutrition => this.nutrition = nutrition, error: () => this.nutrition = undefined }); }, error: () => { this.loading = false; this.message = 'Could not load this recipe.'; } }); }
+  ionViewWillEnter(): void { const id = Number(this.route.snapshot.paramMap.get('id')); const familyId = Number(this.route.snapshot.queryParamMap.get('family_id')); this.requestedFamilyId = Number.isInteger(familyId) && familyId > 0 ? familyId : undefined; this.requestedPersonal = this.route.snapshot.queryParamMap.get('personal') === '1'; this.startingCooking = false; this.cookMessage = ''; this.resetShopping(); if (!Number.isInteger(id) || id < 1) { this.router.navigateByUrl('/tabs/recipes', { replaceUrl: true }); return; } this.load(id); }
+  load(id: number): void { this.loading = true; this.message = ''; this.api.recipe(id).subscribe({ next: recipe => { this.recipe = recipe; this.servings = recipe.servings || 1; this.loading = false; this.loadReviews(id); this.loadFavorite(id); this.api.recipeNutrition(id).subscribe({ next: nutrition => this.nutrition = nutrition, error: () => this.nutrition = undefined }); this.loadPantryCheck(); }, error: () => { this.loading = false; this.message = 'Could not load this recipe.'; } }); }
   /** Scaled to the chosen servings; handles "1/2" and "1 1/2" (Number() made those NaN, so they never scaled). */
-  ingredientQuantity(quantity?: string): string { return scaleQuantity(quantity, (Number(this.servings) || 1) / (this.recipe?.servings || 2)); }
+  ingredientQuantity(quantity?: string): string { return scaleQuantity(quantity, this.effectiveServings / Math.max(1, this.recipe?.servings || 1)); }
+  /** The servings used for amounts, the pantry check and the shopping list: a whole number of at least 1 (the server's rule too). */
+  get effectiveServings(): number { return Math.max(1, Math.round(Number(this.servings) || this.recipe?.servings || 1)); }
   nutritionForSelectedServings(nutrient: string): number {
     if (!this.nutrition) return 0;
-    return Math.round((this.nutrition.per_serving[nutrient] || 0) * this.servings * 100) / 100;
+    return Math.round((this.nutrition.per_serving[nutrient] || 0) * this.effectiveServings * 100) / 100;
   }
   get cookingSteps(): string[] { return (this.recipe?.instructions || '').split(/\r?\n/).map(step => step.trim()).filter(Boolean); }
   get totalTime(): number { return (this.recipe?.prep_time || 0) + (this.recipe?.cook_time || 0); }
@@ -40,6 +43,91 @@ export class RecipeDetailPage {
       error: () => { this.message = 'Could not update favorites.'; this.savingFavorite = false; },
     });
   }
+  /** Nothing from a previous visit (messages, ticks, a half-finished check) may show on this one. */
+  private resetShopping(): void {
+    clearTimeout(this.servingsTimer);
+    this.pantryRequest++;
+    this.pantry = undefined; this.selected = {}; this.touched.clear();
+    this.listMessage = ''; this.listError = ''; this.addingToList = false;
+  }
+  /** Leaving cancels a pending servings re-check and ignores any answer still on its way. */
+  ionViewWillLeave(): void { clearTimeout(this.servingsTimer); this.pantryRequest++; }
+
+  // ---- Shopping list: choose ingredients, scaled to the servings, and add them to the personal or household list ----
+  pantry?: RecipePantryCheck;
+  /** Which ingredients are ticked (by name). Starts with whatever still needs buying. */
+  selected: Record<string, boolean> = {};
+  addingToList = false;
+  listMessage = '';
+  listError = '';
+  /** Which list the items go to; known once the household has been looked up. */
+  shoppingFamilyId?: number;
+  private touched = new Set<string>();
+  private servingsTimer?: ReturnType<typeof setTimeout>;
+  private pantryRequest = 0;
+
+  /** The pantry's view of the recipe at the chosen servings and in the right pantry (personal or household). */
+  loadPantryCheck(): void {
+    const recipe = this.recipe, userId = this.auth.user?.id;
+    if (!recipe || !userId) return;
+    const request = ++this.pantryRequest;
+    this.householdContext.refresh(userId).subscribe({
+      next: context => {
+        this.shoppingFamilyId = this.requestedFamilyId ?? (this.requestedPersonal ? undefined : context.activeFamily?.id);
+        this.api.recipePantryCheck(recipe.id, this.effectiveServings, this.shoppingFamilyId).subscribe({
+          next: check => { if (request === this.pantryRequest) this.applyPantryCheck(check); },
+          error: () => { if (request === this.pantryRequest) this.pantry = undefined; }, // the plain ingredient list still works
+        });
+      },
+      error: () => { if (request === this.pantryRequest) this.pantry = undefined; },
+    });
+  }
+
+  private applyPantryCheck(check: RecipePantryCheck): void {
+    this.pantry = check;
+    const next: Record<string, boolean> = {};
+    for (const row of check.ingredients) {
+      // Keep what the cook ticked or unticked by hand; otherwise tick what still needs buying and is not already on the list.
+      next[row.name] = this.touched.has(row.name) ? !!this.selected[row.name] : this.needsBuying(row) && !row.on_list;
+    }
+    this.selected = next;
+  }
+
+  private needsBuying(row: RecipePantryRow): boolean { return row.status === 'low_stock' || row.status === 'missing'; }
+
+  /** The servings box changed: look again after the typing settles (the amounts and the pantry check depend on it). */
+  onServingsChange(): void {
+    clearTimeout(this.servingsTimer);
+    this.servingsTimer = setTimeout(() => this.loadPantryCheck(), 500);
+  }
+
+  toggleIngredient(name: string, checked: boolean): void { this.touched.add(name); this.selected[name] = checked; this.listMessage = ''; this.listError = ''; }
+  selectAllIngredients(checked: boolean): void { (this.pantry?.ingredients || []).forEach(row => { this.touched.add(row.name); this.selected[row.name] = checked; }); }
+  get selectedNames(): string[] { return (this.pantry?.ingredients || []).filter(row => this.selected[row.name]).map(row => row.name); }
+  get shoppingTarget(): string { return this.shoppingFamilyId ? 'your household list' : 'your personal list'; }
+  chipFor(row: RecipePantryRow): PantryChip | null { return pantryChip(row); }
+  /** "Already on your list: 3 kg" (the amount already there is added to, never replaced). */
+  onListLabel(row: RecipePantryRow): string { return row.list_quantity ? `Already on your list: ${[row.list_quantity, row.unit].filter(Boolean).join(' ')}` : 'Already on your list'; }
+  /** "1 1/2 cup rice" at the chosen servings (same scaling as the plain list). */
+  rowLabel(row: RecipePantryRow): string {
+    return [this.ingredientQuantity(row.quantity ?? undefined), row.unit ?? '', row.name].filter(Boolean).join(' ').replace(/\s+/g, ' ');
+  }
+
+  addSelectedToList(): void {
+    const recipe = this.recipe, names = this.selectedNames;
+    if (!recipe || !names.length || this.addingToList) return;
+    this.addingToList = true; this.listMessage = ''; this.listError = '';
+    this.api.addRecipeIngredientsToList(recipe.id, { names, servings: this.effectiveServings, familyId: this.shoppingFamilyId }).subscribe({
+      next: result => {
+        this.addingToList = false;
+        this.listMessage = result.message || 'Added to your shopping list.';
+        names.forEach(name => this.touched.delete(name)); // they are on the list now: the next check marks them "Already on your list"
+        this.loadPantryCheck();
+      },
+      error: error => { this.addingToList = false; this.listError = apiErrorMessage(error, 'Could not add to the shopping list. Please try again.'); },
+    });
+  }
+
   cookNow(): void {
     if (!this.recipe || this.startingCooking) return;
     const userId = this.auth.user?.id;

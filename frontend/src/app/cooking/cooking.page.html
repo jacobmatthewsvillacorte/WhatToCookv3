@@ -25,18 +25,34 @@
 
       <!-- iOS-style segmented control (native buttons: Ionic's Android segment kept tab height/underline). -->
       <div class="phase-switch" role="tablist" aria-label="Cooking phase">
-        <button type="button" role="tab" [class.is-active]="phase === 'prep'" [attr.aria-selected]="phase === 'prep'" (click)="setPhase('prep')">1 · Get ready <span class="count">{{ checkedIngredientCount }}/{{ preflight.recipe.ingredients.length }}</span></button>
+        <button type="button" role="tab" [class.is-active]="phase === 'prep'" [attr.aria-selected]="phase === 'prep'" (click)="setPhase('prep')" [attr.aria-label]="'Get ready, ' + checkedIngredientCount + ' of ' + mainIngredientCount + ' ingredients ticked'">1 · Get ready <span class="count" aria-hidden="true">{{ checkedIngredientCount }}/{{ mainIngredientCount }}</span></button>
         <button type="button" role="tab" [class.is-active]="phase === 'cook'" [attr.aria-selected]="phase === 'cook'" (click)="setPhase('cook')">2 · Cook</button>
       </div>
 
       <!-- 1 · Get ready: gather everything before the heat is on. -->
       <section class="prep" *ngIf="phase === 'prep'" aria-labelledby="prep-heading">
         <h2 id="prep-heading" class="wtc-visually-hidden">Ingredients</h2>
-        <p class="hint">Gather and tick off each ingredient before you start.</p>
+        <p class="hint">{{ prepHint }}</p>
+
+        <section class="wtc-notice wtc-notice--warning shortage-notice" *ngIf="problemCount" role="status" aria-labelledby="shortage-title">
+          <p id="shortage-title"><strong>{{ problemCount }} {{ problemCount === 1 ? 'thing' : 'things' }} to sort out before you start.</strong> They are listed first.</p>
+          <div class="shortage-actions">
+            <ion-button *ngIf="hasShortages && !shoppingAdded" size="small" fill="outline" (click)="addShortagesToShoppingList()" [disabled]="shoppingBusy">
+              <ion-icon slot="start" name="cart-outline" aria-hidden="true"></ion-icon>{{ shoppingBusy ? 'Adding…' : 'Add missing to shopping list' }}
+            </ion-button>
+            <ion-button size="small" fill="clear" (click)="openPantry()"><ion-icon slot="start" name="file-tray-full-outline" aria-hidden="true"></ion-icon>Open pantry</ion-button>
+          </div>
+          <p class="shortage-result" *ngIf="shoppingAdded" role="status"><ion-icon name="checkmark-circle" aria-hidden="true"></ion-icon>{{ shoppingMessage }}</p>
+          <p class="shortage-result shortage-result--error" *ngIf="shoppingError" role="alert">{{ shoppingError }}</p>
+        </section>
+
         <ion-list class="checklist" lines="full" inset="true">
-          <ion-item *ngFor="let ingredient of preflight.recipe.ingredients; let index = index" [class.ingredient--checked]="ingredientChecks[index]">
-            <ion-checkbox slot="start" [checked]="ingredientChecks[index]" (ionChange)="toggleIngredient(index, $event.detail.checked)" [aria-label]="ingredientLabel(ingredient)"></ion-checkbox>
-            <ion-label>{{ ingredientLabel(ingredient) }}</ion-label>
+          <ion-item *ngFor="let row of prepRows" [class.ingredient--checked]="ingredientChecks[row.index]">
+            <ion-checkbox slot="start" [checked]="ingredientChecks[row.index]" (ionChange)="toggleIngredient(row.index, $event.detail.checked)" [aria-label]="rowLabel(row) + (row.chip ? ', ' + row.chip.label : '')"></ion-checkbox>
+            <ion-label class="ingredient-row">
+              <span class="ingredient-name">{{ rowLabel(row) }}</span>
+              <span *ngIf="row.chip" class="wtc-status-chip pantry-chip" [ngClass]="'wtc-status-chip--' + row.chip.tone"><ion-icon [name]="row.chip.icon" aria-hidden="true"></ion-icon>{{ row.chip.label }}</span>
+            </ion-label>
           </ion-item>
         </ion-list>
         <ion-button expand="block" class="start-cooking" (click)="startCooking()" [disabled]="!steps.length">

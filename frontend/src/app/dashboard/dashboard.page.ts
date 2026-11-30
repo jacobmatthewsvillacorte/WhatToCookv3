@@ -204,6 +204,8 @@ export class DashboardPage implements OnDestroy {
   /** Recipes whose missing ingredients were just added to the grocery list (button turns into a confirmation). */
   addedToList = new Set<number>();
   addingToList?: number;
+  /** What the server said it did (so "already on the list" is reported honestly). */
+  addedMessage = '';
   addMissingToList(event: Event, item: Recommendation): void {
     event.preventDefault();
     event.stopPropagation();
@@ -211,7 +213,7 @@ export class DashboardPage implements OnDestroy {
     this.addingToList = item.recipe.id;
     this.cookError = undefined;
     this.api.addMissingToList(item.recipe.id, this.activeFamily?.id).subscribe({
-      next: () => { this.addingToList = undefined; this.addedToList = new Set(this.addedToList).add(item.recipe.id); },
+      next: result => { this.addingToList = undefined; this.addedToList = new Set(this.addedToList).add(item.recipe.id); this.addedMessage = result.message || 'Missing ingredients added to your grocery list.'; },
       error: error => { this.addingToList = undefined; this.cookError = { recipeId: item.recipe.id, message: apiErrorMessage(error, 'Could not add to the grocery list.') }; },
     });
   }

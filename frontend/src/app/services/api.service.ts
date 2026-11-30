@@ -5,7 +5,7 @@ import { Capacitor } from '@capacitor/core';
 import { environment } from '../../environments/environment';
 import { localDateString } from '../shared/dates';
 import {
-  PantryItem, PackageItem, Family, RecipeIngredient, RecipeSummary, Recommendation, RecommendationsResponse, MealTag, RecipeSearchResponse, RecipeDetail, RecipeNutrition, Profile, HouseholdProfile, FamilyInvitation, CatalogIngredient, PantryInputCandidate, PantryInputResult, ChildMealPlan, MealPlan, MealPlanPayload, MealPlanBatch, MealPlanBatchGenerationPayload, MealPlanBatchMealPayload, MealPlanIngredientStatus, MealPlanBatchSummary, PersonalMealConflict, MealPlanBatchResponse, PurchasedPlanIngredient, MealPlanIngredientCheck, MealPlanPreflight, ShoppingListItem, ConfirmedPurchase, MealHistoryItem, RecipeReview
+  RecipePantryCheck, PantryItem, PackageItem, Family, RecipeIngredient, RecipeSummary, Recommendation, RecommendationsResponse, MealTag, RecipeSearchResponse, RecipeDetail, RecipeNutrition, Profile, HouseholdProfile, FamilyInvitation, CatalogIngredient, PantryInputCandidate, PantryInputResult, ChildMealPlan, MealPlan, MealPlanPayload, MealPlanBatch, MealPlanBatchGenerationPayload, MealPlanBatchMealPayload, MealPlanIngredientStatus, MealPlanBatchSummary, PersonalMealConflict, MealPlanBatchResponse, PurchasedPlanIngredient, MealPlanIngredientCheck, MealPlanPreflight, ShoppingListItem, ConfirmedPurchase, MealHistoryItem, RecipeReview
 } from './api.models';
 
 export * from './api.models';
@@ -88,7 +88,17 @@ export class ApiService {
   recipe(recipeId: number): Observable<RecipeDetail> { return this.http.get<RecipeDetail>(`${this.baseUrl}/recipes/${recipeId}`, this.options()); }
   uploadRecipeImage(recipeId: number, image: File): Observable<RecipeDetail> { const data = new FormData(); data.append('image', image); return this.http.post<RecipeDetail>(`${this.baseUrl}/recipes/${recipeId}/image`, data, this.options()); }
   recipeNutrition(recipeId: number): Observable<RecipeNutrition> { return this.http.get<RecipeNutrition>(`${this.baseUrl}/recipes/${recipeId}/nutrition`, this.options()); }
-  addMissingToList(recipeId: number, familyId?: number): Observable<unknown> { return this.http.post(`${this.baseUrl}/recipes/${recipeId}/shopping-list`, familyId ? { family_id: familyId } : {}, this.options()); }
+  /** What the pantry says about each ingredient of a recipe at these servings (household pantry when familyId is given). */
+  recipePantryCheck(recipeId: number, servings: number, familyId?: number): Observable<RecipePantryCheck> {
+    const params: Record<string, string> = { servings: String(servings) };
+    if (familyId) params['family_id'] = String(familyId);
+    return this.http.get<RecipePantryCheck>(`${this.baseUrl}/recipes/${recipeId}/pantry-check`, { ...this.options(), params });
+  }
+  /** Adds exactly these ingredients (scaled to the servings) to the personal or household shopping list. */
+  addRecipeIngredientsToList(recipeId: number, options: { names: string[]; servings: number; familyId?: number }): Observable<{ items: ShoppingListItem[]; message: string }> {
+    return this.http.post<{ items: ShoppingListItem[]; message: string }>(`${this.baseUrl}/recipes/${recipeId}/shopping-list`, { names: options.names, servings: options.servings, ...(options.familyId ? { family_id: options.familyId } : {}) }, this.options());
+  }
+  addMissingToList(recipeId: number, familyId?: number): Observable<{ items: ShoppingListItem[]; message: string; added?: number; already_on_list?: number }> { return this.http.post<{ items: ShoppingListItem[]; message: string; added?: number; already_on_list?: number }>(`${this.baseUrl}/recipes/${recipeId}/shopping-list`, familyId ? { family_id: familyId } : {}, this.options()); }
   mealPlans(familyId?: number, startDate?: string, endDate?: string): Observable<MealPlan[]> { const params: Record<string, string> = {}; if (familyId) params['family_id'] = String(familyId); if (startDate) params['start_date'] = startDate; if (endDate) params['end_date'] = endDate; return this.http.get<MealPlan[]>(`${this.baseUrl}/meal-plans`, { ...this.options(), params }); }
   createMealPlan(plan: MealPlanPayload): Observable<MealPlan> { return this.http.post<MealPlan>(`${this.baseUrl}/meal-plans`, plan, this.options()); }
   updateMealPlan(planId: number, plan: Partial<MealPlanPayload>): Observable<MealPlan> { return this.http.put<MealPlan>(`${this.baseUrl}/meal-plans/${planId}`, plan, this.options()); }

@@ -110,22 +110,168 @@ class ShoppingListController extends Controller
         ]);
     }
 
+    /**
+     * What the pantry says about each ingredient of a recipe, scaled to the servings being cooked, plus whether
+     * the item is already on the open shopping list (so the app does not offer to add it twice).
+     */
+    public function pantryCheck(Request $request, Recipe $recipe, RecipeMatcher $matcher)
+    {
+        $data = $request->validate(['family_id' => 'nullable|integer|exists:families,id', 'servings' => 'nullable|integer|min:1|max:100']);
+        $familyId = $data['family_id'] ?? null;
+        $this->canUseFamily($request, $familyId);
+
+        $servings = isset($data['servings']) ? (int) $data['servings'] : null;
+        $rows = $this->statusRows($request, $recipe, $matcher, $familyId, $servings);
+        // Same key the list merges on (name ignoring case + unit), with the amount already there.
+        $listKey = fn (?string $name, ?string $unit) => $this->listKey($name, $unit);
+        $onList = [];
+        foreach ($this->openListQuery($request, $familyId)->get(['ingredient_name', 'quantity', 'unit']) as $item) {
+            $key = $listKey($item->ingredient_name, $item->unit);
+            $onList[$key] = is_numeric($item->quantity) && is_numeric($onList[$key] ?? 0)
+                ? (float) ($onList[$key] ?? 0) + (float) $item->quantity
+                : ($onList[$key] ?? $item->quantity);
+        }
+
+        return response()->json([
+            'scope' => $familyId ? 'family' : 'personal',
+            'servings' => $servings ?? $recipe->servings,
+            'ingredients' => $rows->map(fn (array $row) => [
+                'name' => $row['name'],
+                'quantity' => $row['quantity'],
+                'required_quantity' => $row['required_quantity'],
+                'unit' => $row['unit'],
+                'status' => $row['status'],
+                'pantry_quantity' => $row['pantry_quantity'],
+                'missing_quantity' => $row['missing_quantity'],
+                'is_staple' => (bool) ($row['is_staple'] ?? false),
+                'on_list' => array_key_exists($listKey($row['name'], $row['unit']), $onList),
+                'list_quantity' => ($onList[$listKey($row['name'], $row['unit'])] ?? null) === null ? null : (string) $onList[$listKey($row['name'], $row['unit'])],
+            ])->values(),
+        ]);
+    }
+
+    /**
+     * Adds a recipe's ingredients to the personal or household shopping list.
+     * Without 'names' it adds what the pantry cannot cover (as before); with 'names' it adds exactly those
+     * ingredients. 'servings' scales the amounts to the meal being cooked.
+     */
     public function generate(Request $request, Recipe $recipe, RecipeMatcher $matcher, ShoppingListAggregationService $shopping)
     {
-        $familyId = $request->validate(['family_id' => 'nullable|integer|exists:families,id'])['family_id'] ?? null;
+        $data = $request->validate([
+            'family_id' => 'nullable|integer|exists:families,id',
+            'servings' => 'nullable|integer|min:1|max:100',
+            'names' => 'nullable|array|max:100',
+            'names.*' => 'string|max:255',
+        ]);
+        $familyId = $data['family_id'] ?? null;
         $this->canUseFamily($request, $familyId);
+
+        $rows = $this->statusRows($request, $recipe, $matcher, $familyId, isset($data['servings']) ? (int) $data['servings'] : null);
+        if (array_key_exists('names', $data)) {
+            $wanted = collect($data['names'])->map(fn ($name) => mb_strtolower(trim($name)))->all();
+            $selected = $rows->filter(fn (array $row) => in_array(mb_strtolower(trim($row['name'])), $wanted, true));
+        } else {
+            // Add only what the list does not already cover: nothing if it has enough, the difference if it has some.
+            $open = $this->openListQuantities($request, $familyId);
+            $needed = $rows->whereIn('status', ['low_stock', 'missing']);
+            $selected = $needed->filter(function (array $row) use ($open, &$overrides) {
+                $key = $this->listKey($row['name'], $row['unit'] ?? null);
+                if (! array_key_exists($key, $open)) {
+                    return true;
+                }
+                $want = $this->wantedQuantity($row);
+                $have = $open[$key];
+                if (is_numeric($want) && $have !== null && (float) $want > $have + 0.0005) {
+                    $overrides[$key] = round((float) $want - $have, 3);
+
+                    return true;
+                }
+
+                return false;
+            });
+            $alreadyThere = $needed->count() - $selected->count();
+        }
+
+        $created = $selected->map(function (array $row) use ($request, $familyId, $shopping, &$overrides) {
+            $quantity = $overrides[$this->listKey($row['name'], $row['unit'] ?? null)] ?? $this->wantedQuantity($row);
+
+            return $shopping->add($request->user()->id, $familyId, $row['name'], $quantity, $row['unit'] ?? null);
+        });
+
+        $count = $created->pluck('id')->unique()->count();
+        $listName = $familyId ? 'household' : 'personal';
+        if (array_key_exists('names', $data)) {
+            $message = $count === 0 ? 'Nothing was added.' : 'Added '.$count.($count === 1 ? ' item' : ' items').' to your '.$listName.' shopping list.';
+        } elseif ($count > 0) {
+            $message = 'Added '.$count.($count === 1 ? ' missing item' : ' missing items').' to your '.$listName.' shopping list.'
+                .(($alreadyThere ?? 0) > 0 ? ' '.$alreadyThere.' already on the list.' : '');
+        } else {
+            $message = ($alreadyThere ?? 0) > 0 ? 'Everything missing is already on your '.$listName.' shopping list.' : 'Nothing is missing. Your pantry covers this recipe.';
+        }
+
+        return response()->json(['items' => $created->values(), 'message' => $message, 'added' => $count, 'already_on_list' => $alreadyThere ?? 0], 201);
+    }
+
+    /** Ingredient rows with pantry status. Alternatives ("or use tofu") are optional extras, never shopped for. */
+    private function statusRows(Request $request, Recipe $recipe, RecipeMatcher $matcher, ?int $familyId, int|float|null $servings)
+    {
         $pantry = PantryItem::where(fn ($query) => $familyId === null
             ? $query->where('user_id', $request->user()->id)->whereNull('family_id')
             : $query->where('family_id', $familyId))
             ->whereIn('freshness_status', ['fresh', 'review'])
             ->get();
-        $match = $matcher->match($recipe->load('ingredients'), $pantry);
-        $created = collect($match['missing_ingredients'])->map(function ($ingredient) use ($request, $familyId, $shopping) {
-            $quantity = $ingredient['missing_quantity'] ?? $ingredient['quantity'];
-            return $shopping->add($request->user()->id, $familyId, $ingredient['name'], $quantity, $ingredient['unit'] ?? null);
-        });
+        $recipe->load('ingredients');
 
-        return response()->json(['items' => $created->values(), 'message' => 'Missing ingredients added to your shopping list.'], 201);
+        return $matcher->withStatus($matcher->match($recipe, $pantry, $servings));
+    }
+
+    /** A low-stock item only needs the shortfall; anything else is wanted in the full (scaled) amount. */
+    private function wantedQuantity(array $row): mixed
+    {
+        return $row['status'] === 'low_stock'
+            ? ($row['missing_quantity'] ?? $row['required_quantity'] ?? $row['quantity'])
+            : ($row['required_quantity'] ?? $row['quantity']);
+    }
+
+    /** @return array<string, float|null> amount already on the open list per key (null when it is not a number) */
+    private function openListQuantities(Request $request, ?int $familyId): array
+    {
+        $amounts = [];
+        foreach ($this->openListQuery($request, $familyId)->get(['ingredient_name', 'quantity', 'unit']) as $item) {
+            $key = $this->listKey($item->ingredient_name, $item->unit);
+            if (! is_numeric($item->quantity) || (array_key_exists($key, $amounts) && $amounts[$key] === null)) {
+                $amounts[$key] = null;
+            } else {
+                $amounts[$key] = ($amounts[$key] ?? 0.0) + (float) $item->quantity;
+            }
+        }
+
+        return $amounts;
+    }
+
+    /** The key the list merges on: name ignoring case, plus unit. */
+    private function listKey(?string $name, ?string $unit): string
+    {
+        return mb_strtolower(trim((string) $name)).'|'.mb_strtolower(trim((string) $unit));
+    }
+
+    /** @return array<string, true> keys of the open (unpurchased) rows on the list in view */
+    private function openListKeys(Request $request, ?int $familyId): array
+    {
+        $keys = [];
+        foreach ($this->openListQuery($request, $familyId)->get(['ingredient_name', 'unit']) as $item) {
+            $keys[$this->listKey($item->ingredient_name, $item->unit)] = true;
+        }
+
+        return $keys;
+    }
+
+    /** Unpurchased items on the list in view: personal, or one household's. */
+    private function openListQuery(Request $request, ?int $familyId)
+    {
+        return ShoppingList::where('is_purchased', false)->where(fn ($query) => $familyId === null
+            ? $query->where('user_id', $request->user()->id)->whereNull('family_id')
+            : $query->where('family_id', $familyId));
     }
 
     private function data(Request $request, bool $partial = false): array

@@ -1,5 +1,5 @@
 import { ActivatedRoute, Router } from '@angular/router';
-import { of, Subject } from 'rxjs';
+import { of, Subject, throwError } from 'rxjs';
 import { AuthService } from '../services/auth.service';
 import { ApiService, MealPlanPreflight } from '../services/api.service';
 import { CookingProgressService } from '../services/cooking-progress.service';
@@ -19,7 +19,7 @@ describe('CookingPage', () => {
   };
 
   beforeEach(() => {
-    api = jasmine.createSpyObj<ApiService>('ApiService', ['mealPlanPreflight', 'cookMealPlan', 'completeMealPlanWithoutDeduction']);
+    api = jasmine.createSpyObj<ApiService>('ApiService', ['mealPlanPreflight', 'cookMealPlan', 'completeMealPlanWithoutDeduction', 'addMealPlanShortagesToShoppingList']);
     router = jasmine.createSpyObj<Router>('Router', ['navigate', 'navigateByUrl']);
     progress = jasmine.createSpyObj<CookingProgressService>('CookingProgressService', ['load', 'save', 'clear']);
     progress.load.and.returnValue({ stepIndex: 0 });
@@ -162,4 +162,178 @@ describe('CookingPage', () => {
     expect(component.preflight).toBeUndefined();
   });
 
+
+  // ---- Get ready list uses the pantry check --------------------------------------------------------------
+  const pantryPlan = (overrides: Partial<MealPlanPreflight> = {}, order: number[] = [0, 1, 2, 3, 4]): MealPlanPreflight => {
+    const recipeIngredients = [
+      { id: 1, name: 'mung beans', quantity: '1', unit: 'cup', substitutes: [] },
+      { id: 2, name: 'pork', quantity: '200', unit: 'g', substitutes: [] },
+      { id: 3, name: 'tomato', quantity: '1', unit: 'pc', substitutes: [] },
+      { id: 4, name: 'salt', quantity: '', unit: '', substitutes: [] },
+      { id: 5, name: 'tofu', quantity: '100', unit: 'g', substitutes: [], is_substitute: true },
+    ];
+    const checks = [
+      { name: 'mung beans', required_quantity: 1, unit: 'cup', available: true, sufficient: true, pantry_quantity: 2, missing_quantity: 0, status: 'ready' as const },
+      { name: 'pork', required_quantity: 250, unit: 'g', available: true, sufficient: false, pantry_quantity: 100, missing_quantity: 150, status: 'low_stock' as const },
+      { name: 'tomato', required_quantity: 1, unit: 'pc', available: false, sufficient: false, pantry_quantity: null, missing_quantity: 1, status: 'missing' as const },
+      { name: 'salt', required_quantity: null, unit: '', available: false, sufficient: true, is_staple: true, status: 'ready' as const },
+      { name: 'tofu', required_quantity: 100, unit: 'g', available: false, sufficient: false, status: 'missing' as const },
+    ];
+    const recipeOrdered = order.map(i => recipeIngredients[i]);
+    const checksOrdered = order.map(i => checks[i]);
+    const by = (status: string) => checksOrdered.filter(check => check.status === status);
+    return {
+      ...preflight,
+      can_cook_from_pantry: false,
+      recipe: { ...preflight.recipe, ingredients: recipeOrdered },
+      ingredients: checksOrdered,
+      ingredients_by_status: { ready: by('ready'), low_stock: by('low_stock'), missing: by('missing'), needs_review: by('needs_review') },
+      ...overrides,
+    } as MealPlanPreflight;
+  };
+
+  it('tags every ingredient with what the pantry says, in words', () => {
+    api.mealPlanPreflight.and.returnValue(of(pantryPlan()));
+    component.ionViewWillEnter();
+    const chip = (name: string) => component.prepRows.find(row => row.ingredient.name === name)?.chip;
+
+    expect(chip('mung beans')).toEqual(jasmine.objectContaining({ label: 'In your pantry', tone: 'success' }));
+    expect(chip('pork')).toEqual(jasmine.objectContaining({ label: 'Low: need 150 g more', tone: 'warning' }));
+    expect(chip('tomato')).toEqual(jasmine.objectContaining({ label: 'Not in your pantry', tone: 'danger' }));
+    expect(chip('salt')).toEqual(jasmine.objectContaining({ label: 'Always have', tone: 'neutral' }));
+    expect(chip('tofu')).toEqual(jasmine.objectContaining({ label: 'Alternative', tone: 'neutral' }));
+  });
+
+  it('says "check the amount" when the pantry cannot compare the units', () => {
+    const plan = pantryPlan();
+    plan.ingredients[1] = { ...plan.ingredients[1], status: 'needs_review' };
+    api.mealPlanPreflight.and.returnValue(of(plan));
+    component.ionViewWillEnter();
+
+    expect(component.prepRows.find(row => row.ingredient.name === 'pork')?.chip?.label).toBe('Check the amount');
+    expect(component.needsReviewCount).toBe(1);
+  });
+
+  it('lists problems first, alternatives last, and ticking still maps to the right ingredient', () => {
+    api.mealPlanPreflight.and.returnValue(of(pantryPlan()));
+    component.ionViewWillEnter();
+
+    expect(component.prepRows.map(row => row.ingredient.name)).toEqual(['pork', 'tomato', 'mung beans', 'salt', 'tofu']);
+    const tomato = component.prepRows.find(row => row.ingredient.name === 'tomato')!;
+    component.toggleIngredient(tomato.index, true);
+    expect(component.ingredientChecks[2]).toBeTrue();              // tomato is index 2 in the recipe
+    expect(component.prepRows.map(row => row.ingredient.name)[1]).toBe('tomato'); // and the list does not jump around
+  });
+
+  it('pre-ticks what the pantry has, counts only real ingredients, and offers a way to sort out the rest', () => {
+    api.mealPlanPreflight.and.returnValue(of(pantryPlan()));
+    component.ionViewWillEnter();
+
+    expect(component.ingredientChecks).toEqual([true, false, false, true, false]); // beans + salt ticked; tofu (alternative) never
+    expect(component.checkedIngredientCount).toBe(2);
+    expect(component.mainIngredientCount).toBe(4);                   // the alternative is not counted
+    expect(component.problemCount).toBe(2);                          // pork + tomato, not the alternative
+    expect(component.hasShortages).toBeTrue();
+    expect(component.allIngredientsChecked).toBeFalse();
+    expect(component.prepHint).toContain('Ticked items are in your pantry');
+  });
+
+  it('starts everything ticked, with no warning, when the pantry covers the whole recipe', () => {
+    const plan = pantryPlan({ can_cook_from_pantry: true });
+    plan.ingredients = plan.ingredients.map(check => ({ ...check, status: 'ready' as const }));
+    api.mealPlanPreflight.and.returnValue(of(plan));
+    component.ionViewWillEnter();
+
+    expect(component.problemCount).toBe(0);
+    expect(component.allIngredientsChecked).toBeTrue();              // button reads "Start cooking"
+    expect(component.prepHint).toContain('Everything is in your pantry');
+  });
+
+  it('never offers the shopping list for an alternative that is not in the pantry', () => {
+    const plan = pantryPlan();
+    plan.ingredients = plan.ingredients.map(check => (check.name === 'tofu' ? check : { ...check, status: 'ready' as const }));
+    api.mealPlanPreflight.and.returnValue(of(plan));
+    component.ionViewWillEnter();
+
+    expect(component.problemCount).toBe(0);
+    expect(component.hasShortages).toBeFalse();
+  });
+
+  it('shows the same scaled amount on the row as the pantry check uses', () => {
+    api.mealPlanPreflight.and.returnValue(of(pantryPlan()));
+    component.ionViewWillEnter();
+    const pork = component.prepRows.find(row => row.ingredient.name === 'pork')!;
+
+    expect(pork.ingredient.quantity).toBe('200');                    // the recipe is written for fewer servings
+    expect(component.rowLabel(pork)).toBe('250 g pork');             // this meal needs 250 g, as the chip says
+    expect(component.rowLabel(component.prepRows.find(row => row.ingredient.name === 'salt')!)).toBe('salt');
+  });
+
+  it('never shows another ingredient\'s status when the lists do not line up', () => {
+    const plan = pantryPlan();
+    plan.ingredients = [{ ...plan.ingredients[1], name: 'something else' }, ...plan.ingredients.slice(1)];
+    api.mealPlanPreflight.and.returnValue(of(plan));
+    component.ionViewWillEnter();
+
+    expect(component.prepRows.find(row => row.ingredient.name === 'mung beans')?.chip).toBeNull(); // no status beats the wrong one
+    expect(component.prepRows.find(row => row.ingredient.name === 'pork')?.chip?.label).toBe('Low: need 150 g more'); // found by name
+  });
+
+  it('keeps what the cook ticked when the page refreshes, even if the ingredient order changed', () => {
+    api.mealPlanPreflight.and.returnValue(of(pantryPlan()));
+    component.ionViewWillEnter();
+    component.toggleIngredient(2, true);                              // tick the tomato by hand
+    component.toggleIngredient(0, false);                             // and untick the beans
+
+    api.mealPlanPreflight.and.returnValue(of(pantryPlan({}, [4, 3, 2, 1, 0]))); // reloaded in another order
+    component.ionViewWillEnter();
+
+    const ticked = (name: string) => component.ingredientChecks[component.preflight!.recipe.ingredients.findIndex(item => item.name === name)];
+    expect(ticked('tomato')).toBeTrue();
+    expect(ticked('mung beans')).toBeFalse();
+  });
+
+  it('adds the shortages to the shopping list once, and says when items need checking by hand', () => {
+    const plan = pantryPlan();
+    plan.ingredients = [...plan.ingredients.slice(0, 3), { ...plan.ingredients[3], status: 'needs_review' as const, is_staple: false }, plan.ingredients[4]];
+    api.mealPlanPreflight.and.returnValue(of(plan));
+    api.addMealPlanShortagesToShoppingList.and.returnValue(of({ items: [], message: 'Added 2 items to your shopping list.' }));
+    component.ionViewWillEnter();
+
+    component.addShortagesToShoppingList();
+    component.addShortagesToShoppingList();                           // a second tap must not double the quantities
+
+    expect(api.addMealPlanShortagesToShoppingList).toHaveBeenCalledOnceWith(42);
+    expect(component.shoppingAdded).toBeTrue();
+    expect(component.shoppingMessage).toBe('Added 2 items to your shopping list. 1 item needs checking by hand.');
+  });
+
+  it('shows a clear error next to the button when adding to the shopping list fails', () => {
+    api.mealPlanPreflight.and.returnValue(of(pantryPlan()));
+    api.addMealPlanShortagesToShoppingList.and.returnValue(throwError(() => ({ status: 500 })));
+    component.ionViewWillEnter();
+
+    component.addShortagesToShoppingList();
+
+    expect(component.shoppingAdded).toBeFalse();
+    expect(component.shoppingBusy).toBeFalse();
+    expect(component.shoppingError).toContain('Could not add to the shopping list');
+  });
+
+  it('lets automatic ticks follow the pantry on a refresh but keeps the ones the cook set by hand', () => {
+    api.mealPlanPreflight.and.returnValue(of(pantryPlan()));
+    component.ionViewWillEnter();
+    component.toggleIngredient(0, false);                              // the cook unticks the beans by hand
+    expect(component.ingredientChecks[2]).toBeFalse();                 // tomato: missing, so not ticked
+
+    // The cook opens the pantry, adds tomatoes, and comes back: the pantry now has them.
+    const updated = pantryPlan();
+    updated.ingredients = updated.ingredients.map(check => (check.name === 'tomato' ? { ...check, available: true, sufficient: true, status: 'ready' as const } : check));
+    api.mealPlanPreflight.and.returnValue(of(updated));
+    component.ionViewWillEnter();
+
+    expect(component.ingredientChecks[2]).toBeTrue();                  // tomato is in the pantry now, so it is ticked
+    expect(component.ingredientChecks[0]).toBeFalse();                 // the beans stay unticked: the cook chose that
+    expect(component.prepRows.find(row => row.ingredient.name === 'tomato')?.chip?.label).toBe('In your pantry');
+  });
 });

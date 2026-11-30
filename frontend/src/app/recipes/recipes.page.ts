@@ -105,7 +105,22 @@ export class RecipesPage implements OnDestroy {
 
   loadMore(): void { if (this.hasMore && !this.loadingMore) this.loadRecipes(this.currentPage + 1, true); }
   showRecipeDetails(recipe: Recommendation): void { this.router.navigate(['/recipes', recipe.recipe.id], { queryParams: this.activeFamilyId ? { family_id: this.activeFamilyId } : { personal: 1 } }); }
-  addMissingIngredientsToShoppingList(recipe: Recommendation): void { this.api.addMissingToList(recipe.recipe.id, this.activeFamilyId).subscribe({ next: () => this.message = `${recipe.recipe.name}: missing ingredients added to your shopping list.`, error: () => this.message = 'Could not update the shopping list.' }); }
+  /** Recipes whose missing ingredients were just added (the button turns into a confirmation instead of adding twice). */
+  addedToList = new Set<number>();
+  addingToListId?: number;
+  addMissingIngredientsToShoppingList(recipe: Recommendation): void {
+    const id = recipe.recipe.id;
+    if (this.addingToListId || this.addedToList.has(id)) return;
+    this.addingToListId = id;
+    this.api.addMissingToList(id, this.activeFamilyId).subscribe({
+      next: result => {
+        this.addingToListId = undefined;
+        this.addedToList = new Set(this.addedToList).add(id);
+        this.message = `${recipe.recipe.name}: ${result.message || 'missing ingredients added to your shopping list.'}`;
+      },
+      error: () => { this.addingToListId = undefined; this.message = 'Could not update the shopping list.'; },
+    });
+  }
   async cookNow(recipe: Recommendation): Promise<void> {
     // Claimed before the servings prompt: two quick taps used to open two prompts and create two meals.
     if (this.startingRecipeId || this.cookBusy) return;

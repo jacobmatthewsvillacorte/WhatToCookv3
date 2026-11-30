@@ -19,10 +19,30 @@ class RecipeMatcher
         'egg' => ['silken tofu', 'flax egg'],
     ];
 
+    /**
+     * One row per ingredient with a single status the UI can show:
+     * ready | low_stock | missing | needs_review (staples count as ready).
+     */
+    public function withStatus(array $match): Collection
+    {
+        $source = $match['ingredients'] ?? $match['available_ingredients']->concat($match['missing_ingredients']);
+
+        return collect($source)->map(function (array $ingredient) {
+            $status = ($ingredient['is_staple'] ?? false)
+                ? 'ready' // staples ("always have") are ready even without a measurable quantity
+                : (($ingredient['needs_review'] ?? false) || $ingredient['required_quantity'] === null
+                    ? 'needs_review'
+                    : ($ingredient['sufficient'] ? 'ready' : ($ingredient['available'] ? 'low_stock' : 'missing')));
+
+            return $ingredient + ['status' => $status];
+        })->values();
+    }
+
     public function match(Recipe $recipe, Collection $pantry, int|float|null $plannedServings = null): array
     {
         $scale = $plannedServings === null ? 1.0 : $plannedServings / max(1, (int) ($recipe->servings ?: 1));
-        $ingredients = $recipe->ingredients->map(function ($ingredient) use ($pantry, $scale) {
+        // Alternatives (rows flagged is_substitute) are optional extras: never required, never shopped for, never deducted.
+        $ingredients = $recipe->ingredients->reject(fn ($ingredient) => $ingredient->is_substitute)->map(function ($ingredient) use ($pantry, $scale) {
             $key = $this->normalise($ingredient->name);
             $required = ($this->number($ingredient->quantity) ?? null);
             $required = $required === null ? null : round($required * $scale, 3);

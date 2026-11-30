@@ -575,4 +575,36 @@ class AdminRecipeQualityTest extends TestCase
 
         Http::assertSent(fn ($request) => str_contains(urldecode($request->url()), 'query=spices pepper black') || str_contains($request->url(), 'query=spices+pepper+black') || str_contains($request->url(), 'query=spices%20pepper%20black'));
     }
+
+    public function test_a_link_to_a_local_nutrition_food_survives_editing_and_saving(): void
+    {
+        $this->approve('rice');
+        $local = NutritionFood::create(['description' => 'House rice', 'normalized_name' => 'house rice', 'source' => 'local', 'nutrients' => ['calories' => 130, 'protein' => 2, 'carbs' => 28, 'fat' => 0, 'fiber' => 0, 'sodium' => 0, 'sugar' => 0]]);
+        $recipe = $this->recipe('Local Food Link', ['servings' => 1], [['name' => 'rice', 'quantity' => '1', 'unit' => 'cup', 'nutrition_food_id' => $local->id, 'nutrition_grams' => 200]]);
+        $this->actingAs($this->admin());
+
+        $this->get("/admin/recipes/{$recipe->id}/edit")->assertOk()
+            ->assertSee('Saved food record: House rice (not from USDA)', false)
+            ->assertSee('name="ingredients[0][nutrition_food_id]" value="'.$local->id.'"', false);
+
+        // The form sends the saved food id back with the weight but no USDA id: that must save, and keep the link.
+        $this->put("/admin/recipes/{$recipe->id}", ['name' => 'Local Food Link', 'instructions' => 'Cook.', 'servings' => 1, 'ingredients' => [
+            ['name' => 'rice', 'quantity' => '1', 'unit' => 'cup', 'nutrition_fdc_id' => '', 'nutrition_food_id' => $local->id, 'nutrition_grams' => 200],
+        ]])->assertSessionHasNoErrors();
+
+        $ingredient = $recipe->fresh()->ingredients()->first();
+        $this->assertSame($local->id, $ingredient->nutrition_food_id);
+        $this->assertEquals(200, $ingredient->nutrition_grams);
+        $this->assertEquals(260, $recipe->fresh()->calories);     // 200 g x 130 kcal per 100 g
+    }
+
+    public function test_a_weight_with_no_food_chosen_is_still_rejected_with_a_clear_message(): void
+    {
+        $this->approve('rice');
+        $this->actingAs($this->admin());
+
+        $this->post('/admin/recipes', ['name' => 'Weight Only', 'instructions' => 'Cook.', 'ingredients' => [['name' => 'rice', 'quantity' => '1', 'unit' => 'cup', 'nutrition_grams' => 200]]])
+            ->assertSessionHasErrors('ingredients.0.nutrition_fdc_id');
+        $this->assertSame(0, Recipe::where('name', 'Weight Only')->count());
+    }
 }

@@ -35,11 +35,42 @@
         <p class="health-note">General guidance from this recipe’s nutrition, not medical advice.</p>
       </section>
 
-      <section class="servings-control wtc-card" aria-label="Serving size"><div><p class="wtc-eyebrow">Adjust recipe</p><h2>How many are you serving?</h2></div><ion-item lines="none"><ion-input aria-label="Servings" type="number" min="1" [(ngModel)]="servings"></ion-input><ion-note slot="end">servings</ion-note></ion-item></section>
+      <section class="servings-control wtc-card" aria-label="Serving size"><div><p class="wtc-eyebrow">Adjust recipe</p><h2>How many are you serving?</h2></div><ion-item lines="none"><ion-input aria-label="Servings" type="number" min="1" [(ngModel)]="servings" (ngModelChange)="onServingsChange()"></ion-input><ion-note slot="end">servings</ion-note></ion-item></section>
       <ion-button class="cook-now" expand="block" (click)="cookNow()" [disabled]="startingCooking"><ion-icon name="restaurant-outline" slot="start"></ion-icon>{{ startingCooking ? 'Starting cooking…' : 'Cook now' }}</ion-button>
       <p *ngIf="cookMessage" class="wtc-notice wtc-notice--danger cook-error" role="alert">{{ cookMessage }}</p>
 
-      <section class="recipe-section ingredients-section"><div class="wtc-section-heading"><div><p class="wtc-eyebrow">Shopping checklist</p><h2>Ingredients</h2></div><span>{{ recipe.ingredients.length }} items</span></div><ion-list inset="true" lines="full"><ion-item *ngFor="let ingredient of recipe.ingredients"><ion-icon name="ellipse-outline" slot="start" aria-hidden="true"></ion-icon><ion-label>{{ ingredientQuantity(ingredient.quantity) }} {{ ingredient.unit || '' }} {{ ingredient.name }}</ion-label></ion-item></ion-list></section>
+      <section class="recipe-section ingredients-section" aria-labelledby="ingredients-heading">
+        <div class="wtc-section-heading"><div><p class="wtc-eyebrow">Shopping checklist</p><h2 id="ingredients-heading">Ingredients</h2></div><span>{{ recipe.ingredients.length }} items</span></div>
+
+        <ng-container *ngIf="pantry; else plainIngredients">
+          <p class="shopping-hint">Ticked items go on {{ shoppingTarget }}, at the amounts for {{ effectiveServings }} serving{{ effectiveServings === 1 ? '' : 's' }}. We ticked what your pantry cannot cover.</p>
+          <div class="shopping-tools">
+            <ion-button size="small" fill="clear" (click)="selectAllIngredients(true)">Select all</ion-button>
+            <ion-button size="small" fill="clear" (click)="selectAllIngredients(false)" [disabled]="!selectedNames.length">Clear</ion-button>
+          </div>
+          <ion-list inset="true" lines="full" class="shopping-checklist">
+            <ion-item *ngFor="let row of pantry.ingredients" [class.is-on-list]="row.on_list">
+              <ion-checkbox slot="start" [checked]="selected[row.name]" (ionChange)="toggleIngredient(row.name, $event.detail.checked)" [aria-label]="'Add ' + rowLabel(row) + ' to the shopping list' + (chipFor(row) ? ', ' + chipFor(row)!.label : '') + (row.on_list ? ', ' + onListLabel(row) : '')"></ion-checkbox>
+              <ion-label class="ingredient-row">
+                <span class="ingredient-name">{{ rowLabel(row) }}</span>
+                <span class="chip-line">
+                  <span *ngIf="chipFor(row) as chip" class="wtc-status-chip pantry-chip" [ngClass]="'wtc-status-chip--' + chip.tone"><ion-icon [name]="chip.icon" aria-hidden="true"></ion-icon>{{ chip.label }}</span>
+                  <span *ngIf="row.on_list" class="wtc-status-chip wtc-status-chip--neutral pantry-chip"><ion-icon name="cart-outline" aria-hidden="true"></ion-icon>{{ onListLabel(row) }}</span>
+                </span>
+              </ion-label>
+            </ion-item>
+          </ion-list>
+          <ion-button class="add-to-list" expand="block" (click)="addSelectedToList()" [disabled]="!selectedNames.length || addingToList">
+            <ion-icon name="cart-outline" slot="start" aria-hidden="true"></ion-icon>{{ addingToList ? 'Adding…' : (selectedNames.length ? 'Add ' + selectedNames.length + (selectedNames.length === 1 ? ' item' : ' items') + ' to shopping list' : 'Tick items to add them') }}
+          </ion-button>
+          <p *ngIf="listMessage" class="wtc-notice wtc-notice--success list-result" role="status">{{ listMessage }}</p>
+          <p *ngIf="listError" class="wtc-notice wtc-notice--danger list-result" role="alert">{{ listError }}</p>
+        </ng-container>
+
+        <ng-template #plainIngredients>
+          <ion-list inset="true" lines="full"><ion-item *ngFor="let ingredient of recipe.ingredients"><ion-icon name="ellipse-outline" slot="start" aria-hidden="true"></ion-icon><ion-label>{{ ingredientQuantity(ingredient.quantity) }} {{ ingredient.unit || '' }} {{ ingredient.name }}</ion-label></ion-item></ion-list>
+        </ng-template>
+      </section>
 
       <section class="recipe-section" *ngIf="nutrition"><div class="wtc-section-heading"><div><p class="wtc-eyebrow">Estimated for {{ servings || 0 }} serving{{ servings === 1 ? '' : 's' }}</p><h2>Nutrition</h2></div><ion-badge [color]="nutrition.data_status === 'complete' ? 'success' : 'warning'">{{ nutrition.data_status === 'complete' ? 'Complete' : 'Partial' }}</ion-badge></div><p class="nutrition-status"><ion-icon [name]="nutrition.data_status === 'complete' ? 'checkmark-circle-outline' : 'information-circle-outline'" aria-hidden="true"></ion-icon>{{ nutrition.data_status === 'complete' ? 'Complete estimate from server-calculated food records.' : 'Some values are unavailable; do not treat these totals as complete.' }}</p><div class="nutrition-grid"><div><span>Calories</span><strong>{{ nutritionForSelectedServings('calories') }}<small> kcal</small></strong></div><div><span>Protein</span><strong>{{ nutritionForSelectedServings('protein') }}<small> g</small></strong></div><div><span>Carbs</span><strong>{{ nutritionForSelectedServings('carbs') }}<small> g</small></strong></div><div><span>Fat</span><strong>{{ nutritionForSelectedServings('fat') }}<small> g</small></strong></div><div><span>Fiber</span><strong>{{ nutritionForSelectedServings('fiber') }}<small> g</small></strong></div><div><span>Sugar</span><strong>{{ nutritionForSelectedServings('sugar') }}<small> g</small></strong></div><div><span>Sodium</span><strong>{{ nutritionForSelectedServings('sodium') }}<small> mg</small></strong></div></div><ion-list *ngIf="nutrition.unmatched_ingredients.length || unknownNutrientNames().length" inset="true" lines="none"><ion-item *ngFor="let ingredient of nutrition.unmatched_ingredients"><ion-icon name="information-circle-outline" slot="start"></ion-icon><ion-label><strong>{{ ingredient.name }}</strong><p>{{ unavailableReason(ingredient.reason) }}</p></ion-label></ion-item><ion-item *ngIf="unknownNutrientNames().length"><ion-label><strong>Unavailable nutrient fields</strong><p>{{ unknownNutrientNames().join(', ') }}</p></ion-label></ion-item></ion-list><p class="nutrition-disclaimer">{{ nutrition.disclaimer || 'Nutrition is an estimate, not medical advice.' }}</p></section>
 

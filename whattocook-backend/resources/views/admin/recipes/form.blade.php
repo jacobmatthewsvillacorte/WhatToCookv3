@@ -2,8 +2,10 @@
     $formIngredients = old('ingredients', $ingredients);
     // After a failed save the submitted rows only carry an FDC id; restore the cached USDA record so the row looks and previews as before.
     $formIngredients = collect($formIngredients)->map(function ($row) {
-        if (filled($row['nutrition_fdc_id'] ?? null) && ! array_key_exists('nutrition_per_100g', $row)) {
-            $food = \App\Models\NutritionFood::where('fdc_id', (int) $row['nutrition_fdc_id'])->first();
+        if ((filled($row['nutrition_fdc_id'] ?? null) || filled($row['nutrition_food_id'] ?? null)) && ! array_key_exists('nutrition_per_100g', $row)) {
+            $food = filled($row['nutrition_fdc_id'] ?? null)
+                ? \App\Models\NutritionFood::where('fdc_id', (int) $row['nutrition_fdc_id'])->first()
+                : \App\Models\NutritionFood::find((int) $row['nutrition_food_id']);
             $row['nutrition_description'] = $food?->description;
             $row['nutrition_per_100g'] = $food?->nutrients;
         }
@@ -130,11 +132,12 @@
                     <input data-nutrition-query value="{{ $ingredient['name'] ?? '' }}" placeholder="Search USDA food">
                     <p class="help usda-hint" data-usda-hint hidden></p>
                     <button class="btn btn--secondary btn--small" type="button" data-search-nutrition>Search USDA</button>
-                    <div data-nutrition-results class="nutrition-results" aria-live="polite">@if (!empty($ingredient['nutrition_fdc_id']))<p class="nutrition-selected">Saved USDA record: {{ ($ingredient['nutrition_description'] ?? null) ?: 'Food record' }} (FDC {{ $ingredient['nutrition_fdc_id'] }}).</p>@endif</div>
+                    <div data-nutrition-results class="nutrition-results" aria-live="polite">@if (!empty($ingredient['nutrition_fdc_id']))<p class="nutrition-selected">Saved USDA record: {{ ($ingredient['nutrition_description'] ?? null) ?: 'Food record' }} (FDC {{ $ingredient['nutrition_fdc_id'] }}).</p>@elseif (!empty($ingredient['nutrition_food_id']))<p class="nutrition-selected">Saved food record: {{ ($ingredient['nutrition_description'] ?? null) ?: 'Food record' }} (not from USDA).</p>@endif</div>
                 </div>
                 <div class="field">
                     <label>USDA FDC ID</label>
                     <input data-fdc-id name="ingredients[{{ $index }}][nutrition_fdc_id]" type="number" min="1" value="{{ $ingredient['nutrition_fdc_id'] ?? '' }}" placeholder="Select a search result">
+                    <input data-food-id type="hidden" name="ingredients[{{ $index }}][nutrition_food_id]" value="{{ $ingredient['nutrition_food_id'] ?? '' }}">
                     @error("ingredients.$index.nutrition_fdc_id") <p class="error-text">{{ $message }}</p> @enderror
                 </div>
                 <div class="field">
@@ -272,6 +275,8 @@
         const applyFood = (row, food) => {
             suggestions.delete(row); // a stale suggestion must never overwrite this choice later
             row.querySelector('[data-fdc-id]').value = food.fdc_id;
+            const savedFoodId = row.querySelector('[data-food-id]');
+            if (savedFoodId) savedFoodId.value = ''; // the USDA food now replaces any earlier link
             row._nutritionPer100g = food.nutrients_per_100g || {};
             // A plain weight quantity ("2 kg") already gives the weight; otherwise pre-fill the USDA serving in grams, else 100 g.
             const weightInput = row.querySelector('input[name$="[nutrition_grams]"]');

@@ -1,0 +1,228 @@
+import { ActivatedRoute, Router } from '@angular/router';
+import { of, Subject, throwError } from 'rxjs';
+import { ApiService, RecipeDetail, RecipePantryCheck, RecipePantryRow } from '../services/api.service';
+import { AuthService } from '../services/auth.service';
+import { HouseholdContextService } from '../services/household-context.service';
+import { RecipeDetailPage } from './recipe-detail.page';
+
+describe('RecipeDetailPage shopping list', () => {
+  let api: jasmine.SpyObj<ApiService>;
+  let household: jasmine.SpyObj<HouseholdContextService>;
+  let page: RecipeDetailPage;
+
+  const recipe = {
+    id: 9, name: 'Chicken Tinola', instructions: 'Cook.', servings: 4,
+    ingredients: [
+      { id: 1, name: 'Chicken', quantity: '500', unit: 'g', substitutes: [] },
+      { id: 2, name: 'Rice', quantity: '1', unit: 'kg', substitutes: [] },
+      { id: 3, name: 'Tomatoes', quantity: '2', unit: 'pcs', substitutes: [] },
+      { id: 4, name: 'Salt', quantity: '', unit: '', substitutes: [] },
+    ],
+  } as unknown as RecipeDetail;
+
+  const row = (name: string, status: RecipePantryRow['status'], extra: Partial<RecipePantryRow> = {}): RecipePantryRow => ({ name, status, is_staple: false, on_list: false, ...extra });
+  const check = (rows: RecipePantryRow[]): RecipePantryCheck => ({ scope: 'personal', servings: 4, ingredients: rows });
+  const standard = check([
+    row('Chicken', 'low_stock', { quantity: '500', unit: 'g', missing_quantity: 300 }),
+    row('Rice', 'ready', { quantity: '1', unit: 'kg' }),
+    row('Tomatoes', 'missing', { quantity: '2', unit: 'pcs' }),
+    row('Salt', 'needs_review'),
+  ]);
+
+  const build = (query: Record<string, string> = {}, activeFamily: { id: number } | null = null) => {
+    api = jasmine.createSpyObj<ApiService>('ApiService', ['recipe', 'recipeNutrition', 'recipeReviews', 'favorites', 'recipePantryCheck', 'addRecipeIngredientsToList']);
+    api.recipe.and.returnValue(of(recipe));
+    api.recipeNutrition.and.returnValue(throwError(() => new Error('none')));
+    api.recipeReviews.and.returnValue(of([]));
+    api.favorites.and.returnValue(of([]));
+    api.recipePantryCheck.and.returnValue(of(standard));
+    household = jasmine.createSpyObj<HouseholdContextService>('HouseholdContextService', ['refresh']);
+    household.refresh.and.returnValue(of({ activeFamily } as unknown as import("../services/household-context.service").HouseholdContextState));
+    const route = { snapshot: { paramMap: { get: () => '9' }, queryParamMap: { get: (key: string) => query[key] ?? null } } } as unknown as ActivatedRoute;
+    page = new RecipeDetailPage(api, route, jasmine.createSpyObj<Router>('Router', ['navigate', 'navigateByUrl']), household, { user: { id: 7 } } as AuthService);
+    page.ionViewWillEnter();
+  };
+
+  beforeEach(() => build());
+
+  it('ticks what the pantry cannot cover and leaves the rest', () => {
+    expect(api.recipePantryCheck).toHaveBeenCalledWith(9, 4, undefined);
+    expect(page.selectedNames).toEqual(['Chicken', 'Tomatoes']);      // low stock + missing; rice is in the pantry; salt needs checking by hand
+    expect(page.chipFor(standard.ingredients[0])?.label).toBe('Low: need 300 g more');
+    expect(page.shoppingTarget).toBe('your personal list');
+  });
+
+  it('does not tick something that is already on the list, and says how much is there', () => {
+    api.recipePantryCheck.and.returnValue(of(check([row('Tomatoes', 'missing', { on_list: true, list_quantity: '4', unit: 'pcs' })])));
+    page.loadPantryCheck();
+
+    expect(page.selectedNames).toEqual([]);
+    expect(page.onListLabel(page.pantry!.ingredients[0])).toBe('Already on your list: 4 pcs');
+  });
+
+  it('shows the amounts for the chosen servings', () => {
+    page.servings = 8;
+    expect(page.rowLabel(standard.ingredients[0])).toBe('1000 g Chicken');
+    expect(page.rowLabel(standard.ingredients[3])).toBe('Salt');
+  });
+
+  it('keeps what the cook ticked by hand when the servings change and the check reloads', () => {
+    jasmine.clock().install();
+    page.toggleIngredient('Rice', true);                              // tick something the pantry has
+    page.toggleIngredient('Tomatoes', false);                         // untick something it ticked
+
+    page.servings = 8;
+    page.onServingsChange();
+    page.onServingsChange();                                          // typing again restarts the wait
+    jasmine.clock().tick(499);
+    expect(api.recipePantryCheck).toHaveBeenCalledTimes(1);           // not yet
+    jasmine.clock().tick(2);
+
+    expect(api.recipePantryCheck).toHaveBeenCalledTimes(2);
+    expect(api.recipePantryCheck.calls.mostRecent().args).toEqual([9, 8, undefined]);
+    expect(page.selectedNames).toEqual(['Chicken', 'Rice']);          // chicken by default, rice by hand, tomatoes unticked by hand
+    jasmine.clock().uninstall();
+  });
+
+  it('ignores an old answer that arrives after a newer one', () => {
+    const slow = new Subject<RecipePantryCheck>();
+    api.recipePantryCheck.and.returnValues(slow, of(check([row('Rice', 'missing')])));
+    page.loadPantryCheck();                                           // slow request
+    page.loadPantryCheck();                                           // newer request answers first
+    slow.next(check([row('Chicken', 'missing')]));                    // the old one answers late
+
+    expect(page.pantry!.ingredients.map(item => item.name)).toEqual(['Rice']);
+  });
+
+  it('adds exactly the ticked items, scaled, and refreshes so they show as already on the list', () => {
+    api.addRecipeIngredientsToList.and.returnValue(of({ items: [], message: 'Added 2 items to your personal shopping list.' }));
+    page.servings = 6;
+
+    page.addSelectedToList();
+
+    expect(api.addRecipeIngredientsToList).toHaveBeenCalledOnceWith(9, { names: ['Chicken', 'Tomatoes'], servings: 6, familyId: undefined });
+    expect(page.listMessage).toBe('Added 2 items to your personal shopping list.');
+    expect(api.recipePantryCheck).toHaveBeenCalledTimes(2);           // looked again after adding
+  });
+
+  it('cannot be double-tapped while adding', () => {
+    const pending = new Subject<{ items: never[]; message: string }>();
+    api.addRecipeIngredientsToList.and.returnValue(pending);
+
+    page.addSelectedToList();
+    page.addSelectedToList();
+
+    expect(api.addRecipeIngredientsToList).toHaveBeenCalledTimes(1);
+    expect(page.addingToList).toBeTrue();
+    pending.next({ items: [], message: 'ok' });
+    expect(page.addingToList).toBeFalse();
+  });
+
+  it('shows a clear error beside the button and lets the cook try again', () => {
+    api.addRecipeIngredientsToList.and.returnValue(throwError(() => ({ status: 500 })));
+
+    page.addSelectedToList();
+
+    expect(page.listError).toContain('Could not add to the shopping list');
+    expect(page.addingToList).toBeFalse();
+    expect(page.listMessage).toBe('');
+  });
+
+  it('adds nothing when nothing is ticked', () => {
+    page.selectAllIngredients(false);
+
+    page.addSelectedToList();
+
+    expect(page.selectedNames).toEqual([]);
+    expect(api.addRecipeIngredientsToList).not.toHaveBeenCalled();
+    page.selectAllIngredients(true);
+    expect(page.selectedNames.length).toBe(4);
+  });
+
+  it('uses the household pantry and list when a household is active, and the personal ones when asked', () => {
+    build({}, { id: 5 });
+    expect(api.recipePantryCheck).toHaveBeenCalledWith(9, 4, 5);
+    expect(page.shoppingTarget).toBe('your household list');
+    api.addRecipeIngredientsToList.and.returnValue(of({ items: [], message: 'ok' }));
+    page.addSelectedToList();
+    expect(api.addRecipeIngredientsToList.calls.mostRecent().args[1].familyId).toBe(5);
+
+    build({ personal: '1' }, { id: 5 });                              // opened from a personal list on purpose
+    expect(api.recipePantryCheck).toHaveBeenCalledWith(9, 4, undefined);
+    expect(page.shoppingTarget).toBe('your personal list');
+
+    build({ family_id: '8' }, null);                                  // opened from a household's page
+    expect(api.recipePantryCheck).toHaveBeenCalledWith(9, 4, 8);
+  });
+
+  it('still shows the ordinary ingredient list when the pantry check cannot load', () => {
+    api.recipePantryCheck.and.returnValue(throwError(() => ({ status: 500 })));
+    page.loadPantryCheck();
+
+    expect(page.pantry).toBeUndefined();                              // the template falls back to the plain list
+    expect(page.selectedNames).toEqual([]);
+  });
+
+  it('uses one whole-number servings value for the amounts, the check and the list', () => {
+    page.servings = 2.5 as never;
+    expect(page.effectiveServings).toBe(3);
+    expect(page.rowLabel(standard.ingredients[0])).toBe('375 g Chicken');   // 500 g for 4 servings, scaled to 3
+
+    page.servings = 0 as never;
+    expect(page.effectiveServings).toBe(4);                                 // falls back to the recipe's own servings
+    page.servings = '' as never;
+    expect(page.effectiveServings).toBe(4);
+  });
+
+  it('treats a recipe with no servings as written (the same rule the server uses)', () => {
+    const noServings = { ...recipe, servings: undefined } as unknown as RecipeDetail;
+    api.recipe.and.returnValue(of(noServings));
+    page.ionViewWillEnter();
+
+    expect(page.effectiveServings).toBe(1);
+    expect(page.rowLabel(standard.ingredients[0])).toBe('500 g Chicken');
+    expect(api.recipePantryCheck.calls.mostRecent().args[1]).toBe(1);
+  });
+
+  it('shows each row\'s own amount when an ingredient appears twice', () => {
+    const twice = check([row('Salt', 'missing', { quantity: '1', unit: 'tsp' }), row('Salt', 'missing', { quantity: '3', unit: 'tbsp' })]);
+
+    expect(page.rowLabel(twice.ingredients[0])).toBe('1 tsp Salt');
+    expect(page.rowLabel(twice.ingredients[1])).toBe('3 tbsp Salt');
+  });
+
+  it('cancels a pending servings re-check when the page is left, and ignores an answer still on its way', () => {
+    jasmine.clock().install();
+    page.servings = 8 as never;
+    page.onServingsChange();
+    const callsBefore = api.recipePantryCheck.calls.count();
+
+    page.ionViewWillLeave();
+    jasmine.clock().tick(1000);
+
+    expect(api.recipePantryCheck.calls.count()).toBe(callsBefore);        // the re-check never fired
+    jasmine.clock().uninstall();
+
+    const slow = new Subject<RecipePantryCheck>();
+    api.recipePantryCheck.and.returnValue(slow);
+    page.loadPantryCheck();
+    page.ionViewWillLeave();
+    slow.next(check([row('Rice', 'missing')]));
+    expect(page.pantry!.ingredients.map(item => item.name)).not.toEqual(['Rice']); // a late answer after leaving is dropped
+  });
+
+  it('starts every visit clean: no old message, ticks or half-finished state', () => {
+    api.addRecipeIngredientsToList.and.returnValue(of({ items: [], message: 'Added 2 items to your personal shopping list.' }));
+    page.toggleIngredient('Rice', true);
+    page.addSelectedToList();
+    expect(page.listMessage).not.toBe('');
+
+    page.ionViewWillLeave();
+    page.ionViewWillEnter();                                              // back on the page
+
+    expect(page.listMessage).toBe('');
+    expect(page.listError).toBe('');
+    expect(page.addingToList).toBeFalse();
+    expect(page.selectedNames).toEqual(['Chicken', 'Tomatoes']);          // pantry defaults again, not last visit's choices
+  });
+});

@@ -60,6 +60,7 @@ Route::middleware(['throttle:api', 'auth:sanctum'])->group(function () {
     Route::get('/recipes/{recipe}/nutrition', [RecipeController::class, 'nutrition']);
     Route::post('/recipes/{recipe}/image', [RecipeController::class, 'uploadImage']);
     Route::put('/recipes/{recipe}/ingredients/{ingredientId}/nutrition', [RecipeController::class, 'linkIngredientNutrition'])->whereNumber('ingredientId');
+    Route::get('/recipes/{recipe}/pantry-check', [ShoppingListController::class, 'pantryCheck']);
     Route::post('/recipes/{recipe}/shopping-list', [ShoppingListController::class, 'generate']);
     Route::apiResource('recipes', RecipeController::class);
     Route::get('/nutrition/search', [NutritionController::class, 'search']);

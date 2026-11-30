@@ -120,14 +120,21 @@ class AdminRecipeController extends Controller
     {
         $data = $this->validated($request);
 
-        $recipe = DB::transaction(function () use ($data, $request, $usda) {
-            $recipe = Recipe::create(collect($data)->except('ingredients')->all() + [
-                'created_by' => $request->user()->id,
-            ]);
-            $recipe->ingredients()->createMany($this->nutritionLinkedIngredients($data['ingredients'], $usda));
+        try {
+            $recipe = DB::transaction(function () use ($data, $request, $usda) {
+                $recipe = Recipe::create(collect($data)->except('ingredients')->all() + [
+                    'created_by' => $request->user()->id,
+                ]);
+                $recipe->ingredients()->createMany($this->nutritionLinkedIngredients($data['ingredients'], $usda));
 
-            return $recipe;
-        });
+                return $recipe;
+            });
+        } catch (\Throwable $e) {
+            if ($request->hasFile('image_file')) {
+                $this->deleteStoredImage($data['image'] ?? null); // the upload was stored before the save failed
+            }
+            throw $e;
+        }
         $this->refreshMacros($recipe, $nutrition);
 
         return redirect()->route('admin.recipes.edit', $recipe)
@@ -147,6 +154,7 @@ class AdminRecipeController extends Controller
                     $ingredient->only(['name', 'quantity', 'unit', 'nutrition_grams', 'is_substitute']),
                     [
                         'nutrition_fdc_id' => $ingredient->nutritionFood?->fdc_id,
+                        'nutrition_food_id' => $ingredient->nutrition_food_id, // kept so a local (non-USDA) food link survives a save
                         'nutrition_description' => $ingredient->nutritionFood?->description,
                         'nutrition_per_100g' => $ingredient->nutritionFood?->nutrients,
                     ]
@@ -160,11 +168,18 @@ class AdminRecipeController extends Controller
         $data = $this->validated($request, $recipe);
         $oldImage = $recipe->image;
 
-        DB::transaction(function () use ($data, $recipe, $usda) {
-            $recipe->update(collect($data)->except('ingredients')->all());
-            $recipe->ingredients()->delete();
-            $recipe->ingredients()->createMany($this->nutritionLinkedIngredients($data['ingredients'], $usda));
-        });
+        try {
+            DB::transaction(function () use ($data, $recipe, $usda) {
+                $recipe->update(collect($data)->except('ingredients')->all());
+                $recipe->ingredients()->delete();
+                $recipe->ingredients()->createMany($this->nutritionLinkedIngredients($data['ingredients'], $usda));
+            });
+        } catch (\Throwable $e) {
+            if ($request->hasFile('image_file') && ($data['image'] ?? null) !== $oldImage) {
+                $this->deleteStoredImage($data['image'] ?? null);
+            }
+            throw $e;
+        }
         if ($oldImage !== $recipe->image) {
             $this->deleteStoredImage($oldImage);
         }
@@ -320,7 +335,8 @@ class AdminRecipeController extends Controller
             'ingredients.*.name' => ['required', 'string', 'max:255'],
             'ingredients.*.quantity' => ['nullable', 'string', 'max:255'],
             'ingredients.*.unit' => ['nullable', 'string', 'max:255'],
-            'ingredients.*.nutrition_fdc_id' => ['nullable', 'integer', 'min:1', 'required_with:ingredients.*.nutrition_grams'],
+            'ingredients.*.nutrition_fdc_id' => ['nullable', 'integer', 'min:1'],
+            'ingredients.*.nutrition_food_id' => ['nullable', 'integer', 'exists:nutrition_foods,id'],
             'ingredients.*.nutrition_grams' => ['nullable', 'numeric', 'gt:0', 'max:100000'],
             'ingredients.*.is_substitute' => ['nullable', 'boolean'],
         ]);
@@ -328,7 +344,10 @@ class AdminRecipeController extends Controller
         // A connected USDA food needs a weight: typed grams, or a plain weight quantity ("2 kg") we can convert.
         $nutritionService = app(RecipeNutritionService::class);
         foreach ($data['ingredients'] as $index => $ingredient) {
-            $isLinked = filled($ingredient['nutrition_fdc_id'] ?? null);
+            $isLinked = filled($ingredient['nutrition_fdc_id'] ?? null) || filled($ingredient['nutrition_food_id'] ?? null);
+            if (! $isLinked && filled($ingredient['nutrition_grams'] ?? null)) {
+                throw ValidationException::withMessages(["ingredients.$index.nutrition_fdc_id" => ['Choose a USDA food for this weight, or clear the weight.']]);
+            }
             $hasWeight = filled($ingredient['nutrition_grams'] ?? null)
                 || $nutritionService->gramsFromQuantity($ingredient['quantity'] ?? null, $ingredient['unit'] ?? null) !== null;
             if ($isLinked && ! $hasWeight) {

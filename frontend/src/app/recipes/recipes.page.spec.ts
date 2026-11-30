@@ -6,7 +6,7 @@ import { RouterTestingModule } from '@angular/router/testing';
 
 
 import { RecipesPage } from './recipes.page';
-import { of } from 'rxjs';
+import { of, Subject, throwError } from 'rxjs';
 import { ApiService, Family } from '../services/api.service';
 import { AuthService } from '../services/auth.service';
 import { HouseholdContextService } from '../services/household-context.service';
@@ -78,4 +78,52 @@ describe('RecipesPage', () => {
     expect(router.navigate).toHaveBeenCalledWith(['/recipes', 3], { queryParams: { personal: 1 } });
   });
 
+
+  describe('"Add to list" on a recipe card', () => {
+    const recommendation = { recipe: { id: 31, name: 'Chicken Tinola' } } as never;
+    const build = () => {
+      const api = jasmine.createSpyObj<ApiService>('ApiService', ['searchRecipes', 'addMissingToList']);
+      api.searchRecipes.and.returnValue(of({ data: [], current_page: 1, last_page: 1, total: 0 }));
+      Object.defineProperty(api, 'hasToken', { value: true });
+      const page = new RecipesPage(api, jasmine.createSpyObj<HouseholdContextService>('HouseholdContextService', ['select']), { user: { id: 1 } } as AuthService, jasmine.createSpyObj('Router', ['navigate']), jasmine.createSpyObj('AlertController', ['create']));
+      return { api, page };
+    };
+
+    it('adds once, shows what the server did, and cannot be pressed again', () => {
+      const { api, page } = build();
+      api.addMissingToList.and.returnValue(of({ items: [], message: 'Added 2 missing items to your personal shopping list.' }));
+
+      page.addMissingIngredientsToShoppingList(recommendation);
+      page.addMissingIngredientsToShoppingList(recommendation);          // a second tap
+
+      expect(api.addMissingToList).toHaveBeenCalledTimes(1);
+      expect(page.addedToList.has(31)).toBeTrue();
+      expect(page.message).toBe('Chicken Tinola: Added 2 missing items to your personal shopping list.');
+    });
+
+    it('ignores a second tap while the first is still sending', () => {
+      const { api, page } = build();
+      const pending = new Subject<{ items: never[]; message: string }>();
+      api.addMissingToList.and.returnValue(pending);
+
+      page.addMissingIngredientsToShoppingList(recommendation);
+      page.addMissingIngredientsToShoppingList(recommendation);
+
+      expect(api.addMissingToList).toHaveBeenCalledTimes(1);
+      expect(page.addingToListId).toBe(31);
+      pending.next({ items: [], message: 'ok' });
+      expect(page.addingToListId).toBeUndefined();
+    });
+
+    it('lets the cook try again after a failure and says so', () => {
+      const { api, page } = build();
+      api.addMissingToList.and.returnValue(throwError(() => ({ status: 500 })));
+
+      page.addMissingIngredientsToShoppingList(recommendation);
+
+      expect(page.message).toBe('Could not update the shopping list.');
+      expect(page.addedToList.has(31)).toBeFalse();
+      expect(page.addingToListId).toBeUndefined();
+    });
+  });
 });
