@@ -53,6 +53,6 @@ export class MealHistoryPage {
     const lines: ExportLine[] = this.items.map(item => ({ title: this.recipeName(item), detail: `${item.prepared_at} · ${item.servings || 1} servings${item.notes ? ` · ${item.notes}` : ''}` }));
     if (kind === 'text') this.exports.downloadText('whattocook-meal-history.txt', lines);
     if (kind === 'image') this.exports.downloadImage('whattocook-meal-history.svg', title, lines);
-    if (kind === 'pdf') this.exports.print(title, lines);
+    if (kind === 'pdf') this.exports.downloadPdfLines('whattocook-meal-history.pdf', title, lines);
   }
 }

@@ -63,6 +63,10 @@
           <ion-button class="add-to-list" expand="block" (click)="addSelectedToList()" [disabled]="!selectedNames.length || addingToList">
             <ion-icon name="cart-outline" slot="start" aria-hidden="true"></ion-icon>{{ addingToList ? 'Adding…' : (selectedNames.length ? 'Add ' + selectedNames.length + (selectedNames.length === 1 ? ' item' : ' items') + ' to shopping list' : 'Tick items to add them') }}
           </ion-button>
+          <ion-button class="save-pdf" expand="block" fill="outline" (click)="downloadPdf()" [disabled]="!selectedNames.length">
+            <ion-icon name="document-text-outline" slot="start" aria-hidden="true"></ion-icon>Save ticked items as PDF
+          </ion-button>
+          <p *ngIf="pdfMessage" class="wtc-notice list-result" role="status">{{ pdfMessage }}</p>
           <p *ngIf="listMessage" class="wtc-notice wtc-notice--success list-result" role="status">{{ listMessage }}</p>
           <p *ngIf="listError" class="wtc-notice wtc-notice--danger list-result" role="alert">{{ listError }}</p>
         </ng-container>

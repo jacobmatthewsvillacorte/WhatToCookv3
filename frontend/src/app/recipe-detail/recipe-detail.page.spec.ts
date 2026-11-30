@@ -2,12 +2,14 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { of, Subject, throwError } from 'rxjs';
 import { ApiService, RecipeDetail, RecipePantryCheck, RecipePantryRow } from '../services/api.service';
 import { AuthService } from '../services/auth.service';
+import { ExportService } from '../services/export.service';
 import { HouseholdContextService } from '../services/household-context.service';
 import { RecipeDetailPage } from './recipe-detail.page';
 
 describe('RecipeDetailPage shopping list', () => {
   let api: jasmine.SpyObj<ApiService>;
   let household: jasmine.SpyObj<HouseholdContextService>;
+  let exportsSpy: jasmine.SpyObj<ExportService>;
   let page: RecipeDetailPage;
 
   const recipe = {
@@ -36,10 +38,11 @@ describe('RecipeDetailPage shopping list', () => {
     api.recipeReviews.and.returnValue(of([]));
     api.favorites.and.returnValue(of([]));
     api.recipePantryCheck.and.returnValue(of(standard));
+    exportsSpy = jasmine.createSpyObj<ExportService>('ExportService', ['downloadPdf']);
     household = jasmine.createSpyObj<HouseholdContextService>('HouseholdContextService', ['refresh']);
     household.refresh.and.returnValue(of({ activeFamily } as unknown as import("../services/household-context.service").HouseholdContextState));
     const route = { snapshot: { paramMap: { get: () => '9' }, queryParamMap: { get: (key: string) => query[key] ?? null } } } as unknown as ActivatedRoute;
-    page = new RecipeDetailPage(api, route, jasmine.createSpyObj<Router>('Router', ['navigate', 'navigateByUrl']), household, { user: { id: 7 } } as AuthService);
+    page = new RecipeDetailPage(api, route, jasmine.createSpyObj<Router>('Router', ['navigate', 'navigateByUrl']), household, { user: { id: 7 } } as AuthService, exportsSpy);
     page.ionViewWillEnter();
   };
 
@@ -308,6 +311,42 @@ describe('RecipeDetailPage shopping list', () => {
       page.submitReview();
 
       expect(api.reviewRecipe).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('PDF of the ticked items', () => {
+    it('lists only the ticked items, at the chosen servings, with their pantry notes', () => {
+      page.servings = 8 as never;
+      const document = page.pdfDocument();
+
+      expect(document.title).toBe('Shopping list: Chicken Tinola');
+      expect(document.subtitle).toContain('For 8 servings');
+      expect(document.subtitle).toContain('your personal pantry');
+      expect(document.sections[0].lines).toEqual([
+        { text: '1000 g Chicken', note: 'Low: need 300 g more' },
+        { text: '4 pcs Tomatoes', note: 'Not in your pantry' },
+      ]);                                                              // rice (in the pantry) and salt (check the amount) were not ticked
+    });
+
+    it('says household when a household is active', () => {
+      build({}, { id: 5 });
+
+      expect(page.pdfDocument().subtitle).toContain('your household pantry');
+    });
+
+    it('saves a file named after the recipe and confirms it', () => {
+      page.downloadPdf();
+
+      expect(exportsSpy.downloadPdf).toHaveBeenCalledOnceWith('whattocook-shopping-chicken-tinola.pdf', jasmine.objectContaining({ title: 'Shopping list: Chicken Tinola' }));
+      expect(page.pdfMessage).toBe('Saved whattocook-shopping-chicken-tinola.pdf.');
+    });
+
+    it('does nothing when nothing is ticked', () => {
+      page.selectAllIngredients(false);
+
+      page.downloadPdf();
+
+      expect(exportsSpy.downloadPdf).not.toHaveBeenCalled();
     });
   });
 });

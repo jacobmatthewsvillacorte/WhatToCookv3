@@ -183,4 +183,44 @@ describe('ShoppingListPage', () => {
       expect(page.editItem?.id).toBe(2);
     });
   });
+
+  describe('PDF export', () => {
+    const build = () => {
+      const exportsSpy = jasmine.createSpyObj<ExportService>('ExportService', ['downloadPdf', 'downloadText', 'downloadImage']);
+      const page = new ShoppingListPage({} as ApiService, { user: { id: 1 } } as AuthService, {} as HouseholdContextService, exportsSpy);
+      return { exportsSpy, page };
+    };
+
+    it('saves a real PDF file named with today\'s date (no print window)', () => {
+      const { exportsSpy, page } = build();
+      page.items = [item(1, false)];
+
+      page.export('pdf');
+
+      expect(exportsSpy.downloadPdf).toHaveBeenCalledTimes(1);
+      expect(exportsSpy.downloadPdf.calls.mostRecent().args[0]).toMatch(/^whattocook-shopping-list-\d{4}-\d{2}-\d{2}\.pdf$/);
+    });
+
+    it('puts what is left to buy first, with the amount to buy, and keeps bought items separate and ticked', () => {
+      const { page } = build();
+      page.items = [item(1, false), { ...item(2, true), ingredient_name: 'Rice' }, { ...item(3, false), quantity: null, purchase_quantity: null, unit: null, purchase_unit: null, ingredient_name: 'Salt' }];
+
+      const document = page.pdfDocument('Personal shopping list');
+
+      expect(document.title).toBe('Personal shopping list');
+      expect(document.subtitle).toContain('2 items to buy');
+      expect(document.sections.map(section => section.heading)).toEqual(['To buy', 'Already bought']);
+      expect(document.sections[0].lines[0]).toEqual({ text: '100 ml Item 1', note: 'Recipe needs 6.6 tbsp', checked: false });
+      expect(document.sections[0].lines[1]).toEqual({ text: 'Salt', note: 'Amount to confirm', checked: false });
+      expect(document.sections[1].lines.every(line => line.checked)).toBeTrue();
+    });
+
+    it('leaves out the "Already bought" part when nothing is bought', () => {
+      const { page } = build();
+      page.items = [item(1, false)];
+
+      expect(page.pdfDocument('List').sections.map(section => section.heading)).toEqual(['To buy']);
+      expect(page.pdfDocument('List').subtitle).toContain('1 item to buy');
+    });
+  });
 });

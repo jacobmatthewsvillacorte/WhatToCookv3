@@ -2,10 +2,12 @@ import { Component } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { ApiService, RecipeDetail, RecipeNutrition, RecipePantryCheck, RecipePantryRow, RecipeReview } from '../services/api.service';
 import { AuthService } from '../services/auth.service';
+import { ExportService } from '../services/export.service';
 import { HouseholdContextService } from '../services/household-context.service';
 import { localDateString } from '../shared/dates';
 import { apiErrorMessage } from '../shared/errors';
 import { PantryChip, pantryChip } from '../shared/pantry-chip';
+import { PdfDocument } from '../shared/pdf/simple-pdf';
 import { scaleQuantity } from '../shared/quantity';
 
 @Component({ selector: 'app-recipe-detail', templateUrl: './recipe-detail.page.html', styleUrls: ['./recipe-detail.page.scss'], standalone: false })
@@ -16,7 +18,7 @@ export class RecipeDetailPage {
   private requestedFamilyId?: number;
   /** The list this recipe was opened from asked for the personal pantry explicitly. */
   private requestedPersonal = false;
-  constructor(private api: ApiService, private route: ActivatedRoute, private router: Router, private householdContext: HouseholdContextService, private auth: AuthService) {}
+  constructor(private api: ApiService, private route: ActivatedRoute, private router: Router, private householdContext: HouseholdContextService, private auth: AuthService, private exports: ExportService) {}
   ionViewWillEnter(): void { const id = Number(this.route.snapshot.paramMap.get('id')); const familyId = Number(this.route.snapshot.queryParamMap.get('family_id')); this.requestedFamilyId = Number.isInteger(familyId) && familyId > 0 ? familyId : undefined; this.requestedPersonal = this.route.snapshot.queryParamMap.get('personal') === '1'; this.startingCooking = false; this.cookMessage = ''; this.resetShopping(); if (!Number.isInteger(id) || id < 1) { this.router.navigateByUrl('/tabs/recipes', { replaceUrl: true }); return; } this.load(id); }
   load(id: number): void { this.loading = true; this.message = ''; this.api.recipe(id).subscribe({ next: recipe => { this.recipe = recipe; this.servings = recipe.servings || 1; this.loading = false; this.loadReviews(id); this.loadFavorite(id); this.api.recipeNutrition(id).subscribe({ next: nutrition => this.nutrition = nutrition, error: () => this.nutrition = undefined }); this.loadPantryCheck(); }, error: () => { this.loading = false; this.message = 'Could not load this recipe.'; } }); }
   /** Scaled to the chosen servings; handles "1/2" and "1 1/2" (Number() made those NaN, so they never scaled). */
@@ -47,7 +49,7 @@ export class RecipeDetailPage {
   private resetShopping(): void {
     clearTimeout(this.servingsTimer);
     this.pantryRequest++;
-    this.pantry = undefined; this.selected = {}; this.touched.clear();
+    this.pantry = undefined; this.selected = {}; this.touched.clear(); this.pdfMessage = '';
     this.listMessage = ''; this.listError = ''; this.addingToList = false;
   }
   /** Leaving cancels a pending servings re-check and ignores any answer still on its way. */
@@ -111,6 +113,27 @@ export class RecipeDetailPage {
   /** "1 1/2 cup rice" at the chosen servings (same scaling as the plain list). */
   rowLabel(row: RecipePantryRow): string {
     return [this.ingredientQuantity(row.quantity ?? undefined), row.unit ?? '', row.name].filter(Boolean).join(' ').replace(/\s+/g, ' ');
+  }
+
+  pdfMessage = '';
+  /** The ticked items as a printable checklist (a real PDF file), for taking to the market. */
+  pdfDocument(): PdfDocument {
+    const rows = (this.pantry?.ingredients || []).filter(row => this.selected[row.name]);
+    const servings = this.effectiveServings;
+    const made = new Date().toLocaleDateString('en-PH', { day: 'numeric', month: 'long', year: 'numeric' });
+    return {
+      title: `Shopping list: ${this.recipe?.name ?? 'Recipe'}`,
+      subtitle: `For ${servings} serving${servings === 1 ? '' : 's'}  |  checked against ${this.shoppingFamilyId ? 'your household pantry' : 'your personal pantry'} on ${made}`,
+      sections: [{ heading: 'To buy', lines: rows.map(row => ({ text: this.rowLabel(row), note: this.chipFor(row)?.label })) }],
+      footer: 'WhatToCook',
+    };
+  }
+  downloadPdf(): void {
+    if (!this.recipe || !this.selectedNames.length) return;
+    const slug = this.recipe.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'recipe';
+    const filename = `whattocook-shopping-${slug}.pdf`;
+    this.exports.downloadPdf(filename, this.pdfDocument());
+    this.pdfMessage = `Saved ${filename}.`;
   }
 
   addSelectedToList(): void {

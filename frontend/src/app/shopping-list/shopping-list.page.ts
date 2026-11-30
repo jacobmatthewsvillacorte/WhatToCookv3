@@ -6,6 +6,7 @@ import { AuthService } from '../services/auth.service';
 import { HouseholdContextService } from '../services/household-context.service';
 import { ExportLine, ExportService } from '../services/export.service';
 import { localDateString } from '../shared/dates';
+import { PdfDocument, PdfLine, PdfSection } from '../shared/pdf/simple-pdf';
 import { apiErrorMessage } from '../shared/errors';
 
 @Component({ selector: 'app-shopping-list', templateUrl: './shopping-list.page.html', styleUrls: ['./shopping-list.page.scss'], standalone: false })
@@ -242,7 +243,22 @@ export class ShoppingListPage {
     const lines: ExportLine[] = this.items.map(item => ({ title: item.ingredient_name, detail: [item.quantity, item.unit].filter(Boolean).join(' '), checked: item.is_purchased }));
     if (kind === 'text') this.exports.downloadText('whattocook-shopping-list.txt', lines);
     if (kind === 'image') this.exports.downloadImage('whattocook-shopping-list.svg', title, lines);
-    if (kind === 'pdf') this.exports.print(title, lines);
+    if (kind === 'pdf') this.exports.downloadPdf(`whattocook-shopping-list-${localDateString()}.pdf`, this.pdfDocument(title));
+  }
+
+  /** What goes into the PDF: what is still to buy (with boxes to tick on paper), then what is already bought. */
+  pdfDocument(title: string): PdfDocument {
+    const line = (item: ShoppingListItem, checked: boolean): PdfLine => {
+      const amount = item.purchase_quantity || item.quantity || '';
+      const unit = item.purchase_quantity ? item.purchase_unit || '' : item.unit || '';
+      const recipeNeed = item.quantity && item.quantity !== amount ? `Recipe needs ${[item.quantity, item.unit].filter(Boolean).join(' ')}` : undefined;
+      return { text: [amount, unit, item.ingredient_name].filter(Boolean).join(' '), note: amount ? recipeNeed : 'Amount to confirm', checked };
+    };
+    const toBuy = this.items.filter(item => !item.is_purchased), bought = this.items.filter(item => item.is_purchased);
+    const sections: PdfSection[] = [{ heading: 'To buy', lines: toBuy.map(item => line(item, false)) }];
+    if (bought.length) sections.push({ heading: 'Already bought', lines: bought.map(item => line(item, true)) });
+    const made = new Date().toLocaleDateString('en-PH', { day: 'numeric', month: 'long', year: 'numeric' });
+    return { title, subtitle: `Made on ${made}  |  ${toBuy.length} ${toBuy.length === 1 ? 'item' : 'items'} to buy`, sections, footer: 'WhatToCook' };
   }
 
   private emptyPurchase(): ConfirmedPurchase { return { confirmed: true, quantity: '', unit: '', purchase_date: localDateString(), expiry_date: null, purchase_source: 'unknown', storage_type: 'unknown' }; }
