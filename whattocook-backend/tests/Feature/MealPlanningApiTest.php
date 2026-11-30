@@ -70,11 +70,35 @@ class MealPlanningApiTest extends TestCase
 
         $this->actingAs($user, 'sanctum')->postJson('/api/meal-plans', [
             'recipe_id' => $unsafe->id, 'planned_date' => '2026-08-03', 'meal_type' => 'dinner', 'servings' => 1,
-        ])->assertUnprocessable()->assertJsonPath('errors.recipe_id.0', 'This recipe conflicts with the active diner profile or dietary restrictions.');
+        ])->assertUnprocessable()->assertJsonPath('errors.recipe_id.0', 'This recipe has Shrimp, which a diner here avoids (allergy or dietary restriction).');
 
         $this->actingAs($user, 'sanctum')->postJson('/api/meal-plans', [
             'recipe_id' => $safe->id, 'planned_date' => '2026-08-03', 'meal_type' => 'dinner', 'servings' => 1,
         ])->assertCreated()->assertJsonPath('family_id', null);
+    }
+
+    public function test_home_does_not_suggest_a_dish_that_cook_now_refuses_for_a_diabetic_profile(): void
+    {
+        $user = User::factory()->create();
+        $user->profile()->create(['health_conditions' => ['Diabetes']]);
+        $riceDish = Recipe::create(['name' => 'Tomato Egg Rice Skillet', 'instructions' => 'Cook.', 'servings' => 2, 'created_by' => $user->id]);
+        foreach (['eggs', 'rice', 'tomatoes'] as $name) {
+            $riceDish->ingredients()->create(['name' => $name, 'quantity' => '1', 'unit' => 'pc']);
+        }
+        $plate = Recipe::create(['name' => 'Egg and Tomato', 'instructions' => 'Cook.', 'servings' => 2, 'created_by' => $user->id]);
+        foreach (['eggs', 'tomatoes'] as $name) {
+            $plate->ingredients()->create(['name' => $name, 'quantity' => '1', 'unit' => 'pc']);
+        }
+
+        $names = collect($this->actingAs($user, 'sanctum')->getJson('/api/recipes/recommendations')->assertOk()->json('recommendations'))
+            ->pluck('recipe.name');
+        $this->assertTrue($names->contains('Egg and Tomato'));
+        $this->assertFalse($names->contains('Tomato Egg Rice Skillet'));
+
+        // ...and if it is asked for anyway, the refusal says why.
+        $this->actingAs($user, 'sanctum')->postJson('/api/meal-plans', [
+            'recipe_id' => $riceDish->id, 'planned_date' => '2026-08-03', 'meal_type' => 'dinner', 'servings' => 1,
+        ])->assertUnprocessable()->assertJsonPath('errors.recipe_id.0', fn ($message) => str_contains($message, 'diabetic or low-sugar'));
     }
 
     public function test_a_family_meal_cannot_double_book_a_linked_diners_personal_meal(): void

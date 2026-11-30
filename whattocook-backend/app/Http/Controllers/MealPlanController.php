@@ -395,7 +395,13 @@ class MealPlanController extends Controller
                 Carbon::parse($data['planned_date'] ?? $existing?->planned_date ?? now()),
             )->contains('id', $recipeId);
             if (! $isSafe) {
-                throw ValidationException::withMessages(['recipe_id' => ['This recipe conflicts with the active diner profile or dietary restrictions.']]);
+                throw ValidationException::withMessages(['recipe_id' => [$this->conflictMessage(
+                    $request,
+                    $familyId,
+                    $data['diner_profile_ids'] ?? $existing?->diner_profile_ids ?? [],
+                    Carbon::parse($data['planned_date'] ?? $existing?->planned_date ?? now()),
+                    $recipeId,
+                )]]);
             }
         }
         if (! $partial && ! array_key_exists('servings', $data)) {
@@ -525,6 +531,28 @@ class MealPlanController extends Controller
             'servings' => $mealPlan->servings,
             'notes' => $notes,
         ]);
+    }
+
+    /** Says WHY a recipe was refused (the ingredient, or the low-sugar rule) instead of a generic "conflicts". */
+    private function conflictMessage(Request $request, ?int $familyId, array $dinerIds, Carbon $mealDate, mixed $recipeId): string
+    {
+        $generic = 'This recipe conflicts with the active diner profile or dietary restrictions.';
+        $recipe = \App\Services\RecipeCatalog::all()->firstWhere('id', $recipeId);
+        if (! $recipe) {
+            return $generic;
+        }
+        $profiles = $familyId ? HouseholdProfile::selectableForFamily($familyId)->whereIn('id', $dinerIds)->get() : collect([Profile::where('user_id', $request->user()->id)->first()]);
+        $terms = $this->foodSafety->blockedTerms($profiles);
+        $hit = $recipe->ingredients->pluck('name')->push($recipe->name)
+            ->first(fn ($text) => $terms->contains(fn ($term) => $this->foodSafety->containsTerm((string) $text, $term)));
+        if ($hit) {
+            return "This recipe has {$hit}, which a diner here avoids (allergy or dietary restriction).";
+        }
+        if ($this->lowSugar()->hasLowSugarDiner($profiles) && ! $this->lowSugar()->allows($recipe, true)) {
+            return 'This recipe has rice, noodles or other staple carbs (or sugar, or no protein and vegetables), so it does not fit a diabetic or low-sugar profile.';
+        }
+
+        return $generic;
     }
 
     private function safeRecipesFor(Request $request, ?int $familyId, array $dinerIds, ?Carbon $mealDate = null)

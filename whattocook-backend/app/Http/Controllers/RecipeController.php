@@ -49,16 +49,21 @@ class RecipeController extends Controller
         $today = $this->userToday($input['today'] ?? null);
 
         $pantry = $this->pantryFor($request, $familyId);
+        $ownProfile = $familyId === null ? Profile::where('user_id', $request->user()->id)->first() : null;
         $blockedIngredients = $familyId === null
-            ? $this->profileBlockedIngredients(Profile::where('user_id', $request->user()->id)->first())
+            ? $this->profileBlockedIngredients($ownProfile)
             : $this->familyBlockedIngredients($familyId);
-        $expiring = $this->insights->expiringItems($pantry, $today);
+        $expiring =$this->insights->expiringItems($pantry, $today);
         $expiringNames = array_map(fn (array $item) => strtolower($item['name']), $expiring);
+        // Cook now refuses a rice/noodle dish for a diabetic or low-sugar profile, so Home must not suggest one.
+        // (Family scope picks its diners later, so only a personal diabetic profile narrows the suggestions.)
+        $lowSugar = $this->lowSugar()->isLowSugarProfile($ownProfile);
         // The date is in the key because "expires in N days" changes at midnight.
-        $signature = $this->recommendationCacheSignature($request, $familyId, $pantry).':'.$today->toDateString();
-        $results = Cache::remember('recipe_recommendations:v3:'.$signature, now()->addSeconds(30), function () use ($matcher, $pantry, $blockedIngredients, $expiringNames) {
+        $signature = $this->recommendationCacheSignature($request, $familyId, $pantry).':'.$today->toDateString().($lowSugar ? ':low-sugar' : '');
+        $results = Cache::remember('recipe_recommendations:v3:'.$signature, now()->addSeconds(30), function () use ($matcher, $pantry, $blockedIngredients, $expiringNames, $lowSugar) {
             return \App\Services\RecipeCatalog::all()
                 ->filter(fn (Recipe $recipe) => ! $this->foodSafety->recipeConflicts($recipe, $blockedIngredients))
+                ->filter(fn (Recipe $recipe) => $this->lowSugar()->allows($recipe, $lowSugar))
                 ->map(fn (Recipe $recipe) => $this->cacheableMatch($recipe, $pantry, $matcher, $expiringNames))
                 ->sortByDesc('match_percentage')
                 ->values()
