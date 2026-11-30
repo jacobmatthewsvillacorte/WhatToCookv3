@@ -1,13 +1,14 @@
-import { Component } from '@angular/core';
+import { Component, OnDestroy } from '@angular/core';
 import { AlertController } from '@ionic/angular';
 import { ApiService, ExpiringItem, Family, PantryItem, Recommendation } from '../services/api.service';
 import { AuthService } from '../services/auth.service';
 import { HouseholdContextService } from '../services/household-context.service';
-import { Router } from '@angular/router';
+import { NavigationEnd, Router } from '@angular/router';
 import { forkJoin, of, Subscription } from 'rxjs';
 import { catchError, map, switchMap } from 'rxjs/operators';
 import { localDateString, parseLocalDate } from '../shared/dates';
 import { apiErrorMessage } from '../shared/errors';
+import { takeFlashMessage } from '../shared/flash-message';
 import { applyCraving, Craving, CRAVING_EMPTY, CRAVINGS, isAlmostThere, pantryLine } from '../shared/meal-insights';
 
 /**
@@ -16,7 +17,7 @@ import { applyCraving, Craving, CRAVING_EMPTY, CRAVINGS, isAlmostThere, pantryLi
  * and the backend (app/Services/MealInsights.php).
  */
 @Component({ selector: 'app-dashboard', templateUrl: 'dashboard.page.html', styleUrls: ['dashboard.page.scss'], standalone: false })
-export class DashboardPage {
+export class DashboardPage implements OnDestroy {
   personalItems: PantryItem[] = [];
   householdItems: PantryItem[] = [];
   families: Family[] = [];
@@ -42,9 +43,42 @@ export class DashboardPage {
   private cookBusy = false;
   private loadSubscription?: Subscription;
 
-  constructor(private api: ApiService, private householdContext: HouseholdContextService, private router: Router, private alerts: AlertController, public auth: AuthService) {}
+  private navigationSubscription?: Subscription;
+  private noticeTimer?: ReturnType<typeof setTimeout>;
 
-  ionViewWillEnter(): void { this.addedToList = new Set(); this.loadDashboardData(); }
+  constructor(private api: ApiService, private householdContext: HouseholdContextService, private router: Router, private alerts: AlertController, public auth: AuthService) {
+    // Coming back to Home from a screen outside the tabs (cook mode) does NOT fire ionViewWillEnter for a
+    // tab page, so the "Meal cooked" confirmation and a data refresh never happened. Navigation events do fire.
+    this.navigationSubscription = this.router.events?.subscribe(event => {
+      if (!(event instanceof NavigationEnd) || !event.urlAfterRedirects.startsWith('/tabs/dashboard')) return;
+      const message = takeFlashMessage();
+      if (message) this.showNotice(message);
+      if (this.hasLoaded) this.loadDashboardData(); // quiet refresh (e.g. pantry changed while cooking)
+    });
+  }
+
+  ngOnDestroy(): void { this.navigationSubscription?.unsubscribe(); if (this.noticeTimer) clearTimeout(this.noticeTimer); }
+
+  /** A confirmation that fades after a few seconds (and when you leave Home). */
+  private showNotice(message: string): void {
+    this.notice = message;
+    if (this.noticeTimer) clearTimeout(this.noticeTimer);
+    this.noticeTimer = setTimeout(() => { this.notice = ''; }, 8000);
+  }
+
+  ionViewWillLeave(): void { this.notice = ''; }
+
+  /** Message handed over by the previous screen (e.g. "Meal cooked…"), shown once on the next load. */
+  private pendingNotice = '';
+
+  ionViewWillEnter(): void {
+    this.addedToList = new Set();
+    // history.state is only updated AFTER the navigation finishes, so during ionViewWillEnter it is
+    // still the old entry: the confirmation after cooking never showed. The navigation's own state is.
+    const navigationState = this.router.getCurrentNavigation()?.extras?.state as { message?: string } | undefined;
+    this.pendingNotice = takeFlashMessage() || navigationState?.message || (history.state as { message?: string } | null)?.message || '';
+    this.loadDashboardData();
+  }
 
   get greeting(): string {
     const hour = new Date().getHours();
@@ -82,7 +116,7 @@ export class DashboardPage {
     if ((this.householdContext.snapshot?.activeFamily?.id ?? null) !== (this.activeFamily?.id ?? null)) { this.hasLoaded = false; this.addedToList = new Set(); }
     this.loading = !this.hasLoaded;
     this.error = '';
-    this.notice = history.state?.message || '';
+    if (this.pendingNotice) { this.showNotice(this.pendingNotice); this.pendingNotice = ''; }
     // A newer load (e.g. a quick household switch) cancels the older one, so stale ideas can't overwrite fresh ones.
     this.loadSubscription?.unsubscribe();
     this.loadSubscription = this.householdContext.refresh(userId).pipe(

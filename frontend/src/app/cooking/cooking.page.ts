@@ -5,6 +5,7 @@ import { ApiService, MealPlanPreflight, RecipeIngredient } from '../services/api
 import { AuthService } from '../services/auth.service';
 import { CookingProgressService } from '../services/cooking-progress.service';
 import { apiErrorMessage } from '../shared/errors';
+import { setFlashMessage } from '../shared/flash-message';
 import { clockLabel, parseSteps, stepTimers } from './cooking-steps';
 
 /**
@@ -236,6 +237,7 @@ export class CookingPage implements OnDestroy {
     request.subscribe({
       next: result => {
         this.progress.clear(this.auth.user!.id, this.mealPlanId!);
+        setFlashMessage(result.message || fallback); // read once by Home (router state arrives too late there)
         this.router.navigate(['/tabs/dashboard'], { state: { message: result.message || fallback }, replaceUrl: true });
       },
       error: error => { this.finishing = false; this.message = apiErrorMessage(error, 'Could not finish this meal. Please try again.'); },

@@ -191,7 +191,10 @@ ion-button:not([size="small"]) {
 }
 
 /* Secondary action: Apple "tinted" style (grey fill, label colour) instead of an outline. */
-ion-button[fill="outline"]:not(.ion-color) {
+/* Ionic marks fill with a host class too (header buttons default to clear without a `fill` attribute),
+ * so match both: otherwise a plain "Close" in a modal header became a filled near-white box. */
+ion-button[fill="outline"]:not(.ion-color),
+ion-button.button-outline:not(.ion-color) {
   --background: var(--wtc-color-primary-soft);
   --background-hover: var(--wtc-color-neutral-soft);
   --background-activated: var(--wtc-color-border-strong);
@@ -201,7 +204,8 @@ ion-button[fill="outline"]:not(.ion-color) {
   --box-shadow: none;
 }
 
-ion-button[fill="clear"]:not(.ion-color) {
+ion-button[fill="clear"]:not(.ion-color),
+ion-button.button-clear:not(.ion-color) {
   --background: transparent;
   --background-hover: var(--wtc-color-primary-soft);
   --background-activated: var(--wtc-color-primary-soft);
@@ -351,6 +355,10 @@ body.wtc-sheet-open ion-tab-bar {
   opacity: 0.35;
   pointer-events: none;
 }
+
+/* Ionic cards bring their own side margin, so cards on Shopping list / Plan setup / Meal details sat
+ * narrower than every other block. Pages already provide the gutter. */
+ion-card { margin-inline: 0; }
 
 /* A custom stepper is the field itself: no inner padding (page styles can't reach Ionic's wrapper). */
 .stepper ion-input .input-wrapper {

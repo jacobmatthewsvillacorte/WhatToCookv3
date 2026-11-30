@@ -118,6 +118,23 @@ describe('PantryPage', () => {
     sheet.remove();
   });
 
+  it('closes the edit sheet after deleting the item being edited (no blank Add form)', () => {
+    const api = TestBed.inject(ApiService);
+    spyOn(api, 'deletePantry').and.returnValue(of({} as any));
+    spyOn(window, 'confirm').and.returnValue(true);
+    spyOn(component, 'loadPantryItems');
+    const item = { id: 7, name: 'Salt' } as any;
+    component.personalItems = [item];
+    component.edit(item);
+    expect(component.addPanelOpen).toBeTrue();
+
+    component.deletePantryItem(item);
+
+    expect(component.addPanelOpen).toBeFalse();
+    expect(component.editingId).toBeNull();
+    expect(document.body.classList.contains('wtc-sheet-open')).toBeFalse();
+  });
+
   it('does not send a second DELETE while the first is still in flight', () => {
     const api = TestBed.inject(ApiService);
     const pending = new Subject<unknown>();

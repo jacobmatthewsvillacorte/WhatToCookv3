@@ -5,11 +5,13 @@ import { FormsModule } from '@angular/forms';
 
 
 import { DashboardPage } from './dashboard.page';
-import { of } from 'rxjs';
+import { of, Subject } from 'rxjs';
+import { NavigationEnd } from '@angular/router';
 import { ApiService, Family } from '../services/api.service';
 import { HouseholdContextService } from '../services/household-context.service';
 import { AuthService } from '../services/auth.service';
 import { StateComponent } from '../shared/state/state.component';
+import { setFlashMessage, takeFlashMessage } from '../shared/flash-message';
 import { HealthBadgeComponent } from '../shared/health-badge/health-badge.component';
 import { CravingChipsComponent } from '../shared/craving-chips/craving-chips.component';
 import { Recommendation } from '../services/api.service';
@@ -108,6 +110,50 @@ describe('DashboardPage', () => {
     expect(alerts.create).toHaveBeenCalledTimes(2);
     dismiss();
     await again;
+  });
+
+  it('shows the confirmation handed over by the cooking screen (via the one-shot flash message)', () => {
+    takeFlashMessage(); // clear anything left pending by other specs
+    setFlashMessage('Meal marked as cooked; pantry stock was not changed.');
+    const api = jasmine.createSpyObj<ApiService>('ApiService', ['pantry', 'recommendations']);
+    Object.defineProperty(api, 'hasToken', { value: true });
+    api.pantry.and.returnValue(of([]));
+    api.recommendations.and.returnValue(of({ recommendations: [] }));
+    const context = jasmine.createSpyObj<HouseholdContextService>('HouseholdContextService', ['refresh']);
+    context.refresh.and.returnValue(of({ userId: 1, families: [], activeFamily: null }));
+    const router = jasmine.createSpyObj('Router', ['navigate', 'getCurrentNavigation']);
+    router.getCurrentNavigation.and.returnValue(null);
+    const page = new DashboardPage(api, context, router, jasmine.createSpyObj('AlertController', ['create']), { user: { id: 1 } } as AuthService);
+
+    page.ionViewWillEnter();
+
+    expect(page.notice).toBe('Meal marked as cooked; pantry stock was not changed.');
+    page.ionViewWillLeave(); // leaving Home clears it: shown once, not forever
+    expect(page.notice).toBe('');
+    router.getCurrentNavigation.and.returnValue(null);
+    page.ionViewWillEnter(); // a later visit with nothing pending
+    expect(page.notice).toBe('');
+  });
+
+  it('shows the cooking confirmation when you come back to Home even though ionViewWillEnter does not fire', () => {
+    takeFlashMessage();
+    const api = jasmine.createSpyObj<ApiService>('ApiService', ['pantry', 'recommendations']);
+    Object.defineProperty(api, 'hasToken', { value: true });
+    api.pantry.and.returnValue(of([]));
+    api.recommendations.and.returnValue(of({ recommendations: [] }));
+    const context = jasmine.createSpyObj<HouseholdContextService>('HouseholdContextService', ['refresh']);
+    context.refresh.and.returnValue(of({ userId: 1, families: [], activeFamily: null }));
+    const events = new Subject<unknown>();
+    const router = { navigate: jasmine.createSpy('navigate'), getCurrentNavigation: () => null, events };
+    const page = new DashboardPage(api, context, router as never, jasmine.createSpyObj('AlertController', ['create']), { user: { id: 1 } } as AuthService);
+    page.loadDashboardData(); // Home was loaded before the user left for cook mode
+
+    setFlashMessage('Meal cooked and pantry stock updated.');
+    events.next(new NavigationEnd(5, '/tabs/dashboard', '/tabs/dashboard'));
+
+    expect(page.notice).toBe('Meal cooked and pantry stock updated.');
+    expect(api.pantry).toHaveBeenCalledTimes(2); // and it refreshed quietly
+    page.ngOnDestroy();
   });
 
   it('switches the recommendation scope without combining pantry boundaries', () => {

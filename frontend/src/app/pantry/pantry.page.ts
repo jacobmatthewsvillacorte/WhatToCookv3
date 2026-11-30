@@ -244,7 +244,8 @@ export class PantryPage implements OnDestroy {
     this.deletingIds.add(item.id);
     const done = (message: string) => {
       this.deletingIds.delete(item.id);
-      if (this.editingId === item.id) this.startAdd();
+      // Deleting from the edit sheet closes it (it used to reopen a blank "Add ingredient" form).
+      if (this.editingId === item.id) { this.editingId = null; this.closeAddPanel(); }
       this.message = message;
       this.loadPantryItems();
     };
