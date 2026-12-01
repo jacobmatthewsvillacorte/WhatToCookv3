@@ -24,9 +24,9 @@
       </header>
 
       <!-- iOS-style segmented control (native buttons: Ionic's Android segment kept tab height/underline). -->
-      <div class="phase-switch" role="tablist" aria-label="Cooking phase">
-        <button type="button" role="tab" [class.is-active]="phase === 'prep'" [attr.aria-selected]="phase === 'prep'" (click)="setPhase('prep')" [attr.aria-label]="'Get ready, ' + checkedIngredientCount + ' of ' + mainIngredientCount + ' ingredients ticked'">1 · Get ready <span class="count" aria-hidden="true">{{ checkedIngredientCount }}/{{ mainIngredientCount }}</span></button>
-        <button type="button" role="tab" [class.is-active]="phase === 'cook'" [attr.aria-selected]="phase === 'cook'" (click)="setPhase('cook')">2 · Cook</button>
+      <div class="phase-switch" role="group" aria-label="Cooking phase">
+        <button type="button" [class.is-active]="phase === 'prep'" [attr.aria-pressed]="phase === 'prep'" (click)="setPhase('prep')" [attr.aria-label]="'Get ready, ' + checkedIngredientCount + ' of ' + mainIngredientCount + ' ingredients ticked'">1 · Get ready <span class="count" aria-hidden="true">{{ checkedIngredientCount }}/{{ mainIngredientCount }}</span></button>
+        <button type="button" [class.is-active]="phase === 'cook'" [attr.aria-pressed]="phase === 'cook'" (click)="setPhase('cook')">2 · Cook</button>
       </div>
 
       <!-- 1 · Get ready: gather everything before the heat is on. -->

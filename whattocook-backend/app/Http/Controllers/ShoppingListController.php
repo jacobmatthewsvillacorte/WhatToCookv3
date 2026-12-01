@@ -65,6 +65,29 @@ class ShoppingListController extends Controller
                 'purchase_note' => $suggestion['note'],
             ];
         }
+        // Renaming (or changing the unit) so it equals another open row of the same list would leave two rows
+        // for one ingredient: fold this one into the existing row instead.
+        $name = $data['ingredient_name'] ?? $shoppingList->ingredient_name;
+        $unit = array_key_exists('unit', $data) ? $data['unit'] : $shoppingList->unit;
+        $twin = ShoppingList::query()
+            ->where('id', '!=', $shoppingList->id)
+            ->where('is_purchased', false)
+            ->where('family_id', $shoppingList->family_id)
+            ->when($shoppingList->family_id === null, fn ($q) => $q->where('user_id', $shoppingList->user_id))
+            ->whereRaw('LOWER(ingredient_name) = ?', [mb_strtolower(trim($name))])
+            ->whereRaw("LOWER(COALESCE(unit, '')) = ?", [mb_strtolower(trim((string) $unit))])
+            ->first();
+        if ($twin && ! $shoppingList->is_purchased) {
+            $merged = app(ShoppingListAggregationService::class)->add(
+                $shoppingList->user_id, $shoppingList->family_id, $name,
+                array_key_exists('quantity', $data) ? $data['quantity'] : $shoppingList->quantity, $unit,
+            );
+            if ($merged->id !== $shoppingList->id) {
+                $shoppingList->delete();
+            }
+
+            return response()->json($merged->fresh());
+        }
         $shoppingList->update($data);
 
         return response()->json($shoppingList->fresh());
@@ -185,7 +208,9 @@ class ShoppingListController extends Controller
         } else {
             // Add only what the list does not already cover: nothing if it has enough, the difference if it has some.
             $open = $this->openListQuantities($request, $familyId);
-            $needed = $rows->whereIn('status', ['low_stock', 'missing']);
+            // An ingredient with no measurable amount ("to taste") that the pantry does not have at all is still missing.
+            $needed = $rows->filter(fn (array $row) => in_array($row['status'], ['low_stock', 'missing'], true)
+                || ($row['status'] === 'needs_review' && ! ($row['available'] ?? true) && ($row['required_quantity'] ?? null) === null));
             $selected = $needed->filter(function (array $row) use ($open, &$overrides) {
                 $key = $this->listKey($row['name'], $row['unit'] ?? null);
                 if (! array_key_exists($key, $open)) {

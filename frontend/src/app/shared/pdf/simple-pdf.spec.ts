@@ -74,7 +74,7 @@ describe('buildPdf', () => {
 
     for (const match of allMatches(/ (\d+(?:\.\d+)?) (\d+(?:\.\d+)?) Td /, file)) {
       expect(Number(match[1])).toBeGreaterThanOrEqual(50);
-      expect(Number(match[2])).toBeGreaterThan(30);
+      expect(Number(match[2])).toBeGreaterThanOrEqual(40);
       expect(Number(match[2])).toBeLessThan(842);
     }
   });
@@ -115,5 +115,26 @@ describe('pdfText', () => {
 
   it('turns line breaks and runs of spaces into single spaces (a line break would break the drawing command)', () => {
     expect(pdfText('a\n\n  b\tc')).toBe('a b c');
+  });
+});
+
+describe('buildPdf page fitting', () => {
+  const ys = (file: string) => allMatches(/ (-?\d+(?:\.\d+)?) (-?\d+(?:\.\d+)?) Td /, file).map(match => Number(match[2]));
+
+  it('cuts a huge note so nothing is drawn below the page', () => {
+    const file = asText(buildPdf({ title: 'History', sections: [{ lines: [{ text: 'Adobo', note: 'word '.repeat(2000) }] }] }));
+
+    expect(Math.min(...ys(file))).toBeGreaterThanOrEqual(40);
+    expect(file).toContain('...');
+  });
+
+  it('never leaves a heading alone at the bottom of a page', () => {
+    for (let count = 40; count < 60; count++) {
+      const file = asText(buildPdf({ title: 'T', sections: [{ lines: Array.from({ length: count }, () => ({ text: 'a' })) }, { heading: 'Already bought', lines: [{ text: 'b' }] }] }));
+      const streams = allMatches(/<< \/Length (\d+) >>\nstream\n([\s\S]*?)\nendstream/, file).map(match => match[2]);
+      const heading = streams.findIndex(stream => stream.includes('(Already bought)'));
+      expect(streams[heading]).toContain('(b)');                      // its first line is on the same page
+      expect(Math.min(...ys(streams[heading]))).toBeGreaterThanOrEqual(40);
+    }
   });
 });

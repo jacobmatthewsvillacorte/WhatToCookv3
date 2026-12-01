@@ -43,7 +43,9 @@ const healthPoints = (item: Recommendation): number => item.health?.score ?? 50;
  * healthier one you would need to shop for, but the healthiest options rise.
  */
 export function forYouScore(item: Recommendation): number {
-  return item.match_percentage * 0.5 + healthPoints(item) * 0.5;
+  // Likes lift and dislikes sink a recipe (same weights as the server's ranking, halved like the rest of this sum).
+  const taste = item.preference ? Math.min(3, item.preference.liked_count) * 2.5 - Math.min(3, item.preference.disliked_count) * 7.5 : 0;
+  return item.match_percentage * 0.5 + healthPoints(item) * 0.5 + taste;
 }
 
 export function applyCraving(items: Recommendation[], craving: Craving): Recommendation[] {
@@ -76,4 +78,21 @@ export function pantryLine(item: Recommendation): string {
   if (have === total) return 'You have everything';
   if (have === 0) return `Shop for ${total} ingredient${total === 1 ? '' : 's'}`;
   return `You have ${have} of ${total} ingredients`;
+}
+
+export interface TasteNote { text: string; icon: string; tone: 'like' | 'dislike'; }
+
+/**
+ * The one-line reason on a card when it matches a like or a dislike. A dislike wins when both apply,
+ * because that is the one worth warning about. Household cards carry counts only (food names stay private).
+ */
+export function tasteNote(preference?: { liked: string[]; disliked: string[]; liked_count: number; disliked_count: number } | null): TasteNote | null {
+  if (!preference) return null;
+  if (preference.disliked_count > 0) {
+    return { tone: 'dislike', icon: 'thumbs-down-outline', text: preference.disliked.length ? 'Has ' + preference.disliked.slice(0, 2).join(' and ') + ', which you dislike' : 'Has ' + (preference.disliked_count > 1 ? 'foods' : 'a food') + ' someone here dislikes' };
+  }
+  if (preference.liked_count > 0) {
+    return { tone: 'like', icon: 'thumbs-up-outline', text: preference.liked.length ? 'You like ' + preference.liked.slice(0, 2).join(' and ') : 'Has ' + (preference.liked_count > 1 ? 'foods' : 'a food') + ' someone here likes' };
+  }
+  return null;
 }

@@ -292,3 +292,7 @@
 }
 
 .home-quick-nav { display: block; margin-bottom: var(--wtc-space-4); }
+
+.taste { display: flex; align-items: center; gap: 4px; margin: 4px 0 0; color: var(--wtc-color-text-muted, #6c6c70); font-size: var(--wtc-font-size-xs); font-weight: 600; }
+.taste ion-icon { flex: none; font-size: 14px; }
+.taste--dislike { color: var(--wtc-color-text, #1d1d1f); }

@@ -146,6 +146,7 @@ class PantryController extends Controller
                 $data['storage_type'] ?? $item->storage_type,
                 $data['purchase_source'] ?? $item->purchase_source ?? 'unknown',
                 $purchaseDate ?? null,
+                true,
             );
             $expiryDate = $estimate['expiry_date'];
             $data['expiry_date'] = $expiryDate;

@@ -12,6 +12,8 @@
  */
 
 export interface PdfLine {
+  /** True for a plain list (no checkbox), for example Meal history. */
+  plain?: boolean;
   /** The main text, for example "2 kg pork". */
   text: string;
   /** Smaller grey text under it, for example "Low: need 300 g more". */
@@ -77,7 +79,12 @@ export function wrapText(text: string, size: number, width: number): string[] {
 }
 
 /** One thing to draw (the title, a heading, or one checklist line) with the height it needs. */
-interface Item { kind: 'title' | 'subtitle' | 'heading' | 'line'; rows: string[]; note: string[]; checked: boolean; height: number; }
+interface Item { kind: 'title' | 'subtitle' | 'heading' | 'line'; rows: string[]; note: string[]; checked: boolean; plain?: boolean; height: number; }
+
+/** Keeps the first `max` rows and ends the last one with "..." when something was cut. */
+function clip(rows: string[], max: number): string[] {
+  return rows.length <= max ? rows : [...rows.slice(0, max - 1), rows[max - 1].replace(/.{0,3}$/, '') + '...'];
+}
 
 /** Step 1: decide which things go on which page (nothing is drawn yet). */
 function paginate(doc: PdfDocument): Item[][] {
@@ -91,22 +98,21 @@ function paginate(doc: PdfDocument): Item[][] {
   for (const section of doc.sections) {
     if (section.heading) items.push({ kind: 'heading', rows: [section.heading], note: [], checked: false, height: 32 });
     for (const line of section.lines) {
-      const rows = wrapText(line.text, 12, TEXT_WIDTH);
-      const note = line.note ? wrapText(line.note, 10, TEXT_WIDTH) : [];
-      items.push({ kind: 'line', rows, note, checked: !!line.checked, height: rows.length * 16 + note.length * 13 + 10 });
+      // A single entry can never be taller than a page: very long text is cut with "...".
+      const rows = clip(wrapText(line.text, 12, TEXT_WIDTH), 20);
+      const note = line.note ? clip(wrapText(line.note, 10, TEXT_WIDTH), 20) : [];
+      items.push({ kind: 'line', rows, note, checked: !!line.checked, plain: line.plain, height: rows.length * 16 + note.length * 13 + 10 });
     }
   }
   const pages: Item[][] = [[]];
   let used = 0;
-  for (const item of items) {
-    if (used + item.height > TOP - BOTTOM && pages[pages.length - 1].length) { pages.push([]); used = 0; }
+  for (let index = 0; index < items.length; index++) {
+    const item = items[index];
+    // A heading must have at least its first line below it on the same page ("keep with next").
+    const needed = item.height + (item.kind === 'heading' && items[index + 1] ? items[index + 1].height : 0);
+    if (used + needed > TOP - BOTTOM && pages[pages.length - 1].length) { pages.push([]); used = 0; }
     pages[pages.length - 1].push(item);
     used += item.height;
-  }
-  // A heading left alone at the bottom of a page looks lost: move it to the top of the next page.
-  for (let i = 0; i < pages.length - 1; i++) {
-    const last = pages[i][pages[i].length - 1];
-    if (last && last.kind === 'heading') pages[i + 1].unshift(pages[i].pop()!);
   }
   return pages;
 }
@@ -131,8 +137,8 @@ function drawPage(items: Item[], number: number, total: number, footer?: string)
     } else {
       const firstBaseline = top - 14;
       const boxBottom = firstBaseline - 2;
-      out.push(`0 G 0.8 w ${MARGIN} ${boxBottom} ${BOX} ${BOX} re S`);                      // re = rectangle: the empty checkbox
-      if (item.checked) out.push(`1.2 w ${MARGIN + 2.5} ${boxBottom + 5} m ${MARGIN + 4.8} ${boxBottom + 2.5} l ${MARGIN + 8.8} ${boxBottom + 8.5} l S`); // the tick
+      if (!item.plain) out.push(`0 G 0.8 w ${MARGIN} ${boxBottom} ${BOX} ${BOX} re S`);     // re = rectangle: the empty checkbox
+      if (item.checked && !item.plain) out.push(`1.2 w ${MARGIN + 2.5} ${boxBottom + 5} m ${MARGIN + 4.8} ${boxBottom + 2.5} l ${MARGIN + 8.8} ${boxBottom + 8.5} l S`); // the tick
       item.rows.forEach((row, r) => text('F1', 12, TEXT_X, firstBaseline - r * 16, row, item.checked ? 0.45 : 0));
       const noteTop = firstBaseline - (item.rows.length - 1) * 16 - 14;
       item.note.forEach((row, r) => text('F1', 10, TEXT_X, noteTop - r * 13, row, 0.4));

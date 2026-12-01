@@ -9,7 +9,7 @@ import { catchError, map, switchMap } from 'rxjs/operators';
 import { localDateString, parseLocalDate } from '../shared/dates';
 import { apiErrorMessage } from '../shared/errors';
 import { takeFlashMessage } from '../shared/flash-message';
-import { applyCraving, Craving, CRAVING_EMPTY, CRAVINGS, isAlmostThere, pantryLine } from '../shared/meal-insights';
+import { applyCraving, Craving, CRAVING_EMPTY, CRAVINGS, isAlmostThere, pantryLine, tasteNote, TasteNote } from '../shared/meal-insights';
 
 /**
  * Home: "What are you craving?" → a top pick with its health grade → more ideas →
@@ -100,6 +100,7 @@ export class DashboardPage implements OnDestroy {
   overviewItems(): PantryItem[] { return [...this.personalItems, ...this.householdItems]; }
   pantryOwner(item: PantryItem): string { return item.family_id ? this.families.find(family => family.id === item.family_id)?.name || 'Shared pantry' : 'Personal'; }
   pantryLine(item: Recommendation): string { return pantryLine(item); }
+  taste(item: Recommendation): TasteNote | null { return tasteNote(item.preference); }
   totalTime(item: Recommendation): number { return (item.recipe.prep_time || 0) + (item.recipe.cook_time || 0); }
   /** The good things about a dish, e.g. "4 vegetables · High protein". */
   highlights(item: Recommendation): string { return (item.health?.reasons || []).filter(reason => reason.positive).slice(0, 3).map(reason => reason.text).join(' · '); }

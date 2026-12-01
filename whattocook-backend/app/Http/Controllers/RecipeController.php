@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Family;
 use App\Models\FamilyMember;
 use App\Models\HouseholdProfile;
 use App\Models\PantryItem;
@@ -12,6 +13,7 @@ use App\Services\RecipeNutritionService;
 use App\Services\UsdaFoodDataService;
 use App\Services\FoodSafetyTaxonomy;
 use App\Services\MealInsights;
+use App\Services\TastePreferences;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
@@ -60,12 +62,13 @@ class RecipeController extends Controller
         $lowSugar = $this->lowSugar()->isLowSugarProfile($ownProfile);
         // The date is in the key because "expires in N days" changes at midnight.
         $signature = $this->recommendationCacheSignature($request, $familyId, $pantry).':'.$today->toDateString().($lowSugar ? ':low-sugar' : '');
-        $results = Cache::remember('recipe_recommendations:v3:'.$signature, now()->addSeconds(30), function () use ($matcher, $pantry, $blockedIngredients, $expiringNames, $lowSugar) {
+        $taste = new TastePreferences($this->tasteProfiles($request, $familyId), $familyId === null);
+        $results = Cache::remember('recipe_recommendations:v4:'.$signature, now()->addSeconds(30), function () use ($matcher, $pantry, $blockedIngredients, $expiringNames, $lowSugar, $taste) {
             return \App\Services\RecipeCatalog::all()
                 ->filter(fn (Recipe $recipe) => ! $this->foodSafety->recipeConflicts($recipe, $blockedIngredients))
                 ->filter(fn (Recipe $recipe) => $this->lowSugar()->allows($recipe, $lowSugar))
-                ->map(fn (Recipe $recipe) => $this->cacheableMatch($recipe, $pantry, $matcher, $expiringNames))
-                ->sortByDesc('match_percentage')
+                ->map(fn (Recipe $recipe) => $this->cacheableMatch($recipe, $pantry, $matcher, $expiringNames, $taste))
+                ->sortByDesc('rank_score')
                 ->values()
                 ->all();
         });
@@ -125,7 +128,7 @@ class RecipeController extends Controller
             // "What are you craving?" (MealInsights::TAGS) and "Healthiest first".
             // "almost" = missing only 1-2 ingredients from the pantry (one small shopping trip away).
             'craving' => 'nullable|in:'.implode(',', [...MealInsights::TAGS, 'almost']),
-            'sort' => 'nullable|in:name,healthiest',
+            'sort' => 'nullable|in:name,healthiest,for_you',
             'today' => 'nullable|date_format:Y-m-d',
         ]);
         $search = trim($filters['q'] ?? '');
@@ -174,6 +177,14 @@ class RecipeController extends Controller
                 ->filter(fn (Recipe $recipe) => in_array($craving, $this->insights->tags($recipe, $expiringNames)['tags'], true))
                 ->values();
         }
+        $taste = new TastePreferences($this->tasteProfiles($request, $familyId), $familyId === null);
+        if (($filters['sort'] ?? 'name') === 'for_you' && ! $taste->isEmpty()) {
+            // Liked foods first, disliked last; ties stay alphabetical.
+            $adjust = $safeRecipes->mapWithKeys(fn (Recipe $recipe) => [$recipe->id => $taste->adjustment($taste->match($recipe))]);
+            $safeRecipes = $safeRecipes
+                ->sortBy([fn (Recipe $a, Recipe $b) => $adjust[$b->id] <=> $adjust[$a->id], fn (Recipe $a, Recipe $b) => strcmp($a->name, $b->name)])
+                ->values();
+        }
         if (($filters['sort'] ?? 'name') === 'healthiest') {
             // Score once per recipe, not once per comparison.
             $scores = $safeRecipes->mapWithKeys(fn (Recipe $recipe) => [$recipe->id => $this->insights->healthScore($recipe)]);
@@ -195,9 +206,9 @@ class RecipeController extends Controller
         // only the signed-in user's personal stock.
         $pantry = $this->pantryForSearch($request, $familyId);
         $signature = $this->recipeSearchCacheSignature($request, $familyId, $pantry, $filters, $page);
-        $cards = Cache::remember('recipe_search:v3:'.$signature, now()->addSeconds(30), function () use ($results, $matcher, $pantry, $expiringNames) {
+        $cards = Cache::remember('recipe_search:v4:'.$signature, now()->addSeconds(30), function () use ($results, $matcher, $pantry, $expiringNames, $taste) {
             return $results->getCollection()
-                ->map(fn (Recipe $recipe) => $this->cacheableMatch($recipe, $pantry, $matcher, $expiringNames))
+                ->map(fn (Recipe $recipe) => $this->cacheableMatch($recipe, $pantry, $matcher, $expiringNames, $taste))
                 ->values()
                 ->all();
         });
@@ -206,7 +217,42 @@ class RecipeController extends Controller
         return response()->json($results);
     }
 
-    private function cacheableMatch(Recipe $recipe, Collection $pantry, RecipeMatcher $matcher, array $expiringNames = []): array
+    /** The profiles whose likes and dislikes apply: your own, or the whole household's. */
+    private function tasteProfiles(Request $request, ?int $familyId): Collection
+    {
+        // Loaded once per request: the cache keys and the ranking both read the same rows.
+        return $this->profileRows[$request->user()->id.':'.$familyId] ??= $familyId === null
+            ? Profile::where('user_id', $request->user()->id)->get()
+            : $this->visibleHouseholdTaste($request, $familyId);
+    }
+
+    /**
+     * Household likes/dislikes follow the same privacy rule as the profile screen: the owner and the profile's own
+     * member see everything; everyone else only the lists the member chose to share (visible_to_family).
+     * Ranking and card notes use only what the viewer may see, so a card can never reveal a hidden dislike.
+     */
+    private function visibleHouseholdTaste(Request $request, int $familyId): Collection
+    {
+        $viewerId = (int) $request->user()->id;
+        $isOwner = (int) Family::whereKey($familyId)->value('owner_id') === $viewerId;
+
+        return HouseholdProfile::where('family_id', $familyId)->get()->each(function (HouseholdProfile $profile) use ($viewerId, $isOwner) {
+            if ($isOwner || ($profile->user_id !== null && (int) $profile->user_id === $viewerId)) {
+                return;
+            }
+            $shared = $profile->visible_to_family ?? [];
+            foreach (['likes', 'dislikes'] as $field) {
+                if (($shared[$field] ?? false) !== true) {
+                    $profile->setAttribute($field, []);
+                }
+            }
+        });
+    }
+
+    /** @var array<string,Collection> */
+    private array $profileRows = [];
+
+    private function cacheableMatch(Recipe $recipe, Collection $pantry, RecipeMatcher $matcher, array $expiringNames = [], ?TastePreferences $taste = null): array
     {
         $match = $matcher->match($recipe, $pantry);
         $match['recipe'] = $match['recipe']->toArray();
@@ -219,6 +265,9 @@ class RecipeController extends Controller
         $tags = $this->insights->tags($recipe, $expiringNames);
         $match['tags'] = $tags['tags'];
         $match['uses_expiring'] = $tags['uses_expiring'];
+        $liked = $taste ? $taste->match($recipe) : ['liked' => [], 'disliked' => []];
+        $match['preference'] = $taste ? $taste->forCard($liked) : ['liked' => [], 'disliked' => [], 'liked_count' => 0, 'disliked_count' => 0];
+        $match['rank_score'] = $match['match_percentage'] + ($taste ? $taste->adjustment($liked) : 0);
 
         return $match;
     }
@@ -226,9 +275,7 @@ class RecipeController extends Controller
     private function recommendationCacheSignature(Request $request, ?int $familyId, $pantry): string
     {
         $pantrySignature = $pantry->map(fn ($item) => implode(':', [$item->id, $item->name, $item->quantity_value, $item->unit, $item->freshness_status]))->sort()->implode('|');
-        $profiles = $familyId === null
-            ? Profile::where('user_id', $request->user()->id)->get()
-            : HouseholdProfile::where('family_id', $familyId)->get();
+        $profiles = $this->tasteProfiles($request, $familyId);
         $profileSignature = $profiles->map(fn ($profile) => implode(':', [$profile->id, json_encode($profile->allergies), json_encode($profile->dietary_restrictions), json_encode($profile->likes), json_encode($profile->dislikes), $profile->updated_at]))->sort()->implode('|');
         $recipeSignature = Recipe::max('updated_at').'|'.Recipe::count().'|'.PantryItem::max('updated_at');
 
@@ -237,9 +284,7 @@ class RecipeController extends Controller
 
     private function recipeSearchCacheSignature(Request $request, ?int $familyId, $pantry, array $filters, int $page): string
     {
-        $profiles = $familyId === null
-            ? Profile::where('user_id', $request->user()->id)->get()
-            : HouseholdProfile::where('family_id', $familyId)->get();
+        $profiles = $this->tasteProfiles($request, $familyId);
         $profileSignature = $profiles->map(fn ($profile) => implode(':', [$profile->id, json_encode($profile->allergies), json_encode($profile->dietary_restrictions), json_encode($profile->likes), json_encode($profile->dislikes), $profile->updated_at]))->sort()->implode('|');
         return sha1(json_encode([$request->user()->id, $familyId, $filters, $page, $this->pantrySignature($pantry), $profileSignature, Recipe::max('updated_at'), Recipe::count(), PantryItem::max('updated_at')]));
     }

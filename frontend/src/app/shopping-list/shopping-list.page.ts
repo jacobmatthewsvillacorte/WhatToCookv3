@@ -241,9 +241,10 @@ export class ShoppingListPage {
   export(kind: 'text' | 'image' | 'pdf'): void {
     const title = `${this.household ? this.household.name + ' shared' : 'Personal'} shopping list`;
     const lines: ExportLine[] = this.items.map(item => ({ title: item.ingredient_name, detail: [item.quantity, item.unit].filter(Boolean).join(' '), checked: item.is_purchased }));
-    if (kind === 'text') this.exports.downloadText('whattocook-shopping-list.txt', lines);
-    if (kind === 'image') this.exports.downloadImage('whattocook-shopping-list.svg', title, lines);
-    if (kind === 'pdf') this.exports.downloadPdf(`whattocook-shopping-list-${localDateString()}.pdf`, this.pdfDocument(title));
+    const done = kind === 'text' ? this.exports.downloadText('whattocook-shopping-list.txt', lines)
+      : kind === 'image' ? this.exports.downloadImage('whattocook-shopping-list.svg', title, lines)
+        : this.exports.downloadPdf(`whattocook-shopping-list-${localDateString()}.pdf`, this.pdfDocument(title));
+    Promise.resolve(done).catch(() => { this.message = 'Could not save the file on this device.'; });
   }
 
   /** What goes into the PDF: what is still to buy (with boxes to tick on paper), then what is already bought. */

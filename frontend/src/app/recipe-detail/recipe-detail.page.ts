@@ -24,7 +24,7 @@ export class RecipeDetailPage {
   /** Scaled to the chosen servings; handles "1/2" and "1 1/2" (Number() made those NaN, so they never scaled). */
   ingredientQuantity(quantity?: string): string { return scaleQuantity(quantity, this.effectiveServings / Math.max(1, this.recipe?.servings || 1)); }
   /** The servings used for amounts, the pantry check and the shopping list: a whole number of at least 1 (the server's rule too). */
-  get effectiveServings(): number { return Math.max(1, Math.round(Number(this.servings) || this.recipe?.servings || 1)); }
+  get effectiveServings(): number { return Math.min(100, Math.max(1, Math.round(Number(this.servings) || this.recipe?.servings || 1))); }
   nutritionForSelectedServings(nutrient: string): number {
     if (!this.nutrition) return 0;
     return Math.round((this.nutrition.per_serving[nutrient] || 0) * this.effectiveServings * 100) / 100;
@@ -78,7 +78,7 @@ export class RecipeDetailPage {
         this.shoppingFamilyId = this.requestedFamilyId ?? (this.requestedPersonal ? undefined : context.activeFamily?.id);
         this.api.recipePantryCheck(recipe.id, this.effectiveServings, this.shoppingFamilyId).subscribe({
           next: check => { if (request === this.pantryRequest) this.applyPantryCheck(check); },
-          error: () => { if (request === this.pantryRequest) this.pantry = undefined; }, // the plain ingredient list still works
+          error: () => { if (request === this.pantryRequest && !this.pantry) this.pantry = undefined; }, // keep the last good check; the plain list still works
         });
       },
       error: () => { if (request === this.pantryRequest) this.pantry = undefined; },
@@ -100,10 +100,11 @@ export class RecipeDetailPage {
   /** The servings box changed: look again after the typing settles (the amounts and the pantry check depend on it). */
   onServingsChange(): void {
     clearTimeout(this.servingsTimer);
+    this.pdfMessage = '';
     this.servingsTimer = setTimeout(() => this.loadPantryCheck(), 500);
   }
 
-  toggleIngredient(name: string, checked: boolean): void { this.touched.add(name); this.selected[name] = checked; this.listMessage = ''; this.listError = ''; }
+  toggleIngredient(name: string, checked: boolean): void { this.touched.add(name); this.selected[name] = checked; this.pdfMessage = ''; this.listMessage = ''; this.listError = ''; }
   selectAllIngredients(checked: boolean): void { (this.pantry?.ingredients || []).forEach(row => { this.touched.add(row.name); this.selected[row.name] = checked; }); }
   get selectedNames(): string[] { return (this.pantry?.ingredients || []).filter(row => this.selected[row.name]).map(row => row.name); }
   get shoppingTarget(): string { return this.shoppingFamilyId ? 'your household list' : 'your personal list'; }
@@ -132,8 +133,10 @@ export class RecipeDetailPage {
     if (!this.recipe || !this.selectedNames.length) return;
     const slug = this.recipe.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'recipe';
     const filename = `whattocook-shopping-${slug}.pdf`;
-    this.exports.downloadPdf(filename, this.pdfDocument());
-    this.pdfMessage = `Saved ${filename}.`;
+    this.pdfMessage = '';
+    Promise.resolve(this.exports.downloadPdf(filename, this.pdfDocument()))
+      .then(() => { this.pdfMessage = `Saved ${filename}.`; })
+      .catch(() => { this.pdfMessage = 'Could not save the file on this device.'; });
   }
 
   addSelectedToList(): void {
@@ -164,7 +167,7 @@ export class RecipeDetailPage {
         family_id: this.requestedFamilyId ?? (this.requestedPersonal ? undefined : context.activeFamily?.id),
         planned_date: localDateString(),
         meal_type: this.recipe!.meal_type || 'dinner',
-        servings: Math.max(1, Number(this.servings) || this.recipe!.servings || 1),
+        servings: this.effectiveServings,
       }).subscribe({
         next: plan => { this.startingCooking = false; this.router.navigate(['/cooking', plan.id]); },
         error: error => { this.startingCooking = false; this.cookMessage = apiErrorMessage(error, 'Could not start cooking. Please try again.'); },

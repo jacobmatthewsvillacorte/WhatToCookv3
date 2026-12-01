@@ -47,7 +47,7 @@
           <app-health-badge class="image-badge" [health]="item.health"></app-health-badge>
           <div class="recipe-card__body">
             <div class="recipe-card__title-row">
-              <div><p class="recipe-card__type" *ngIf="item.recipe.meal_type">{{ item.recipe.meal_type }}</p><h2>{{ item.recipe.name }}</h2></div>
+              <div><p class="recipe-card__type" *ngIf="item.recipe.meal_type">{{ item.recipe.meal_type }}</p><h2>{{ item.recipe.name }}</h2><p class="taste" *ngIf="taste(item) as note" [class.taste--dislike]="note.tone === 'dislike'"><ion-icon [name]="note.icon" aria-hidden="true"></ion-icon>{{ note.text }}</p></div>
               <ion-button fill="clear" size="small" (click)="toggleFavorite(item)" [attr.aria-label]="(favorites.has(item.recipe.id) ? 'Remove ' : 'Save ') + item.recipe.name">
                 <ion-icon slot="icon-only" [name]="favorites.has(item.recipe.id) ? 'heart' : 'heart-outline'"></ion-icon>
               </ion-button>

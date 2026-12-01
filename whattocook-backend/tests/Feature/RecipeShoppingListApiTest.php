@@ -381,4 +381,29 @@ class RecipeShoppingListApiTest extends TestCase
         $this->assertNull($item->fresh()->purchase_quantity);
         $this->assertSame('Amount to confirm', $item->fresh()->purchase_note);
     }
+
+    public function test_the_quick_add_also_adds_a_missing_ingredient_that_has_no_amount(): void
+    {
+        $user = User::factory()->create();
+        $recipe = $this->recipe($user, [['name' => 'Rice', 'quantity' => '1', 'unit' => 'kg'], ['name' => 'Black pepper', 'quantity' => null, 'unit' => null]]);
+        $this->stock($user, 'Rice', 5, 'kg');
+
+        $this->actingAs($user, 'sanctum')->postJson("/api/recipes/{$recipe->id}/shopping-list")->assertCreated()->assertJsonPath('added', 1);
+
+        $this->assertSame(['Black pepper'], ShoppingList::pluck('ingredient_name')->all());
+    }
+
+    public function test_renaming_an_item_to_match_another_open_row_merges_them(): void
+    {
+        $user = User::factory()->create();
+        $rice = ShoppingList::create(['user_id' => $user->id, 'ingredient_name' => 'Rice', 'quantity' => '1', 'unit' => 'kg', 'is_purchased' => false]);
+        $other = ShoppingList::create(['user_id' => $user->id, 'ingredient_name' => 'Jasmine rice', 'quantity' => '2', 'unit' => 'kg', 'is_purchased' => false]);
+
+        $this->actingAs($user, 'sanctum')->putJson("/api/shopping-list/{$other->id}", ['ingredient_name' => 'rice'])->assertOk();
+
+        $rows = ShoppingList::where('user_id', $user->id)->get();
+        $this->assertCount(1, $rows);
+        $this->assertEquals(3, $rows->first()->quantity);   // 1 kg + 2 kg in one row
+        $this->assertSame($rice->id, $rows->first()->id);
+    }
 }

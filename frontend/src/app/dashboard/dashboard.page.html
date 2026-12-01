@@ -42,6 +42,7 @@
               <span class="badge badge--use" *ngIf="pick.uses_expiring?.length"><ion-icon name="hourglass-outline" aria-hidden="true"></ion-icon>Uses your {{ pick.uses_expiring!.join(', ') }}</span>
             </div>
             <h3><a class="stretched-link" [routerLink]="['/recipes', pick.recipe.id]">{{ pick.recipe.name }}</a></h3>
+            <p class="taste" *ngIf="taste(pick) as note" [class.taste--dislike]="note.tone === 'dislike'"><ion-icon [name]="note.icon" aria-hidden="true"></ion-icon>{{ note.text }}</p>
             <p class="highlights" *ngIf="highlights(pick)">{{ highlights(pick) }}</p>
             <p class="meta">
               <span><ion-icon name="time-outline" aria-hidden="true"></ion-icon>{{ totalTime(pick) }} min</span>
@@ -74,6 +75,7 @@
             <div class="idea__body">
               <h3><a class="stretched-link" [routerLink]="['/recipes', item.recipe.id]">{{ item.recipe.name }}</a></h3>
               <p class="meta"><span>{{ totalTime(item) }} min</span><span>{{ pantryLine(item) }}</span></p>
+              <p class="taste" *ngIf="taste(item) as note" [class.taste--dislike]="note.tone === 'dislike'"><ion-icon [name]="note.icon" aria-hidden="true"></ion-icon>{{ note.text }}</p>
               <app-health-badge [health]="item.health"></app-health-badge>
             </div>
             <ion-button class="above-link" fill="clear" size="small" (click)="cookRecommendation($event, item)" [disabled]="startingRecipeId === item.recipe.id" [attr.aria-label]="'Cook now: ' + item.recipe.name">

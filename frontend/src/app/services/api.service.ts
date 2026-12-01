@@ -70,7 +70,7 @@ export class ApiService {
     if (familyId) params['family_id'] = familyId;
     return this.http.get<RecommendationsResponse>(`${this.baseUrl}/recipes/recommendations`, { ...this.options(), params });
   }
-  searchRecipes(query = '', familyId?: number, filters: { mealType?: string; difficulty?: string; maxTime?: number; page?: number; craving?: MealTag | 'almost'; sort?: 'name' | 'healthiest' } = {}): Observable<RecipeSearchResponse> {
+  searchRecipes(query = '', familyId?: number, filters: { mealType?: string; difficulty?: string; maxTime?: number; page?: number; craving?: MealTag | 'almost'; sort?: 'name' | 'healthiest' | 'for_you' } = {}): Observable<RecipeSearchResponse> {
     const params: Record<string, string> = { q: query, include_match: '1', per_page: '12' };
     if (familyId) params['family_id'] = String(familyId);
     if (filters.craving) params['craving'] = filters.craving;

@@ -1,5 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { Component, ElementRef, ViewChild } from '@angular/core';
+import { Component, ElementRef, OnDestroy, ViewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { IonicModule } from '@ionic/angular';
@@ -69,7 +69,9 @@ import { DESTINATIONS, Destination, filterDestinations } from './quick-nav';
     .quick-nav-list small { color: var(--wtc-color-text-muted); font-size: var(--wtc-font-size-sm); }
   `],
 })
-export class QuickNavComponent {
+export class QuickNavComponent implements OnDestroy {
+  ngOnDestroy(): void { clearTimeout(this.fallbackTimer); }
+
   isOpen = false;
   query = '';
   results: Destination[] = DESTINATIONS;
@@ -109,7 +111,7 @@ export class QuickNavComponent {
     if (!this.results.length) return;
     if (event.key === 'ArrowDown') { event.preventDefault(); this.active = (this.active + 1) % this.results.length; }
     else if (event.key === 'ArrowUp') { event.preventDefault(); this.active = (this.active - 1 + this.results.length) % this.results.length; }
-    else if (event.key === 'Enter') { event.preventDefault(); this.go(this.results[this.active]); }
+    else if (event.key === 'Enter' && !event.isComposing) { event.preventDefault(); this.go(this.results[this.active]); }
   }
 
   /**

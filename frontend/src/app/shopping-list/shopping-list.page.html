@@ -51,7 +51,7 @@
     <app-state *ngIf="!loading && loadError" kind="error" heading="Shopping list is unavailable" [message]="loadError" actionLabel="Try again" (action)="load()"></app-state>
     <ion-list *ngIf="!loading && !loadError && items.length" aria-label="Shopping list items">
       <ion-item *ngFor="let item of items">
-        <ion-checkbox slot="start" [checked]="item.is_purchased" (ionChange)="toggle(item)" [attr.aria-label]="'Mark ' + item.ingredient_name + ' as bought'"></ion-checkbox>
+        <ion-checkbox slot="start" [checked]="item.is_purchased" (ionChange)="toggle(item)" [attr.aria-label]="(item.is_purchased ? 'Mark ' + item.ingredient_name + ' as not bought' : 'Mark ' + item.ingredient_name + ' as bought')"></ion-checkbox>
         <ion-label [class.done]="item.is_purchased">{{ item.ingredient_name }}<p *ngIf="!item.is_purchased">Buy: {{ item.purchase_quantity || item.quantity || 'Amount to confirm' }} {{ item.purchase_unit || item.unit || '' }}</p><p *ngIf="item.quantity && (item.purchase_quantity || item.purchase_unit) && !item.is_purchased">Recipe need: {{ item.quantity }} {{ item.unit || '' }}</p><p *ngIf="item.purchase_note && !item.is_purchased">{{ item.purchase_note }}</p><p *ngIf="item.is_purchased">{{ item.quantity || '' }} {{ item.unit || '' }}</p></ion-label>
         <ion-button *ngIf="!item.is_purchased" fill="outline" size="small" slot="end" (click)="beginPurchase(item)">Buy & add</ion-button>
         <ion-button *ngIf="!item.is_purchased" fill="clear" slot="end" (click)="beginEdit(item)" [attr.aria-label]="'Edit ' + item.ingredient_name"><ion-icon name="create-outline"></ion-icon></ion-button>
@@ -64,7 +64,7 @@
   </main>
 </ion-content>
 
-<ion-modal [isOpen]="!!editItem" [initialBreakpoint]="0.7" [breakpoints]="[0, 0.7, 0.95]" (didDismiss)="cancelEdit()" aria-labelledby="edit-item-title">
+<ion-modal [isOpen]="!!editItem" [canDismiss]="!savingEdit" [initialBreakpoint]="0.7" [breakpoints]="[0, 0.7, 0.95]" (didDismiss)="cancelEdit()" aria-labelledby="edit-item-title">
   <ng-template>
     <ion-content class="ion-padding">
       <div class="wtc-form edit-sheet">

@@ -1,5 +1,5 @@
 import { Recommendation } from '../services/api.models';
-import { applyCraving, forYouScore, gradeLabel, pantryLine } from './meal-insights';
+import { applyCraving, forYouScore, gradeLabel, pantryLine, tasteNote } from './meal-insights';
 
 const rec = (name: string, match: number, score: number, tags: Recommendation['tags'] = [], have = 0, missing = 0): Recommendation => ({
   recipe: { id: name.length, name }, match_percentage: match,
@@ -46,5 +46,35 @@ describe('meal insights', () => {
   it('labels grades without judgement', () => {
     expect(gradeLabel('A')).toBe('Healthier choice');
     expect(gradeLabel('E')).toBe('Occasional treat');
+  });
+});
+
+describe('tasteNote', () => {
+  const pref = (over: object) => ({ liked: [], disliked: [], liked_count: 0, disliked_count: 0, ...over });
+
+  it('says nothing when there is no match', () => {
+    expect(tasteNote(undefined)).toBeNull();
+    expect(tasteNote(pref({}))).toBeNull();
+  });
+
+  it('names the foods for your own list', () => {
+    expect(tasteNote(pref({ liked: ['mushroom'], liked_count: 1 }))?.text).toBe('You like mushroom');
+    expect(tasteNote(pref({ disliked: ['eggplant'], disliked_count: 1 }))?.text).toBe('Has eggplant, which you dislike');
+  });
+
+  it('a dislike beats a like, and a household card never names the food', () => {
+    expect(tasteNote(pref({ liked: ['a'], liked_count: 1, disliked: ['b'], disliked_count: 1 }))?.tone).toBe('dislike');
+    expect(tasteNote(pref({ disliked_count: 1 }))?.text).toBe('Has a food someone here dislikes');
+    expect(tasteNote(pref({ liked_count: 1 }))?.text).toBe('Has a food someone here likes');
+  });
+});
+
+describe('forYouScore with likes and dislikes', () => {
+  const base = { recipe: { id: 1, name: 'A' }, match_percentage: 50, available_ingredients: [], missing_ingredients: [] } as unknown as Recommendation;
+
+  it('raises a liked recipe and lowers a disliked one', () => {
+    const none = forYouScore(base);
+    expect(forYouScore({ ...base, preference: { liked: [], disliked: [], liked_count: 1, disliked_count: 0 } })).toBeGreaterThan(none);
+    expect(forYouScore({ ...base, preference: { liked: [], disliked: [], liked_count: 0, disliked_count: 1 } })).toBeLessThan(none);
   });
 });

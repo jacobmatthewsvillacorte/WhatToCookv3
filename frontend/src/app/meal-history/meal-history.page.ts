@@ -50,9 +50,10 @@ export class MealHistoryPage {
 
   export(kind: 'text' | 'image' | 'pdf'): void {
     const title = `${this.household ? this.household.name + ' shared' : 'Personal'} meal history`;
-    const lines: ExportLine[] = this.items.map(item => ({ title: this.recipeName(item), detail: `${item.prepared_at} · ${item.servings || 1} servings${item.notes ? ` · ${item.notes}` : ''}` }));
-    if (kind === 'text') this.exports.downloadText('whattocook-meal-history.txt', lines);
-    if (kind === 'image') this.exports.downloadImage('whattocook-meal-history.svg', title, lines);
-    if (kind === 'pdf') this.exports.downloadPdfLines('whattocook-meal-history.pdf', title, lines);
+    const lines: ExportLine[] = this.items.map(item => ({ title: this.recipeName(item), detail: `${String(item.prepared_at).slice(0, 10)} · ${item.servings || 1} servings${item.notes ? ` · ${item.notes}` : ''}` }));
+    const done = kind === 'text' ? this.exports.downloadText('whattocook-meal-history.txt', lines)
+      : kind === 'image' ? this.exports.downloadImage('whattocook-meal-history.svg', title, lines)
+        : this.exports.downloadPdfLines('whattocook-meal-history.pdf', title, lines);
+    Promise.resolve(done).catch(() => undefined);
   }
 }

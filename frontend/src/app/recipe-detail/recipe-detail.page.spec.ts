@@ -158,12 +158,20 @@ describe('RecipeDetailPage shopping list', () => {
     expect(api.recipePantryCheck).toHaveBeenCalledWith(9, 4, 8);
   });
 
-  it('still shows the ordinary ingredient list when the pantry check cannot load', () => {
+  it('keeps the last good check when a later one cannot load (for example offline)', () => {
+    const before = page.pantry;
     api.recipePantryCheck.and.returnValue(throwError(() => ({ status: 500 })));
     page.loadPantryCheck();
 
-    expect(page.pantry).toBeUndefined();                              // the template falls back to the plain list
-    expect(page.selectedNames).toEqual([]);
+    expect(before).toBeDefined();
+    expect(page.pantry).toBe(before);
+  });
+
+  it('never uses more than 100 servings (the server limit) and whole numbers only', () => {
+    page.servings = 150 as never;
+    expect(page.effectiveServings).toBe(100);
+    page.servings = 1.4 as never;
+    expect(page.effectiveServings).toBe(1);
   });
 
   it('uses one whole-number servings value for the amounts, the check and the list', () => {
@@ -334,8 +342,10 @@ describe('RecipeDetailPage shopping list', () => {
       expect(page.pdfDocument().subtitle).toContain('your household pantry');
     });
 
-    it('saves a file named after the recipe and confirms it', () => {
+    it('saves a file named after the recipe and confirms it', async () => {
+      exportsSpy.downloadPdf.and.returnValue(Promise.resolve());
       page.downloadPdf();
+      await Promise.resolve(); await Promise.resolve();
 
       expect(exportsSpy.downloadPdf).toHaveBeenCalledOnceWith('whattocook-shopping-chicken-tinola.pdf', jasmine.objectContaining({ title: 'Shopping list: Chicken Tinola' }));
       expect(page.pdfMessage).toBe('Saved whattocook-shopping-chicken-tinola.pdf.');

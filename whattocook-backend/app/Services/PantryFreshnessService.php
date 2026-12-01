@@ -9,9 +9,12 @@ class PantryFreshnessService
      * expiry date.  These dates are prompts to check an item, not a claim that
      * it has spoiled.
      */
-    public function estimate(string $name, ?string $unit, ?string $storage, string $purchaseSource = 'unknown', ?string $purchaseDate = null): array
+    public function estimate(string $name, ?string $unit, ?string $storage, string $purchaseSource = 'unknown', ?string $purchaseDate = null, bool $trustPurchaseDate = false): array
     {
-        $from = $this->referenceDate($purchaseDate);
+        // Editing an existing item: count from the real (past) purchase date, not from today.
+        $from = $trustPurchaseDate && $purchaseDate !== null && preg_match('/^\d{4}-\d{2}-\d{2}/', $purchaseDate) && substr($purchaseDate, 0, 10) <= today()->toDateString()
+            ? \Carbon\Carbon::parse(substr($purchaseDate, 0, 10))->startOfDay()
+            : $this->referenceDate($purchaseDate);
         $text = strtolower($name.' '.$unit);
         $isPackaged = preg_match('/\b(can|canned|pack|packet|sachet|bottle|jar|tuna|sardines|corned|evaporated|condensed)\b/', $text) === 1;
 

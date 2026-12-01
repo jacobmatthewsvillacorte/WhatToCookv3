@@ -98,4 +98,14 @@ class PantryLocalDateTest extends TestCase
 
         $this->assertSame('2026-12-01', PantryItem::where('user_id', $user->id)->first()->expiry_date->toDateString());   // server tomorrow, never already past
     }
+
+    public function test_editing_an_item_counts_its_estimated_expiry_from_the_real_purchase_date(): void
+    {
+        $user = User::factory()->create();
+        $item = PantryItem::create(['user_id' => $user->id, 'name' => 'Tuna', 'quantity' => '2', 'quantity_value' => 2, 'unit' => 'can', 'purchase_date' => '2026-10-01', 'expiry_date' => null, 'freshness_status' => 'fresh', 'storage_type' => 'room_temperature']);
+
+        $this->actingAs($user, 'sanctum')->putJson("/api/pantry/{$item->id}", ['name' => 'Canned tuna'])->assertOk();
+
+        $this->assertSame('2027-10-01', $item->fresh()->expiry_date->toDateString());   // 12 months from 1 Oct, not from today
+    }
 }

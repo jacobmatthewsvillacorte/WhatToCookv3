@@ -12,7 +12,8 @@ export interface RecipeSummary { id: number; name: string; description?: string;
 export interface HealthScore { grade: 'A' | 'B' | 'C' | 'D' | 'E'; score: number; reasons: Array<{ text: string; positive: boolean }>; }
 export type MealTag = 'quick' | 'light' | 'low_sugar' | 'kid_friendly' | 'comfort' | 'use_it_up';
 export interface ExpiringItem { name: string; expiry_date: string; days_left: number; }
-export interface Recommendation { recipe: RecipeSummary; match_percentage: number; available_ingredients: RecipeIngredient[]; needs_review_ingredients?: RecipeIngredient[]; missing_ingredients: RecipeIngredient[]; health?: HealthScore; tags?: MealTag[]; uses_expiring?: string[]; }
+export interface Recommendation { recipe: RecipeSummary; match_percentage: number; available_ingredients: RecipeIngredient[]; needs_review_ingredients?: RecipeIngredient[]; missing_ingredients: RecipeIngredient[]; health?: HealthScore; tags?: MealTag[]; uses_expiring?: string[]; preference?: TastePreference; }
+export interface TastePreference { liked: string[]; disliked: string[]; liked_count: number; disliked_count: number; }
 export interface RecommendationsResponse { recommendations: Recommendation[]; expiring_items?: ExpiringItem[]; }
 export interface RecipeSearchResponse { data: Recommendation[]; current_page: number; last_page: number; total: number; }
 export interface RecipeDetail extends RecipeSummary { instructions?: string; cooking_tips?: string; ingredients: RecipeIngredient[]; health?: HealthScore; tags?: MealTag[]; }

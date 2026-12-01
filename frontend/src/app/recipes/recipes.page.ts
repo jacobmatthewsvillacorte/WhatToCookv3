@@ -7,7 +7,7 @@ import { AlertController } from '@ionic/angular';
 import { Subscription } from 'rxjs';
 import { localDateString } from '../shared/dates';
 import { apiErrorMessage } from '../shared/errors';
-import { Craving, CRAVING_EMPTY, pantryLine } from '../shared/meal-insights';
+import { Craving, CRAVING_EMPTY, pantryLine, tasteNote, TasteNote } from '../shared/meal-insights';
 
 @Component({ selector: 'app-recipes', templateUrl: 'recipes.page.html', styleUrls: ['recipes.page.scss'], standalone: false })
 export class RecipesPage implements OnDestroy {
@@ -71,6 +71,7 @@ export class RecipesPage implements OnDestroy {
   setCraving(craving: Craving): void { this.craving = craving; this.loadRecipes(); }
   get emptyMessage(): string { return this.craving === 'for_you' || this.craving === 'healthiest' ? 'Try changing the filters or search terms.' : CRAVING_EMPTY[this.craving]; }
   pantryLine(item: Recommendation): string { return pantryLine(item); }
+  taste(item: Recommendation): TasteNote | null { return tasteNote(item.preference); }
 
   loadRecipeDiscovery(): void {
     const userId = this.auth.user?.id;
@@ -168,7 +169,7 @@ export class RecipesPage implements OnDestroy {
     this.searchSubscription = this.api.searchRecipes(this.searchTerm.trim(), this.activeFamilyId, {
       mealType: this.mealType, difficulty: this.difficulty, maxTime: this.maxTime, page,
       craving: this.craving === 'for_you' || this.craving === 'healthiest' ? undefined : this.craving,
-      sort: this.craving === 'healthiest' ? 'healthiest' : 'name',
+      sort: this.craving === 'healthiest' ? 'healthiest' : this.craving === 'for_you' ? 'for_you' : 'name',
     }).subscribe({
       next: response => {
         this.recipes = append ? [...this.recipes, ...response.data] : response.data;
