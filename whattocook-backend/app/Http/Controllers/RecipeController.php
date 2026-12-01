@@ -18,6 +18,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 
@@ -255,11 +256,15 @@ class RecipeController extends Controller
     private function cacheableMatch(Recipe $recipe, Collection $pantry, RecipeMatcher $matcher, array $expiringNames = [], ?TastePreferences $taste = null): array
     {
         $match = $matcher->match($recipe, $pantry);
-        $match['recipe'] = $match['recipe']->toArray();
+        // A card needs the summary only. The method steps, tips and the ingredient list (already sent once below as
+        // available / needs-review / missing) are loaded when the recipe is opened; sending them for every card made
+        // each card about 6 KB, so the Home list grew with the whole catalogue.
+        $match['recipe'] = Arr::except($match['recipe']->toArray(), ['instructions', 'cooking_tips', 'ingredients', 'created_at', 'updated_at', 'created_by']);
 
-        foreach (['ingredients', 'available_ingredients', 'needs_review_ingredients', 'missing_ingredients'] as $key) {
+        foreach (['available_ingredients', 'needs_review_ingredients', 'missing_ingredients'] as $key) {
             $match[$key] = $match[$key]->values()->all();
         }
+        unset($match['ingredients']);
 
         $match['health'] = $this->insights->health($recipe);
         $tags = $this->insights->tags($recipe, $expiringNames);

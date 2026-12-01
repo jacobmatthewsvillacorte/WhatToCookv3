@@ -102,4 +102,22 @@ class MealInsightsApiTest extends TestCase
             ->assertJsonCount(2, 'ingredients')
             ->assertJsonStructure(['id', 'name', 'image_url', 'ingredients', 'health' => ['grade', 'score', 'reasons' => [['text', 'positive']]], 'tags']);
     }
+
+    public function test_recipe_cards_stay_small_and_leave_out_the_steps_and_duplicate_ingredient_lists(): void
+    {
+        $user = User::factory()->create();
+        $recipe = Recipe::create(['name' => 'Tinola', 'instructions' => 'Long steps...', 'cooking_tips' => 'A tip', 'servings' => 4, 'prep_time' => 10, 'cook_time' => 20]);
+        $recipe->ingredients()->create(['name' => 'chicken', 'quantity' => '500', 'unit' => 'g']);
+
+        foreach (['/api/recipes/recommendations' => 'recommendations', '/api/recipes?include_match=1' => 'data'] as $url => $key) {
+            $card = $this->actingAs($user, 'sanctum')->getJson($url)->assertOk()->json($key.'.0');
+
+            $this->assertArrayNotHasKey('instructions', $card['recipe']);
+            $this->assertArrayNotHasKey('cooking_tips', $card['recipe']);
+            $this->assertArrayNotHasKey('ingredients', $card['recipe']);
+            $this->assertArrayNotHasKey('ingredients', $card);
+            $this->assertSame('chicken', $card['missing_ingredients'][0]['name']);   // still sent once, for the card's shopping hint
+            $this->assertSame('Tinola', $card['recipe']['name']);
+        }
+    }
 }
