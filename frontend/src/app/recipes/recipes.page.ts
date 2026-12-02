@@ -7,6 +7,7 @@ import { AlertController } from '@ionic/angular';
 import { Subscription } from 'rxjs';
 import { localDateString } from '../shared/dates';
 import { apiErrorMessage } from '../shared/errors';
+import { confirmHealthWarning, healthWarning } from '../shared/health-warning';
 import { Craving, CRAVING_EMPTY, pantryLine, tasteNote, TasteNote } from '../shared/meal-insights';
 
 @Component({ selector: 'app-recipes', templateUrl: 'recipes.page.html', styleUrls: ['recipes.page.scss'], standalone: false })
@@ -130,9 +131,18 @@ export class RecipesPage implements OnDestroy {
     if (!servings) { this.cookBusy = false; return; }
     this.startingRecipeId = recipe.recipe.id;
     this.cookError = undefined;
-    this.api.createMealPlan({ recipe_id: recipe.recipe.id, family_id: this.activeFamilyId, planned_date: localDateString(), meal_type: recipe.recipe.meal_type || 'dinner', servings }).subscribe({
+    this.startMeal(recipe, servings, false);
+  }
+  /** Creates the meal; a diabetic / low-sugar warning asks the cook first, anything else (allergy...) is an error. */
+  private startMeal(recipe: Recommendation, servings: number, acknowledged: boolean): void {
+    this.api.createMealPlan({ recipe_id: recipe.recipe.id, family_id: this.activeFamilyId, planned_date: localDateString(), meal_type: recipe.recipe.meal_type || 'dinner', servings, ...(acknowledged ? { acknowledge_health_warning: true } : {}) }).subscribe({
       next: plan => { this.startingRecipeId = undefined; this.cookBusy = false; this.router.navigate(['/cooking', plan.id]); },
-      error: error => { this.startingRecipeId = undefined; this.cookBusy = false; this.cookError = { recipeId: recipe.recipe.id, message: apiErrorMessage(error, 'Could not start cooking. Please try again.') }; },
+      error: async error => {
+        const warning = acknowledged ? null : healthWarning(error);
+        if (warning && await confirmHealthWarning(this.alerts, warning)) { this.startMeal(recipe, servings, true); return; }
+        this.startingRecipeId = undefined; this.cookBusy = false;
+        this.cookError = warning ? undefined : { recipeId: recipe.recipe.id, message: apiErrorMessage(error, 'Could not start cooking. Please try again.') };
+      },
     });
   }
   private async chooseServings(recipe: Recommendation): Promise<number | undefined> {

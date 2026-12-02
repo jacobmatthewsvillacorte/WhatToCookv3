@@ -156,7 +156,7 @@ class ShoppingListController extends Controller
         $this->canUseFamily($request, $familyId);
 
         $servings = isset($data['servings']) ? (int) $data['servings'] : null;
-        $rows = $this->statusRows($request, $recipe, $matcher, $familyId, $servings);
+        $rows = $this->statusRows($request, $recipe, $matcher, $familyId, $servings, app(\App\Services\SubstituteService::class)->blockedTermsFor($request->user()->id, $familyId));
         // Same key the list merges on (name ignoring case + unit), with the amount already there.
         $listKey = fn (?string $name, ?string $unit) => $this->listKey($name, $unit);
         $onList = [];
@@ -179,6 +179,7 @@ class ShoppingListController extends Controller
                 'pantry_quantity' => $row['pantry_quantity'],
                 'missing_quantity' => $row['missing_quantity'],
                 'is_staple' => (bool) ($row['is_staple'] ?? false),
+                'substitute_options' => $row['substitute_options'] ?? [],
                 'on_list' => array_key_exists($listKey($row['name'], $row['unit']), $onList),
                 'list_quantity' => ($onList[$listKey($row['name'], $row['unit'])] ?? null) === null ? null : (string) $onList[$listKey($row['name'], $row['unit'])],
             ])->values(),
@@ -197,11 +198,18 @@ class ShoppingListController extends Controller
             'servings' => 'nullable|integer|min:1|max:100',
             'names' => 'nullable|array|max:100',
             'names.*' => 'string|max:255',
+            // Ingredient name => the swap the cook chose for it. Only swaps the server itself would offer are accepted.
+            'swaps' => 'nullable|array|max:100',
+            'swaps.*' => 'string|max:255',
         ]);
         $familyId = $data['family_id'] ?? null;
         $this->canUseFamily($request, $familyId);
 
-        $rows = $this->statusRows($request, $recipe, $matcher, $familyId, isset($data['servings']) ? (int) $data['servings'] : null);
+        $swaps = collect($data['swaps'] ?? [])->mapWithKeys(fn ($swap, $original) => [mb_strtolower(trim((string) $original)) => mb_strtolower(trim($swap))]);
+        $rows = $this->statusRows(
+            $request, $recipe, $matcher, $familyId, isset($data['servings']) ? (int) $data['servings'] : null,
+            $swaps->isEmpty() ? null : app(\App\Services\SubstituteService::class)->blockedTermsFor($request->user()->id, $familyId),
+        );
         if (array_key_exists('names', $data)) {
             $wanted = collect($data['names'])->map(fn ($name) => mb_strtolower(trim($name)))->all();
             $selected = $rows->filter(fn (array $row) => in_array(mb_strtolower(trim($row['name'])), $wanted, true));
@@ -229,16 +237,32 @@ class ShoppingListController extends Controller
             $alreadyThere = $needed->count() - $selected->count();
         }
 
-        $created = $selected->map(function (array $row) use ($request, $familyId, $shopping, &$overrides) {
+        $fromPantry = [];
+        $created = $selected->map(function (array $row) use ($request, $familyId, $shopping, $swaps, &$overrides, &$fromPantry) {
+            $swap = $swaps->get(mb_strtolower(trim($row['name'])));
+            if ($swap !== null) {
+                $option = collect($row['substitute_options'] ?? [])->first(fn (array $option) => mb_strtolower($option['name']) === $swap);
+                // Never trust the client: a swap that is not one of the safe options for this meal's diners is refused.
+                abort_if($option === null, 422, "\"{$swap}\" is not a safe swap for {$row['name']}.");
+                if ($option['in_pantry']) {
+                    $fromPantry[] = $option['name']; // already in the pantry: nothing to buy
+
+                    return null;
+                }
+
+                return $shopping->add($request->user()->id, $familyId, $option['name'], $option['amount'], $option['unit']);
+            }
             $quantity = $overrides[$this->listKey($row['name'], $row['unit'] ?? null)] ?? $this->wantedQuantity($row);
 
             return $shopping->add($request->user()->id, $familyId, $row['name'], $quantity, $row['unit'] ?? null);
-        });
+        })->filter();
 
         $count = $created->pluck('id')->unique()->count();
+        $swapNote = $fromPantry ? ' '.ucfirst(implode(', ', array_unique($fromPantry))).' is already in your pantry, so it was not added.' : '';
         $listName = $familyId ? 'household' : 'personal';
         if (array_key_exists('names', $data)) {
             $message = $count === 0 ? 'Nothing was added.' : 'Added '.$count.($count === 1 ? ' item' : ' items').' to your '.$listName.' shopping list.';
+            $message .= $swapNote;
         } elseif ($count > 0) {
             $message = 'Added '.$count.($count === 1 ? ' missing item' : ' missing items').' to your '.$listName.' shopping list.'
                 .(($alreadyThere ?? 0) > 0 ? ' '.$alreadyThere.' already on the list.' : '');
@@ -250,7 +274,7 @@ class ShoppingListController extends Controller
     }
 
     /** Ingredient rows with pantry status. Alternatives ("or use tofu") are optional extras, never shopped for. */
-    private function statusRows(Request $request, Recipe $recipe, RecipeMatcher $matcher, ?int $familyId, int|float|null $servings)
+    private function statusRows(Request $request, Recipe $recipe, RecipeMatcher $matcher, ?int $familyId, int|float|null $servings, ?\Illuminate\Support\Collection $blockedTerms = null)
     {
         $pantry = PantryItem::where(fn ($query) => $familyId === null
             ? $query->where('user_id', $request->user()->id)->whereNull('family_id')
@@ -259,7 +283,7 @@ class ShoppingListController extends Controller
             ->get();
         $recipe->load('ingredients');
 
-        return $matcher->withStatus($matcher->match($recipe, $pantry, $servings));
+        return $matcher->withStatus($matcher->match($recipe, $pantry, $servings, $blockedTerms));
     }
 
     /** A low-stock item only needs the shortfall; anything else is wanted in the full (scaled) amount. */

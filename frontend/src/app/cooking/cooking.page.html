@@ -52,6 +52,7 @@
             <ion-label class="ingredient-row">
               <span class="ingredient-name">{{ rowLabel(row) }}</span>
               <span *ngIf="row.chip" class="wtc-status-chip pantry-chip" [ngClass]="'wtc-status-chip--' + row.chip.tone"><ion-icon [name]="row.chip.icon" aria-hidden="true"></ion-icon>{{ row.chip.label }}</span>
+              <app-swap-ideas *ngIf="row.notReady" [options]="row.check?.substitute_options || []" (click)="$event.stopPropagation()"></app-swap-ideas>
             </ion-label>
           </ion-item>
         </ion-list>

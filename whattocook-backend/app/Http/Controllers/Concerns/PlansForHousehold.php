@@ -42,6 +42,18 @@ trait PlansForHousehold
         return $dinerIds;
     }
 
+    /**
+     * Allergy and diet terms of everyone who will eat (the named diners, or the whole household when none are named;
+     * the person themself for a personal plan). Used so a suggested swap is never something a diner avoids.
+     * This is a hard safety rule, so household privacy settings do not hide a profile from it.
+     *
+     * @param  array<int, int>|null  $dinerIds
+     */
+    protected function swapBlockedTerms(Request $request, ?int $familyId, ?array $dinerIds = null): \Illuminate\Support\Collection
+    {
+        return app(\App\Services\SubstituteService::class)->blockedTermsFor($request->user()->id, $familyId, $dinerIds);
+    }
+
     /** Servings adjusted for children's portions; falls back to plain servings. */
     protected function servingEquivalent(MealPlan $plan): float
     {

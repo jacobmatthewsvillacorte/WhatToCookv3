@@ -36,7 +36,7 @@ class RecipeController extends Controller
         $familyId = $request->validate(['family_id' => 'nullable|integer|exists:families,id'])['family_id'] ?? null;
         $this->canUseFamily($request, $familyId);
 
-        return response()->json($matcher->match($recipe->load('ingredients'), $this->pantryFor($request, $familyId)));
+        return response()->json($matcher->match($recipe->load('ingredients'), $this->pantryFor($request, $familyId), null, $this->swapBlockedTerms($request, $familyId)));
     }
 
     public function recommendations(Request $request, RecipeMatcher $matcher)

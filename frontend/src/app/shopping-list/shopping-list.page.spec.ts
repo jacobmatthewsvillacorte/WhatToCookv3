@@ -35,6 +35,18 @@ describe('ShoppingListPage', () => {
     expect(component.purchase.unit).toBe('ml');
   });
 
+  it('looks at the list again when "mark all bought" fails part way, because some may have gone through', () => {
+    api.updateShoppingItem = jasmine.createSpy('updateShoppingItem').and.callFake((id: number) => id === 2 ? throwError(() => new Error('offline')) : of(item(id, true)));
+    const load = spyOn(component, 'load');
+    component.items = [item(1, false), item(2, false)];
+
+    component.markAllBought();
+
+    expect(component.markingAll).toBeFalse();
+    expect(component.message).toContain('refreshed');
+    expect(load).toHaveBeenCalledTimes(1);
+  });
+
   it('does not request bulk deletion when there are no purchased items', () => {
     component.items = [item(1, false)];
     component.deleteBoughtItems();
@@ -213,6 +225,13 @@ describe('ShoppingListPage', () => {
       expect(document.sections[0].lines[0]).toEqual({ text: '100 ml Item 1', note: 'Recipe needs 6.6 tbsp', checked: false });
       expect(document.sections[0].lines[1]).toEqual({ text: 'Salt', note: 'Amount to confirm', checked: false });
       expect(document.sections[1].lines.every(line => line.checked)).toBeTrue();
+    });
+
+    it('leaves out the "To buy" heading when everything is already bought', () => {
+      const { page } = build();
+      page.items = [item(1, true)];
+
+      expect(page.pdfDocument('List').sections.map(section => section.heading)).toEqual(['Already bought']);
     });
 
     it('leaves out the "Already bought" part when nothing is bought', () => {

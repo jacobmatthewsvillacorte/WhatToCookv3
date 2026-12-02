@@ -138,4 +138,46 @@ class PantryStaplesApiTest extends TestCase
 
         $this->actingAs($user, 'sanctum')->putJson("/api/pantry/{$item->id}", ['is_staple' => 'yes'])->assertStatus(422);
     }
+
+    public function test_a_different_kind_of_product_is_not_the_same_food(): void
+    {
+        $user = User::factory()->create();
+        foreach ([["Fish sauce", "tbsp"], ["Garlic powder", "tsp"], ["Chicken bouillon", "pcs"], ["Soy sauce", "tbsp"]] as [$name, $unit]) {
+            PantryItem::create(["user_id" => $user->id, "name" => $name, "quantity" => "5", "quantity_value" => 5, "unit" => $unit, "freshness_status" => "fresh"]);
+        }
+        $recipe = Recipe::create(["name" => "Test", "instructions" => "Cook.", "servings" => 2, "created_by" => $user->id]);
+        $recipe->ingredients()->createMany([
+            ["name" => "fish", "quantity" => "1", "unit" => "tbsp"],
+            ["name" => "garlic", "quantity" => "1", "unit" => "tsp"],
+            ["name" => "chicken", "quantity" => "1", "unit" => "pcs"],
+            ["name" => "oyster sauce", "quantity" => "1", "unit" => "tbsp"],
+            ["name" => "Kikkoman soy sauce", "quantity" => "1", "unit" => "tbsp"],
+        ]);
+
+        $match = $this->actingAs($user, "sanctum")->getJson("/api/recipes/{$recipe->id}/match")->assertOk();
+
+        $available = array_column($match->json("available_ingredients"), "name");
+        $this->assertSame(["Kikkoman soy sauce"], $available);                        // the same product still matches
+        $this->assertEqualsCanonicalizing(["fish", "garlic", "chicken", "oyster sauce"], array_column($match->json("missing_ingredients"), "name"));
+    }
+
+    public function test_punctuation_and_equivalent_kinds_still_match_but_cut_meat_and_juice_are_the_food(): void
+    {
+        $user = User::factory()->create();
+        foreach ([["Soy sauce, 1L", "ml"], ["Fish sauce/patis", "ml"], ["Chicken broth", "ml"], ["Beef", "kg"], ["Calamansi", "pcs"]] as [$name, $unit]) {
+            PantryItem::create(["user_id" => $user->id, "name" => $name, "quantity" => "9", "quantity_value" => 9, "unit" => $unit, "freshness_status" => "fresh"]);
+        }
+        $recipe = Recipe::create(["name" => "Test 2", "instructions" => "Cook.", "servings" => 2, "created_by" => $user->id]);
+        $recipe->ingredients()->createMany([
+            ["name" => "soy sauce", "quantity" => "1", "unit" => "ml"],
+            ["name" => "fish sauce", "quantity" => "1", "unit" => "ml"],
+            ["name" => "chicken stock", "quantity" => "1", "unit" => "ml"],
+            ["name" => "beef cubes", "quantity" => "1", "unit" => "kg"],
+            ["name" => "calamansi juice", "quantity" => "1", "unit" => "pcs"],
+        ]);
+
+        $match = $this->actingAs($user, "sanctum")->getJson("/api/recipes/{$recipe->id}/match")->assertOk();
+
+        $this->assertEqualsCanonicalizing(["soy sauce", "fish sauce", "chicken stock", "beef cubes", "calamansi juice"], array_column($match->json("available_ingredients"), "name"));
+    }
 }

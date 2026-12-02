@@ -249,7 +249,12 @@ class MealPlanController extends Controller
         $this->owns($request, $mealPlan);
         $this->assertSavedMeal($mealPlan);
         $mealPlan->load('recipe.ingredients');
-        $match = $matcher->match($mealPlan->recipe, $this->pantryForPlan($request, $mealPlan), $this->servingEquivalent($mealPlan));
+        $match = $matcher->match(
+            $mealPlan->recipe,
+            $this->pantryForPlan($request, $mealPlan),
+            $this->servingEquivalent($mealPlan),
+            $this->swapBlockedTerms($request, $mealPlan->family_id, $mealPlan->diner_profile_ids ?? []),
+        );
         $ingredients = $this->preflightIngredients($match);
         $byStatus = collect(['ready', 'low_stock', 'missing', 'needs_review'])
             ->mapWithKeys(fn (string $status) => [$status => $ingredients->where('status', $status)->values()]);
@@ -314,19 +319,41 @@ class MealPlanController extends Controller
         $this->owns($request, $mealPlan);
         $this->assertSavedMeal($mealPlan);
         $mealPlan->load('recipe.ingredients');
-        $match = $matcher->match($mealPlan->recipe, $this->pantryForPlan($request, $mealPlan), $this->servingEquivalent($mealPlan));
+        // Ingredient name => the swap the cook chose for it. Only swaps the server itself would offer for these diners are accepted.
+        $swaps = collect($request->validate(['swaps' => 'nullable|array|max:100', 'swaps.*' => 'string|max:255'])['swaps'] ?? [])
+            ->mapWithKeys(fn ($swap, $original) => [mb_strtolower(trim((string) $original)) => mb_strtolower(trim($swap))]);
+        $match = $matcher->match(
+            $mealPlan->recipe,
+            $this->pantryForPlan($request, $mealPlan),
+            $this->servingEquivalent($mealPlan),
+            $swaps->isEmpty() ? null : $this->swapBlockedTerms($request, $mealPlan->family_id, $mealPlan->diner_profile_ids ?? []),
+        );
         $ingredients = $this->preflightIngredients($match);
         $needsReview = $ingredients->where('status', 'needs_review')->values();
-        $items = $ingredients->whereIn('status', ['low_stock', 'missing'])->map(function (array $ingredient) use ($request, $mealPlan, $shopping) {
-            return $shopping->add($request->user()->id, $mealPlan->family_id, $ingredient['name'], $ingredient['missing_quantity'], $ingredient['unit'] ?? null);
-        })->values();
+        $fromPantry = [];
+        $items = $ingredients->whereIn('status', ['low_stock', 'missing'])->map(function (array $ingredient) use ($request, $mealPlan, $shopping, $swaps, &$fromPantry) {
+            $swap = $swaps->get(mb_strtolower(trim($ingredient['name'])));
+            if ($swap === null) {
+                return $shopping->add($request->user()->id, $mealPlan->family_id, $ingredient['name'], $ingredient['missing_quantity'], $ingredient['unit'] ?? null);
+            }
+            $option = collect($ingredient['substitute_options'] ?? [])->first(fn (array $option) => mb_strtolower($option['name']) === $swap);
+            abort_if($option === null, 422, "\"{$swap}\" is not a safe swap for {$ingredient['name']}.");
+            if ($option['in_pantry']) {
+                $fromPantry[] = $option['name']; // already in the pantry: nothing to buy
+
+                return null;
+            }
+
+            return $shopping->add($request->user()->id, $mealPlan->family_id, $option['name'], $option['amount'], $option['unit']);
+        })->filter()->values();
+        $swapNote = $fromPantry ? ' '.ucfirst(implode(', ', array_unique($fromPantry))).' is already in your pantry, so it was not added.' : '';
 
         return response()->json([
             'items' => $items,
             'needs_review' => $needsReview,
-            'message' => $items->isEmpty()
+            'message' => ($items->isEmpty()
                 ? 'No measurable shortages were added to the shopping list.'
-                : 'Meal shortages were added to the shopping list.',
+                : 'Meal shortages were added to the shopping list.').$swapNote,
         ], 201);
     }
 
@@ -394,7 +421,7 @@ class MealPlanController extends Controller
                 $data['diner_profile_ids'] ?? $existing?->diner_profile_ids ?? [],
                 Carbon::parse($data['planned_date'] ?? $existing?->planned_date ?? now()),
             )->contains('id', $recipeId);
-            if (! $isSafe) {
+            if (! $isSafe && ! $this->conflictIsOnlyLowSugar($request, $familyId, $data['diner_profile_ids'] ?? $existing?->diner_profile_ids ?? [], Carbon::parse($data['planned_date'] ?? $existing?->planned_date ?? now()), $recipeId, $existing)) {
                 throw ValidationException::withMessages(['recipe_id' => [$this->conflictMessage(
                     $request,
                     $familyId,
@@ -409,6 +436,32 @@ class MealPlanController extends Controller
         }
 
         return $data;
+    }
+
+    /**
+     * The low-sugar / diabetic rule is health guidance, not an allergy: when it is the ONLY thing the recipe fails,
+     * the cook can go ahead after an explicit "cook it anyway" (acknowledge_health_warning). Allergies, diets and
+     * the young-child rule stay hard blocks. Returns true when the request may continue.
+     */
+    private function conflictIsOnlyLowSugar(Request $request, ?int $familyId, array $dinerIds, Carbon $mealDate, mixed $recipeId, ?MealPlan $existing = null): bool
+    {
+        $stillSafe = $this->safeRecipesFor($request, $familyId, $dinerIds, $mealDate, enforceLowSugar: false)->contains('id', $recipeId);
+        if (! $stillSafe) {
+            return false;
+        }
+        // Editing a meal that was already planned with this same recipe (the cook confirmed the warning then):
+        // changing its servings or time must not ask again, or the meal could never be edited.
+        if ($existing && (int) $existing->recipe_id === (int) $recipeId) {
+            return true;
+        }
+        if ($request->boolean('acknowledge_health_warning')) {
+            return true;
+        }
+        throw new \Illuminate\Http\Exceptions\HttpResponseException(response()->json([
+            'message' => $this->conflictMessage($request, $familyId, $dinerIds, $mealDate, $recipeId),
+            'code' => 'health_warning',
+            'errors' => ['recipe_id' => [$this->conflictMessage($request, $familyId, $dinerIds, $mealDate, $recipeId)]],
+        ], 422));
     }
 
     /** A shared meal must not silently double-book a linked member's private plan. */
@@ -545,7 +598,7 @@ class MealPlanController extends Controller
         return $generic;
     }
 
-    private function safeRecipesFor(Request $request, ?int $familyId, array $dinerIds, ?Carbon $mealDate = null)
+    private function safeRecipesFor(Request $request, ?int $familyId, array $dinerIds, ?Carbon $mealDate = null, bool $enforceLowSugar = true)
     {
         $profiles = $familyId ? HouseholdProfile::selectableForFamily($familyId)->whereIn('id', $dinerIds)->get() : collect([Profile::where('user_id', $request->user()->id)->first()]);
         $mealDate ??= now();
@@ -558,7 +611,7 @@ class MealPlanController extends Controller
         return \App\Services\RecipeCatalog::all()
             ->filter(fn (Recipe $recipe) => $this->foodSafety->recipeIsSafe($recipe, $profiles))
             ->filter(fn (Recipe $recipe) => ! $hasYoungChild || ! $this->hasYoungChildConflict($recipe))
-            ->filter(fn (Recipe $recipe) => $this->lowSugar()->allows($recipe, $lowSugarDiner))
+            ->filter(fn (Recipe $recipe) => ! $enforceLowSugar || $this->lowSugar()->allows($recipe, $lowSugarDiner))
             ->values();
     }
 

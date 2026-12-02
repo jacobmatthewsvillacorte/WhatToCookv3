@@ -371,9 +371,13 @@ class MealPlanBatchController extends Controller
         $plans = $batch->mealPlans()->with('recipe.ingredients')->where('status', 'draft')->orderBy('planned_date')->orderBy('meal_type')->get();
         $pantry = $this->pantryFor($request, $batch->family_id);
         $requirements = [];
+        $termsByDiners = []; // one profile lookup per distinct set of diners, not one per meal
         foreach ($plans as $plan) {
-            // Substitutes come from one match per plan (it was recomputed for every ingredient).
-            $planMissing = collect($matcher->match($plan->recipe, $pantry, $this->servingEquivalent($plan))['missing_ingredients']);
+            $diners = $plan->diner_profile_ids ?? [];
+            sort($diners);
+            $terms = $termsByDiners[implode(',', $diners)] ??= $this->swapBlockedTerms($request, $batch->family_id, $diners);
+            // Substitutes come from one match per plan (it was recomputed for every ingredient), filtered for this meal's diners.
+            $planMissing = collect($matcher->match($plan->recipe, $pantry, $this->servingEquivalent($plan), $terms)['missing_ingredients']);
             foreach ($plan->recipe->ingredients as $ingredient) {
                 $quantity = $this->quantity($ingredient->quantity);
                 $scale = $this->servingEquivalent($plan) / max(1, (int) ($plan->recipe->servings ?: 1));

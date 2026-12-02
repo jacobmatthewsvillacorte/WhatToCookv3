@@ -6,4 +6,5 @@ import { RecipeDetailPageRoutingModule } from './recipe-detail-routing.module';
 import { RecipeDetailPage } from './recipe-detail.page';
 import { StateComponent } from '../shared/state/state.component';
 import { HealthBadgeComponent } from '../shared/health-badge/health-badge.component';
-@NgModule({ imports: [StateComponent, HealthBadgeComponent,CommonModule, FormsModule, IonicModule, RecipeDetailPageRoutingModule], declarations: [RecipeDetailPage] }) export class RecipeDetailPageModule {}
+import { SwapIdeasComponent } from '../shared/swap-ideas/swap-ideas.component';
+@NgModule({ imports: [StateComponent, HealthBadgeComponent, SwapIdeasComponent,CommonModule, FormsModule, IonicModule, RecipeDetailPageRoutingModule], declarations: [RecipeDetailPage] }) export class RecipeDetailPageModule {}

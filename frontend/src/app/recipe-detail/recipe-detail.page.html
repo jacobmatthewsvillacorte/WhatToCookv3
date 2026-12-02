@@ -57,6 +57,8 @@
                   <span *ngIf="chipFor(row) as chip" class="wtc-status-chip pantry-chip" [ngClass]="'wtc-status-chip--' + chip.tone"><ion-icon [name]="chip.icon" aria-hidden="true"></ion-icon>{{ chip.label }}</span>
                   <span *ngIf="row.on_list" class="wtc-status-chip wtc-status-chip--neutral pantry-chip"><ion-icon name="cart-outline" aria-hidden="true"></ion-icon>{{ onListLabel(row) }}</span>
                 </span>
+                <span *ngIf="swapFor(row) as swap" class="chip-line"><span class="wtc-status-chip wtc-status-chip--info pantry-chip"><ion-icon name="swap-horizontal-outline" aria-hidden="true"></ion-icon>Swapped for {{ swapLabel(swap) }}{{ swap.in_pantry ? ': already in your pantry' : '' }}</span></span>
+                <app-swap-ideas [options]="row.substitute_options || []" [selectable]="true" [chosen]="swaps[row.name] || null" (choose)="chooseSwap(row, $event)" (click)="$event.stopPropagation()"></app-swap-ideas>
               </ion-label>
             </ion-item>
           </ion-list>

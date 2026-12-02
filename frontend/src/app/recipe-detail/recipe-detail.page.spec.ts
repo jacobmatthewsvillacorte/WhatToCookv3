@@ -1,4 +1,5 @@
 import { ActivatedRoute, Router } from '@angular/router';
+import { AlertController } from '@ionic/angular';
 import { of, Subject, throwError } from 'rxjs';
 import { ApiService, RecipeDetail, RecipePantryCheck, RecipePantryRow } from '../services/api.service';
 import { AuthService } from '../services/auth.service';
@@ -10,6 +11,9 @@ describe('RecipeDetailPage shopping list', () => {
   let api: jasmine.SpyObj<ApiService>;
   let household: jasmine.SpyObj<HouseholdContextService>;
   let exportsSpy: jasmine.SpyObj<ExportService>;
+  let alertsSpy: jasmine.SpyObj<AlertController>;
+  let router: jasmine.SpyObj<Router>;
+  const answer = (role: string) => alertsSpy.create.and.resolveTo({ present: () => Promise.resolve(), onDidDismiss: () => Promise.resolve({ role }) } as never);
   let page: RecipeDetailPage;
 
   const recipe = {
@@ -32,7 +36,7 @@ describe('RecipeDetailPage shopping list', () => {
   ]);
 
   const build = (query: Record<string, string> = {}, activeFamily: { id: number } | null = null) => {
-    api = jasmine.createSpyObj<ApiService>('ApiService', ['recipe', 'recipeNutrition', 'recipeReviews', 'favorites', 'recipePantryCheck', 'addRecipeIngredientsToList', 'reviewRecipe']);
+    api = jasmine.createSpyObj<ApiService>('ApiService', ['recipe', 'recipeNutrition', 'recipeReviews', 'favorites', 'recipePantryCheck', 'addRecipeIngredientsToList', 'reviewRecipe', 'createMealPlan']);
     api.recipe.and.returnValue(of(recipe));
     api.recipeNutrition.and.returnValue(throwError(() => new Error('none')));
     api.recipeReviews.and.returnValue(of([]));
@@ -42,7 +46,9 @@ describe('RecipeDetailPage shopping list', () => {
     household = jasmine.createSpyObj<HouseholdContextService>('HouseholdContextService', ['refresh']);
     household.refresh.and.returnValue(of({ activeFamily } as unknown as import("../services/household-context.service").HouseholdContextState));
     const route = { snapshot: { paramMap: { get: () => '9' }, queryParamMap: { get: (key: string) => query[key] ?? null } } } as unknown as ActivatedRoute;
-    page = new RecipeDetailPage(api, route, jasmine.createSpyObj<Router>('Router', ['navigate', 'navigateByUrl']), household, { user: { id: 7 } } as AuthService, exportsSpy);
+    alertsSpy = jasmine.createSpyObj<AlertController>('AlertController', ['create']);
+    router = jasmine.createSpyObj<Router>('Router', ['navigate', 'navigateByUrl']);
+    page = new RecipeDetailPage(api, route, router, household, { user: { id: 7 } } as AuthService, exportsSpy, alertsSpy);
     page.ionViewWillEnter();
   };
 
@@ -95,6 +101,54 @@ describe('RecipeDetailPage shopping list', () => {
     slow.next(check([row('Chicken', 'missing')]));                    // the old one answers late
 
     expect(page.pantry!.ingredients.map(item => item.name)).toEqual(['Rice']);
+  });
+
+  describe('swapping an ingredient', () => {
+    const tamari = { name: 'tamari', amount: 1, unit: 'pcs', note: 'Same amount.', in_pantry: false, approximate: true };
+    const aminos = { name: 'coconut aminos', amount: 1, unit: 'pcs', note: 'Milder.', in_pantry: true, approximate: true };
+    const withSwaps = () => {
+      api.recipePantryCheck.and.returnValue(of(check([
+        row('Chicken', 'ready', { quantity: '500', unit: 'g' }),
+        row('Tomatoes', 'missing', { quantity: '2', unit: 'pcs', substitute_options: [tamari, aminos] }),
+      ])));
+      page.loadPantryCheck();
+    };
+
+    it('ticks a swap that has to be bought, unticks one already in the pantry, and goes back to the original', () => {
+      withSwaps();
+      const tomatoes = page.pantry!.ingredients[1];
+      expect(page.selected['Tomatoes']).toBeTrue();
+
+      page.chooseSwap(tomatoes, aminos);
+      expect(page.swapFor(tomatoes)?.name).toBe('coconut aminos');
+      expect(page.selected['Tomatoes']).toBeFalse();                 // nothing to buy
+
+      page.chooseSwap(tomatoes, tamari);
+      expect(page.selected['Tomatoes']).toBeTrue();
+
+      page.chooseSwap(tomatoes, null);
+      expect(page.swapFor(tomatoes)).toBeNull();
+      expect(page.selected['Tomatoes']).toBeTrue();                  // the original is missing again
+    });
+
+    it('sends only the swaps for ticked rows, and forgets them once they are on the list', () => {
+      withSwaps();
+      api.addRecipeIngredientsToList.and.returnValue(of({ items: [], message: 'Added 1 item to your personal shopping list.' }));
+      page.chooseSwap(page.pantry!.ingredients[1], tamari);
+
+      page.addSelectedToList();
+
+      expect(api.addRecipeIngredientsToList.calls.mostRecent().args[1]).toEqual({ names: ['Tomatoes'], servings: 4, familyId: undefined, swaps: { Tomatoes: 'tamari' } });
+      expect(page.swaps).toEqual({});
+    });
+
+    it('prints what to buy now, and what it replaces, in the PDF', () => {
+      withSwaps();
+      page.chooseSwap(page.pantry!.ingredients[1], tamari);
+
+      const lines = page.pdfDocument().sections[0].lines;
+      expect(lines).toEqual([{ text: 'tamari (about 1 pcs)', note: 'instead of Tomatoes' }]);
+    });
   });
 
   it('adds exactly the ticked items, scaled, and refreshes so they show as already on the list', () => {
@@ -357,6 +411,48 @@ describe('RecipeDetailPage shopping list', () => {
       page.downloadPdf();
 
       expect(exportsSpy.downloadPdf).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("Cook now and the diabetic warning", () => {
+    const warning = { status: 422, error: { code: "health_warning", message: "This recipe has rice, so it does not fit a diabetic or low-sugar profile.", errors: { recipe_id: ["This recipe has rice, so it does not fit a diabetic or low-sugar profile."] } } };
+    const plan = { id: 77 } as never;
+
+    it("asks first, then cooks anyway and sends the confirmation", async () => {
+      api.createMealPlan.and.returnValues(throwError(() => warning) as never, of({ id: 77 }) as never);
+      answer("confirm");
+
+      page.cookNow();
+      await new Promise(resolve => setTimeout(resolve));
+
+      expect(alertsSpy.create).toHaveBeenCalledTimes(1);
+      expect(api.createMealPlan).toHaveBeenCalledTimes(2);
+      expect(api.createMealPlan.calls.argsFor(0)[0].acknowledge_health_warning).toBeUndefined();
+      expect(api.createMealPlan.calls.argsFor(1)[0].acknowledge_health_warning).toBeTrue();
+      expect(router.navigate).toHaveBeenCalledWith(["/cooking", 77]);
+    });
+
+    it("stops quietly when the cook says not now", async () => {
+      api.createMealPlan.and.returnValue(throwError(() => warning));
+      answer("cancel");
+
+      page.cookNow();
+      await new Promise(resolve => setTimeout(resolve));
+
+      expect(api.createMealPlan).toHaveBeenCalledTimes(1);
+      expect(page.startingCooking).toBeFalse();
+      expect(page.cookMessage).toBe("");
+      expect(router.navigate).not.toHaveBeenCalled();
+    });
+
+    it("never offers to override anything else, such as an allergy", async () => {
+      api.createMealPlan.and.returnValue(throwError(() => ({ status: 422, error: { message: "has shrimp", errors: { recipe_id: ["This recipe has shrimp, which a diner here avoids."] } } })));
+
+      page.cookNow();
+      await new Promise(resolve => setTimeout(resolve));
+
+      expect(alertsSpy.create).not.toHaveBeenCalled();
+      expect(page.cookMessage).toContain("shrimp");
     });
   });
 });

@@ -1,7 +1,9 @@
 import { Component } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
-import { ApiService, CarbChoice, CARB_CHOICES, HouseholdProfile, MealPlan, MealPlanIngredientCheck, MealPlanPreflight, Recommendation } from '../services/api.service';
+import { ApiService, CarbChoice, CARB_CHOICES, HouseholdProfile, MealPlan, MealPlanIngredientCheck, MealPlanPreflight, Recommendation } from '../services/api.service';
 import { apiErrorMessage } from '../shared/errors';
+import { SubstituteOption } from '../services/api.models';
+import { formatQuantity } from '../shared/quantity';
 
 @Component({
   selector: 'app-meal-details',
@@ -122,6 +124,27 @@ export class MealDetailsPage {
     });
   }
 
+  /** Ingredient name -> the swap chosen for it; "Add shortages" then lists the swap instead of the original. */
+  swaps: Record<string, string> = {};
+  chooseSwap(check: MealPlanIngredientCheck, option: SubstituteOption | null): void {
+    if (option) {
+      this.swaps = { ...this.swaps, [check.name]: option.name };
+    } else {
+      const { [check.name]: _removed, ...rest } = this.swaps;
+      this.swaps = rest;
+    }
+    this.message = '';
+  }
+  /** The chosen swap as the server offered it (null when none, or it is no longer offered after a recheck). */
+  swapFor(check: MealPlanIngredientCheck): SubstituteOption | null {
+    const name = this.swaps[check.name];
+    return name ? (check.substitute_options || []).find(option => option.name === name) ?? null : null;
+  }
+  swapLabel(option: SubstituteOption): string {
+    const amount = option.amount ? ` (about ${[formatQuantity(option.amount), option.unit].filter(Boolean).join(' ')})` : '';
+    return `${option.name}${amount}`;
+  }
+
   checkIngredients(): void {
     if (!this.plan || this.isCompleted) return;
     this.checking = true;
@@ -147,9 +170,16 @@ export class MealDetailsPage {
     if (!this.plan || this.addingToList || !this.preflight?.ingredients_by_status.low_stock.length && !this.preflight?.ingredients_by_status.missing.length) return;
     this.addingToList = true;
     this.message = '';
-    this.api.addMealPlanShortagesToShoppingList(this.plan.id).subscribe({
+    // Only swaps for ingredients that still need buying, and that the server still offers.
+    const swaps: Record<string, string> = {};
+    for (const check of this.ingredientChecks) {
+      // The server only swaps what it would shop for (missing or low stock); "review quantity" rows are checked by hand.
+      if (this.swapFor(check) && (check.status === 'missing' || check.status === 'low_stock')) swaps[check.name] = this.swaps[check.name];
+    }
+    this.api.addMealPlanShortagesToShoppingList(this.plan.id, swaps).subscribe({
       next: result => {
         this.addingToList = false;
+        this.swaps = {};
         this.message = result.message || 'Missing ingredients were added to the shopping list.';
       },
       error: error => {

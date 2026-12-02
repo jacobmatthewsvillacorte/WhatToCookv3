@@ -7,7 +7,7 @@ import { RouterTestingModule } from '@angular/router/testing';
 
 import { RecipesPage } from './recipes.page';
 import { of, Subject, throwError } from 'rxjs';
-import { ApiService, Family } from '../services/api.service';
+import { ApiService, Family, Recommendation } from '../services/api.service';
 import { AuthService } from '../services/auth.service';
 import { HouseholdContextService } from '../services/household-context.service';
 import { StateComponent } from '../shared/state/state.component';
@@ -125,5 +125,40 @@ describe('RecipesPage', () => {
       expect(page.addedToList.has(31)).toBeFalse();
       expect(page.addingToListId).toBeUndefined();
     });
+  });
+
+  it("asks before cooking a dish that fails only the diabetic guideline, then cooks it with the confirmation", async () => {
+    const warning = { status: 422, error: { code: "health_warning", errors: { recipe_id: ["It has rice, so it does not fit a diabetic or low-sugar profile."] } } };
+    const alerts = jasmine.createSpyObj("AlertController", ["create"]);
+    alerts.create.and.resolveTo({ present: () => Promise.resolve(), onDidDismiss: () => Promise.resolve({ role: "confirm" }) });
+    const api = jasmine.createSpyObj<ApiService>("ApiService", ["createMealPlan"]);
+    api.createMealPlan.and.returnValues(throwError(() => warning) as never, of({ id: 9 }) as never);
+    const router = jasmine.createSpyObj("Router", ["navigate"]);
+    const page = new RecipesPage(api, jasmine.createSpyObj("HouseholdContextService", ["refresh"]), { user: { id: 1 } } as AuthService, router, alerts);
+    spyOn(page as never, "chooseServings").and.resolveTo(2 as never);
+    const item: Recommendation = { recipe: { id: 5, name: "Rice dish" }, match_percentage: 50, available_ingredients: [], missing_ingredients: [] };
+
+    await page.cookNow(item);
+    await new Promise(resolve => setTimeout(resolve));
+
+    expect(alerts.create).toHaveBeenCalledTimes(1);
+    expect(api.createMealPlan.calls.argsFor(1)[0].acknowledge_health_warning).toBeTrue();
+    expect(router.navigate).toHaveBeenCalledWith(["/cooking", 9]);
+  });
+
+  it("shows an allergy refusal as an error and never offers to override it", async () => {
+    const alerts = jasmine.createSpyObj("AlertController", ["create"]);
+    const api = jasmine.createSpyObj<ApiService>("ApiService", ["createMealPlan"]);
+    api.createMealPlan.and.returnValue(throwError(() => ({ status: 422, error: { message: "x", errors: { recipe_id: ["This recipe has shrimp, which a diner here avoids."] } } })));
+    const router = jasmine.createSpyObj("Router", ["navigate"]);
+    const page = new RecipesPage(api, jasmine.createSpyObj("HouseholdContextService", ["refresh"]), { user: { id: 1 } } as AuthService, router, alerts);
+    spyOn(page as never, "chooseServings").and.resolveTo(2 as never);
+    const item: Recommendation = { recipe: { id: 5, name: "Shrimp rice" }, match_percentage: 50, available_ingredients: [], missing_ingredients: [] };
+
+    await page.cookNow(item);
+    await new Promise(resolve => setTimeout(resolve));
+
+    expect(alerts.create).not.toHaveBeenCalled();
+    expect(page.cookError?.message).toContain("shrimp");
   });
 });

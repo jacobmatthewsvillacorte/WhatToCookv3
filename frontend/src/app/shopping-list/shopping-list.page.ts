@@ -5,7 +5,7 @@ import { ApiService, ConfirmedPurchase, Family, ShoppingListItem } from '../serv
 import { AuthService } from '../services/auth.service';
 import { HouseholdContextService } from '../services/household-context.service';
 import { ExportLine, ExportService } from '../services/export.service';
-import { localDateString } from '../shared/dates';
+import { localDateString } from '../shared/dates';
 import { PdfDocument, PdfLine, PdfSection } from '../shared/pdf/simple-pdf';
 import { apiErrorMessage } from '../shared/errors';
 
@@ -192,7 +192,8 @@ export class ShoppingListPage {
     this.markingAll = true;
     forkJoin(remaining.map(item => this.api.updateShoppingItem(item.id, { is_purchased: true }))).subscribe({
       next: () => { this.markingAll = false; this.items = this.items.map(item => ({ ...item, is_purchased: item.is_purchased || remaining.some(selected => selected.id === item.id) })); },
-      error: () => { this.markingAll = false; this.message = 'Could not mark all items as bought. Please try again.'; },
+      // Some of the requests may already have gone through, so look at the list again instead of guessing.
+      error: () => { this.markingAll = false; this.message = 'Could not mark all items as bought. Some may have been marked, so the list was refreshed.'; this.load(); },
     });
   }
 
@@ -256,7 +257,9 @@ export class ShoppingListPage {
       return { text: [amount, unit, item.ingredient_name].filter(Boolean).join(' '), note: amount ? recipeNeed : 'Amount to confirm', checked };
     };
     const toBuy = this.items.filter(item => !item.is_purchased), bought = this.items.filter(item => item.is_purchased);
-    const sections: PdfSection[] = [{ heading: 'To buy', lines: toBuy.map(item => line(item, false)) }];
+    const sections: PdfSection[] = [];
+    // No empty "To buy" heading when everything is already bought.
+    if (toBuy.length || !bought.length) sections.push({ heading: 'To buy', lines: toBuy.map(item => line(item, false)) });
     if (bought.length) sections.push({ heading: 'Already bought', lines: bought.map(item => line(item, true)) });
     const made = new Date().toLocaleDateString('en-PH', { day: 'numeric', month: 'long', year: 'numeric' });
     return { title, subtitle: `Made on ${made}  |  ${toBuy.length} ${toBuy.length === 1 ? 'item' : 'items'} to buy`, sections, footer: 'WhatToCook' };

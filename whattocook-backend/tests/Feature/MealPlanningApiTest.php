@@ -101,6 +101,42 @@ class MealPlanningApiTest extends TestCase
         ])->assertUnprocessable()->assertJsonPath('errors.recipe_id.0', fn ($message) => str_contains($message, 'diabetic or low-sugar'));
     }
 
+    public function test_a_diabetic_profile_gets_a_confirmable_warning_but_an_allergy_stays_a_hard_block(): void
+    {
+        $user = User::factory()->create();
+        $user->profile()->create(["health_conditions" => ["Diabetes"], "allergies" => ["shrimp"]]);
+        $riceDish = Recipe::create(["name" => "Tomato Egg Rice Skillet", "instructions" => "Cook.", "servings" => 2, "created_by" => $user->id]);
+        foreach (["eggs", "rice", "tomatoes"] as $name) {
+            $riceDish->ingredients()->create(["name" => $name, "quantity" => "1", "unit" => "pc"]);
+        }
+        $shrimpRice = Recipe::create(["name" => "Shrimp Rice", "instructions" => "Cook.", "servings" => 2, "created_by" => $user->id]);
+        foreach (["shrimp", "rice"] as $name) {
+            $shrimpRice->ingredients()->create(["name" => $name, "quantity" => "1", "unit" => "pc"]);
+        }
+        $payload = fn (Recipe $recipe, array $extra = []) => ["recipe_id" => $recipe->id, "planned_date" => "2026-08-03", "meal_type" => "dinner", "servings" => 1] + $extra;
+
+        // Asked for without confirming: refused, but the answer says it is only a health warning.
+        $this->actingAs($user, "sanctum")->postJson("/api/meal-plans", $payload($riceDish))
+            ->assertUnprocessable()->assertJsonPath("code", "health_warning")
+            ->assertJsonPath("errors.recipe_id.0", fn ($message) => str_contains($message, "diabetic or low-sugar"));
+        $this->assertSame(0, MealPlan::count());
+
+        // After "cook it anyway" it goes ahead.
+        $plan = $this->actingAs($user, "sanctum")->postJson("/api/meal-plans", $payload($riceDish, ["acknowledge_health_warning" => true]))->assertCreated()->json();
+
+        // Editing that same meal later (servings, time) does not ask again, or it could never be edited.
+        $this->actingAs($user, "sanctum")->putJson("/api/meal-plans/{$plan['id']}", ["recipe_id" => $riceDish->id, "servings" => 2])->assertOk()->assertJsonPath("servings", 2);
+        // ...but switching an existing meal to ANOTHER sugary dish still asks.
+        $other = Recipe::create(["name" => "Rice Porridge", "instructions" => "Cook.", "servings" => 2, "created_by" => $user->id]);
+        $other->ingredients()->create(["name" => "rice", "quantity" => "1", "unit" => "cup"]);
+        $this->actingAs($user, "sanctum")->putJson("/api/meal-plans/{$plan['id']}", ["recipe_id" => $other->id])->assertUnprocessable()->assertJsonPath("code", "health_warning");
+
+        // An allergy is never overridable, even with the confirmation.
+        $this->actingAs($user, "sanctum")->postJson("/api/meal-plans", $payload($shrimpRice, ["acknowledge_health_warning" => true]))
+            ->assertUnprocessable()->assertJsonMissingPath("code");
+        $this->assertSame(1, MealPlan::count());
+    }
+
     public function test_a_family_meal_cannot_double_book_a_linked_diners_personal_meal(): void
     {
         [$owner, $member, $family] = $this->family();

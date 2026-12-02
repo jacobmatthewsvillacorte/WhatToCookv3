@@ -74,7 +74,9 @@
             <ion-label>
               <h2>{{ check.name }}</h2>
               <p>{{ ingredientDetail(check) }}</p>
-              <p *ngIf="check.substitutes?.length">Possible substitutes: {{ check.substitutes?.join(', ') }}</p>
+              <p *ngIf="!check.substitute_options?.length && check.substitutes?.length">Possible substitutes: {{ check.substitutes?.join(', ') }}</p>
+              <p *ngIf="swapFor(check) as swap" class="swap-chosen"><ion-icon name="swap-horizontal-outline" aria-hidden="true"></ion-icon> Swapped for {{ swapLabel(swap) }}{{ swap.in_pantry ? ': already in your pantry' : '' }}</p>
+              <app-swap-ideas [options]="check.substitute_options || []" [selectable]="check.status === 'missing' || check.status === 'low_stock'" [chosen]="swaps[check.name] || null" (choose)="chooseSwap(check, $event)" (click)="$event.stopPropagation()"></app-swap-ideas>
             </ion-label>
             <span slot="end" class="wtc-status-chip" [ngClass]="'wtc-status-chip--' + (ingredientStatus(check) === 'medium' ? 'info' : ingredientStatus(check))">{{ ingredientLabel(check) }}</span>
           </ion-item>

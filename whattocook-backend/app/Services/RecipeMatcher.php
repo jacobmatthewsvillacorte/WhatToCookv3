@@ -9,15 +9,7 @@ use Illuminate\Support\Collection;
 
 class RecipeMatcher
 {
-    private const SUBSTITUTES = [
-        'calamansi' => ['lemon', 'lime'],
-        'soy sauce' => ['tamari', 'coconut aminos'],
-        'fish sauce' => ['soy sauce', 'salt'],
-        'coconut milk' => ['evaporated milk', 'coconut cream'],
-        'pork' => ['chicken', 'firm tofu'],
-        'chicken' => ['pork', 'firm tofu'],
-        'egg' => ['silken tofu', 'flax egg'],
-    ];
+    public function __construct(private readonly SubstituteService $substitutes = new SubstituteService()) {}
 
     /**
      * One row per ingredient with a single status the UI can show:
@@ -38,12 +30,16 @@ class RecipeMatcher
         })->values();
     }
 
-    public function match(Recipe $recipe, Collection $pantry, int|float|null $plannedServings = null): array
+    /**
+     * @param  Collection<int, string>|null  $blockedTerms  The allergy / diet terms of everyone eating. Swap suggestions
+     *                                                     are only produced when this is given, so they are always
+     *                                                     filtered for the people they are shown to.
+     */
+    public function match(Recipe $recipe, Collection $pantry, int|float|null $plannedServings = null, ?Collection $blockedTerms = null): array
     {
         $scale = $plannedServings === null ? 1.0 : $plannedServings / max(1, (int) ($recipe->servings ?: 1));
         // Alternatives (rows flagged is_substitute) are optional extras: never required, never shopped for, never deducted.
-        $ingredients = $recipe->ingredients->reject(fn ($ingredient) => $ingredient->is_substitute)->map(function ($ingredient) use ($pantry, $scale) {
-            $key = $this->normalise($ingredient->name);
+        $ingredients = $recipe->ingredients->reject(fn ($ingredient) => $ingredient->is_substitute)->map(function ($ingredient) use ($pantry, $scale, $blockedTerms) {
             $required = ($this->number($ingredient->quantity) ?? null);
             $required = $required === null ? null : round($required * $scale, 3);
             $availability = $this->availabilityFor($ingredient->name, $ingredient->unit, $pantry);
@@ -57,6 +53,10 @@ class RecipeMatcher
             // a staple ("always have") is always covered.
             $sufficient = $isStaple || ($hasStock && ! $needsReview && ($required === null || $inStock >= $required));
             $shortfall = $isStaple ? 0 : ($required === null || $needsReview ? null : max(0, round($required - $inStock, 3)));
+            // Only worth working out for something we are missing, and only for the people who are eating.
+            $swaps = $blockedTerms !== null && ! $sufficient
+                ? $this->substitutes->optionsFor($ingredient->name, $required, $ingredient->unit, $pantry, $blockedTerms)
+                : [];
 
             return [
                 'name' => $ingredient->name,
@@ -71,7 +71,8 @@ class RecipeMatcher
                 'is_staple' => $isStaple,
                 'pantry_units' => $availability['pantry_units'],
                 'package_items' => $availability['package_items'],
-                'substitutes' => $this->substitutesFor($key),
+                'substitutes' => array_column($swaps, 'name'),
+                'substitute_options' => $swaps,
             ];
         });
 
@@ -162,15 +163,42 @@ class RecipeMatcher
     private function matchingLots(string $ingredientName, Collection $pantry): array
     {
         $key = $this->normalise($ingredientName);
-        $words = array_filter(explode(' ', $key), fn (string $word) => strlen($word) > 2);
+        $keyWords = $this->nameWords($key);
+        // A word that says what KIND of product it is ("sauce", "powder", "broth") never links two different foods:
+        // "fish" is not "fish sauce", and "soy sauce" is not "fish sauce" just because both are sauces.
+        $words = array_filter($keyWords, fn (string $word) => strlen($word) > 2 && ! in_array($word, self::PRODUCT_WORDS, true));
+        $keyKinds = $this->productKinds($keyWords);
         $matches = [];
         foreach ($this->indexPantry($pantry) as [$item, $name, $nameWords]) {
+            if ($this->productKinds($nameWords) !== $keyKinds) {
+                continue;
+            }
             if ($key === $name || str_contains($key, $name) || str_contains($name, $key) || array_intersect($words, $nameWords) !== []) {
                 $matches[] = $item;
             }
         }
 
         return $matches;
+    }
+
+    /** Words that name a kind of product rather than the food itself. */
+    // ("cubes" and "juice" are left out on purpose: "beef cubes" are cut meat and "lemon juice" is just lemon.)
+    private const PRODUCT_WORDS = ['sauce', 'paste', 'powder', 'broth', 'stock', 'bouillon', 'syrup', 'starch', 'flour', 'ketchup'];
+
+    /** The words of a name, ignoring punctuation ("Soy sauce, 1L" has the words soy, sauce and 1L). */
+    private function nameWords(string $name): array
+    {
+        return preg_split('/[^\p{L}\p{N}]+/u', $name, -1, PREG_SPLIT_NO_EMPTY) ?: [];
+    }
+
+    /** The product-kind words in a name, sorted, so two names can be compared ("fish" has none, "fish sauce" has "sauce"). */
+    private function productKinds(array $words): array
+    {
+        // "chicken stock" and "chicken broth" are the same kind of product.
+        $kinds = array_values(array_unique(array_map(fn (string $word) => $word === 'stock' ? 'broth' : $word, array_intersect($words, self::PRODUCT_WORDS))));
+        sort($kinds);
+
+        return $kinds;
     }
 
     /** @var array<int, array{0: Collection, 1: int, 2: array}> Pantry indexes keyed by collection object id. */
@@ -185,7 +213,7 @@ class RecipeMatcher
             $rows = [];
             foreach ($pantry as $item) {
                 $name = $this->normalise((string) $item->name);
-                $rows[] = [$item, $name, explode(' ', $name)];
+                $rows[] = [$item, $name, $this->nameWords($name)];
             }
             $cached = $this->pantryIndexes[$id] = [$pantry, $pantry->count(), $rows];
         }
@@ -269,17 +297,6 @@ class RecipeMatcher
         }
 
         return preg_match('/\d+(?:\.\d+)?/', $value, $match) ? (float) $match[0] : null;
-    }
-
-    private function substitutesFor(string $ingredient): array
-    {
-        foreach (self::SUBSTITUTES as $name => $substitutes) {
-            if ($ingredient === $name || str_contains($ingredient, $name)) {
-                return $substitutes;
-            }
-        }
-
-        return [];
     }
 
     private function unitsAreCompatible(?string $recipeUnit, ?string $pantryUnit): bool

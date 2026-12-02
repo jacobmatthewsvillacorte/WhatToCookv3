@@ -8,6 +8,7 @@ import { forkJoin, of, Subscription } from 'rxjs';
 import { catchError, map, switchMap } from 'rxjs/operators';
 import { localDateString, parseLocalDate } from '../shared/dates';
 import { apiErrorMessage } from '../shared/errors';
+import { confirmHealthWarning, healthWarning } from '../shared/health-warning';
 import { takeFlashMessage } from '../shared/flash-message';
 import { applyCraving, Craving, CRAVING_EMPTY, CRAVINGS, isAlmostThere, pantryLine, tasteNote, TasteNote } from '../shared/meal-insights';
 
@@ -232,18 +233,26 @@ export class DashboardPage implements OnDestroy {
     if (!servings) { this.cookBusy = false; return; }
     this.cookError = undefined;
     this.startingRecipeId = item.recipe.id;
+    this.startMeal(item, servings, false);
+  }
+
+  /** Creates the meal; a diabetic / low-sugar warning asks the cook first, anything else (allergy...) is an error. */
+  private startMeal(item: Recommendation, servings: number, acknowledged: boolean): void {
     this.api.createMealPlan({
       recipe_id: item.recipe.id,
       family_id: this.activeFamily?.id,
       planned_date: localDateString(),
       meal_type: item.recipe.meal_type || 'dinner',
       servings,
+      ...(acknowledged ? { acknowledge_health_warning: true } : {}),
     }).subscribe({
       next: plan => { this.startingRecipeId = undefined; this.cookBusy = false; this.router.navigate(['/cooking', plan.id]); },
-      error: error => {
+      error: async error => {
+        const warning = acknowledged ? null : healthWarning(error);
+        if (warning && await confirmHealthWarning(this.alerts, warning)) { this.startMeal(item, servings, true); return; }
         this.startingRecipeId = undefined;
         this.cookBusy = false;
-        this.cookError = { recipeId: item.recipe.id, message: apiErrorMessage(error, 'Could not start cooking. Please try again.') };
+        this.cookError = warning ? undefined : { recipeId: item.recipe.id, message: apiErrorMessage(error, 'Could not start cooking. Please try again.') };
       },
     });
   }

@@ -127,4 +127,47 @@ describe('MealDetailsPage', () => {
     expect(component.plan?.recipe?.name).toBe('Sinigang');
   });
 
+  describe("swapping a missing ingredient", () => {
+    const tamari = { name: "tamari", amount: 1, unit: "tbsp", note: "Same amount.", in_pantry: false, approximate: true };
+    const gone = { name: "lemon", amount: null, unit: null, note: "Juice.", in_pantry: false, approximate: true };
+    const withMissing = () => {
+      component.plan = familyPlan;
+      component.preflight = {
+        meal_plan: familyPlan, recipe: familyPlan.recipe!, diners: [], pantry_scope: "family", can_cook_from_pantry: false, can_mark_cooked_without_deduction: true, match_percentage: 50,
+        ingredients: [
+          { name: "Soy sauce", available: false, sufficient: false, status: "missing", required_quantity: 1, missing_quantity: 1, unit: "tbsp", substitute_options: [tamari] },
+          { name: "Chicken", available: true, sufficient: true, status: "ready", required_quantity: 1, unit: "kg" },
+        ],
+        ingredients_by_status: { ready: [], low_stock: [], missing: [{ name: "Soy sauce" }] as never, needs_review: [] },
+      };
+    };
+
+    it("sends the chosen swap with the shortages, and forgets it once added", () => {
+      withMissing();
+      api.addMealPlanShortagesToShoppingList.and.returnValue(of({ items: [], message: "ok" }));
+      component.chooseSwap(component.preflight!.ingredients[0], tamari);
+      expect(component.swapFor(component.preflight!.ingredients[0])?.name).toBe("tamari");
+      expect(component.swapLabel(tamari)).toBe("tamari (about 1 tbsp)");
+
+      component.addShortagesToList();
+
+      expect(api.addMealPlanShortagesToShoppingList).toHaveBeenCalledOnceWith(42, { "Soy sauce": "tamari" });
+      expect(component.swaps).toEqual({});
+    });
+
+    it("goes back to the original, and ignores a swap the server no longer offers", () => {
+      withMissing();
+      api.addMealPlanShortagesToShoppingList.and.returnValue(of({ items: [], message: "ok" }));
+      const soy = component.preflight!.ingredients[0];
+      component.chooseSwap(soy, tamari);
+      component.chooseSwap(soy, null);
+      expect(component.swapFor(soy)).toBeNull();
+
+      component.chooseSwap(soy, gone);                          // not among the offered swaps
+      expect(component.swapFor(soy)).toBeNull();
+      component.addShortagesToList();
+      expect(api.addMealPlanShortagesToShoppingList).toHaveBeenCalledOnceWith(42, {});
+    });
+  });
+
 });
