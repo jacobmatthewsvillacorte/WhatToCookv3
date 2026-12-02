@@ -57,6 +57,14 @@ trait PlansForHousehold
     /** Servings adjusted for children's portions; falls back to plain servings. */
     protected function servingEquivalent(MealPlan $plan): float
     {
+        // How much of THIS dish to cook: the people's portions times this dish's share of the meal
+        // (no share = 1, so a single dish behaves exactly as before). Rice uses peopleEquivalent() instead.
+        return $this->peopleEquivalent($plan) * (float) ($plan->portion_share ?? 1);
+    }
+
+    /** The adult-sized portions eating this meal (children count less); the same for every dish in the slot. */
+    protected function peopleEquivalent(MealPlan $plan): float
+    {
         return (float) ($plan->serving_equivalents ?? $plan->servings);
     }
 

@@ -33,20 +33,20 @@ class MealPlanBatchController extends Controller
         private readonly FoodSafetyTaxonomy $foodSafety,
         private readonly ChildMealPlanner $childPlanner,
     ) {}
-    public function generate(Request $request, RecipeMatcher $matcher, ChildMealPlanner $childPlanner, DeterministicMealRanker $ranker)
+    public function generate(Request $request, RecipeMatcher $matcher, ChildMealPlanner $childPlanner, DeterministicMealRanker $ranker, \App\Services\MealStructurePlanner $structure)
     {
         $data = $this->generationData($request);
         $familyId = $data['family_id'] ?? null;
         $start = Carbon::parse($data['start_date'])->startOfDay();
         $end = Carbon::parse($data['end_date'])->startOfDay();
-        $batch = DB::transaction(function () use ($request, $data, $familyId, $start, $end, $childPlanner, $ranker) {
+        $batch = DB::transaction(function () use ($request, $data, $familyId, $start, $end, $childPlanner, $ranker, $structure) {
             $batch = MealPlanBatch::create([
                 'user_id' => $request->user()->id,
                 'family_id' => $familyId,
                 'start_date' => $start->toDateString(),
                 'end_date' => $end->toDateString(),
                 'status' => 'draft',
-                'generation_options' => collect($data)->only(['meal_types', 'diner_profile_ids', 'attendance_by_date', 'child_meal_modes', 'servings', 'cooking_time_budget', 'time_preference', 'leftover_strategy'])->all(),
+                'generation_options' => collect($data)->only(['meal_types', 'diner_profile_ids', 'attendance_by_date', 'child_meal_modes', 'servings', 'cooking_time_budget', 'time_preference', 'leftover_strategy', 'dishes_per_meal'])->all(),
             ]);
             $chosen = [];
             $pantry = $this->pantryFor($request, $familyId);
@@ -79,13 +79,28 @@ class MealPlanBatchController extends Controller
                         : ($strategy === 'avoid_leftovers'
                             ? ($recipes->first(fn (Recipe $candidate) => ! in_array($candidate->id, $usedToday, true)) ?? $recipes->first())
                             : $recipes->first());
+                    // A meal with several dishes is built around an ulam or a soup, not a plain vegetable dish.
+                    if ($structure->role($recipe) === 'vegetable') {
+                        $peopleHere = $familyId ? (float) $childPlan['serving_equivalents'] : (float) $data['servings'];
+                        $wantsMany = ($data['dishes_per_meal'] ?? 'auto') === 'auto' ? $structure->recommendedDishCount($peopleHere, $recipe) > 1 : (int) $data['dishes_per_meal'] > 1;
+                        $anchor = $wantsMany ? $recipes->first(fn (Recipe $candidate) => $structure->role($candidate) !== 'vegetable' && ! in_array($candidate->id, $usedToday, true)) : null;
+                        $recipe = $anchor ?? $recipe;
+                    }
                     $shared ??= $recipe;
                     $usedToday[] = $recipe->id;
                     $chosen[] = $recipe->id;
                     $why = $recipe->why_chosen;
                     if ($mealIndex > 0 && ($data['leftover_strategy'] ?? '') === 'reuse_ulam') $why[] = 'Reuses today\'s ulam to reduce cooking and food waste; serve with rice or a side.';
                     if (($data['leftover_strategy'] ?? '') === 'main_with_rice_side') $why[] = 'Planned as a main dish; pair it with rice or a simple side.';
-                    MealPlan::create([
+                    // How many dishes this meal gets: asked for, or worked out from the people eating and the main dish.
+                    $equivalents = $familyId ? (float) $childPlan['serving_equivalents'] : (float) $data['servings'];
+                    $requestedDishes = $data['dishes_per_meal'] ?? 'auto';
+                    $dishCount = $requestedDishes === 'auto' ? $structure->recommendedDishCount($equivalents, $recipe) : (int) $requestedDishes;
+                    if ($dishCount > 1) {
+                        $why[] = 'Planned with '.$dishCount.' dishes so there is enough for everyone without cooking too much.';
+                    }
+                    $slot = [];
+                    $slot[] = $mainPlan = MealPlan::create([
                         'user_id' => $request->user()->id,
                         'family_id' => $familyId,
                         'meal_plan_batch_id' => $batch->id,
@@ -98,7 +113,8 @@ class MealPlanBatchController extends Controller
                         'diner_profile_ids' => $dinerIds ?: null,
                         'child_meal_plan' => $childPlan,
                         'selection_reason' => $why,
-                        'secondary_dish' => $side = ($familyId ? $this->secondaryDishFor($recipe, $recentSides) : null),
+                        // With several dishes the extra dishes take the place of the automatic side dish.
+                        'secondary_dish' => $side = ($familyId ? ($dishCount === 1 ? $this->secondaryDishFor($recipe, $recentSides) : false) : null),
                         'carb_choice' => 'white_rice',
                         'include_carb' => true,
                         'carb_side' => $familyId ? $this->lowSugar()->carbSide($profilesForDay) : null,
@@ -107,9 +123,44 @@ class MealPlanBatchController extends Controller
                             : 'Main dish estimate: about '.$recipe->carbs.' g per serving; selected carb side is not included.',
                         'diabetic_friendly_note' => $familyId ? $this->lowSugar()->diabeticFriendlyNote($profilesForDay) : null,
                     ]);
-                    if ($side !== null) {
+                    if (is_array($side)) {
                         $recentSides = array_slice([...$recentSides, $side['name']], -3);
                     }
+                    $mainPlan->setRelation('recipe', $recipe);
+                    // The extra dishes: the kinds the meal is missing (vegetables, soup, another ulam), safe for these diners.
+                    foreach ($structure->wantedRoles($recipe, $dishCount) as $position => $wantedRole) {
+                        $extra = $recipes->first(fn (Recipe $candidate) => $candidate->id !== $recipe->id && ! in_array($candidate->id, $usedToday, true) && $structure->role($candidate) === $wantedRole)
+                            ?? $recipes->first(fn (Recipe $candidate) => $candidate->id !== $recipe->id && ! in_array($candidate->id, $usedToday, true));
+                        if (! $extra) {
+                            break;
+                        }
+                        $usedToday[] = $extra->id;
+                        $chosen[] = $extra->id;
+                        $slot[] = $extraPlan = MealPlan::create([
+                            'user_id' => $request->user()->id,
+                            'family_id' => $familyId,
+                            'meal_plan_batch_id' => $batch->id,
+                            'recipe_id' => $extra->id,
+                            'planned_date' => $dateKey,
+                            'meal_type' => $mealType,
+                            'status' => 'draft',
+                            'dish_order' => $position + 2,
+                            'servings' => $mainPlan->servings,
+                            'serving_equivalents' => $mainPlan->serving_equivalents,
+                            'diner_profile_ids' => $dinerIds ?: null,
+                            'child_meal_plan' => $childPlan,
+                            'selection_reason' => array_merge($extra->why_chosen, ['Added as the '.($wantedRole === 'ulam' ? 'second ulam' : ($wantedRole === 'soup' ? 'soup (sabaw)' : 'vegetable dish')).' to balance the meal.']),
+                            // Rice and the automatic side belong to the main dish only.
+                            'secondary_dish' => $familyId ? false : null,
+                            'carb_choice' => 'white_rice',
+                            'include_carb' => false,
+                            'carb_side' => null,
+                            'estimated_carbs' => $extra->carbs === null ? null : 'Dish estimate: about '.$extra->carbs.' g per serving.',
+                            'diabetic_friendly_note' => $familyId ? $this->lowSugar()->diabeticFriendlyNote($profilesForDay) : null,
+                        ]);
+                        $extraPlan->setRelation('recipe', $extra);
+                    }
+                    $structure->rebalance(collect($slot));
                 }
             }
 
@@ -201,7 +252,8 @@ class MealPlanBatchController extends Controller
         // One lookup in the cached catalogue (ingredients already loaded) instead of two queries.
         $selectedRecipe = \App\Services\RecipeCatalog::all()->firstWhere('id', $recipeId);
         if ($familyId) {
-            $data['secondary_dish'] = $this->secondaryDishFor($selectedRecipe);
+            // Only a meal with ONE dish gets the automatic side dish; with several dishes the extra dishes take its place.
+            $data['secondary_dish'] = (int) $mealPlan->dish_order === 1 && ! $this->draftSlotHasOthers($mealPlanBatch, $mealPlan, $data) ? $this->secondaryDishFor($selectedRecipe) : false;
         }
         if (array_key_exists('recipe_id', $data) || ! $mealPlan->estimated_carbs) {
             $data['estimated_carbs'] = $selectedRecipe?->carbs === null
@@ -217,13 +269,61 @@ class MealPlanBatchController extends Controller
             $profiles = HouseholdProfile::selectableForFamily($familyId)->whereIn('id', $diners)->get();
             $childPlan = $childPlanner->plan($profiles, $planDate, $mealPlanBatch->generation_options['child_meal_modes'] ?? []);
         }
+        $maxDishes = (int) config('meal_portions.max_dishes', 4);
+        $targetDate = Carbon::parse($data['planned_date'] ?? $mealPlan->planned_date)->toDateString();
+        $targetType = $data['meal_type'] ?? $mealPlan->meal_type;
+        if (($targetDate !== $mealPlan->planned_date->toDateString() || $targetType !== $mealPlan->meal_type)
+            && $mealPlanBatch->mealPlans()->where('status', 'draft')->whereDate('planned_date', $targetDate)->where('meal_type', $targetType)->where('id', '!=', $mealPlan->id)->count() >= $maxDishes) {
+            throw ValidationException::withMessages(['meal_type' => ["That meal already has {$maxDishes} dishes. Remove one first."]]);
+        }
         $mealPlan->update($data + [
             'diner_profile_ids' => $diners ?: null,
             'child_meal_plan' => $childPlan,
             'serving_equivalents' => $childPlan['serving_equivalents'] ?? ($data['servings'] ?? $mealPlan->servings),
         ]);
+        $this->rebalanceDrafts($mealPlanBatch);
 
         return response()->json($this->present($request, $mealPlanBatch->fresh(), $matcher));
+    }
+
+    /** True when another draft dish is in the same meal (date + meal type) of this batch. */
+    private function draftSlotHasOthers(MealPlanBatch $batch, MealPlan $plan, array $data = []): bool
+    {
+        return $batch->mealPlans()->where('status', 'draft')
+            ->whereDate('planned_date', Carbon::parse($data['planned_date'] ?? $plan->planned_date)->toDateString())
+            ->where('meal_type', $data['meal_type'] ?? $plan->meal_type)
+            ->where('id', '!=', $plan->id)->exists();
+    }
+
+    /**
+     * After a draft dish changes: number each meal's dishes 1..n, keep rice and the automatic side with a single main
+     * dish only, and give each dish its share of the meal.
+     */
+    private function rebalanceDrafts(MealPlanBatch $batch): void
+    {
+        $groups = $batch->mealPlans()->with('recipe.ingredients')->where('status', 'draft')->get()
+            ->groupBy(fn (MealPlan $plan) => $plan->planned_date->toDateString().'|'.$plan->meal_type);
+        foreach ($groups as $group) {
+            $dishes = $group->sortBy([['dish_order', 'asc'], ['id', 'asc']])->values();
+            foreach ($dishes as $index => $plan) {
+                $changes = [];
+                if ((int) $plan->dish_order !== $index + 1) {
+                    $changes['dish_order'] = $index + 1;
+                }
+                if ($dishes->count() > 1) {
+                    if ($index > 0 && ($plan->include_carb || $plan->carb_side !== null)) {
+                        $changes += ['include_carb' => false, 'carb_side' => null];
+                    }
+                    if ($plan->secondary_dish !== null && $plan->family_id) {
+                        $changes['secondary_dish'] = false;
+                    }
+                }
+                if ($changes) {
+                    $plan->forceFill($changes)->save();
+                }
+            }
+            app(\App\Services\MealStructurePlanner::class)->rebalance($dishes);
+        }
     }
 
     public function addShortagesToShoppingList(Request $request, MealPlanBatch $mealPlanBatch, RecipeMatcher $matcher, \App\Services\ShoppingListAggregationService $shopping)
@@ -334,6 +434,9 @@ class MealPlanBatchController extends Controller
                 }
             }
             $mealPlanBatch->mealPlans()->where('status', 'draft')->update(['status' => 'scheduled']);
+            foreach ($mealPlanBatch->mealPlans()->get()->unique(fn (MealPlan $plan) => $plan->planned_date->toDateString().'|'.$plan->meal_type) as $plan) {
+                app(\App\Services\MealStructurePlanner::class)->rebalanceSlot($plan->user_id, $plan->family_id, $plan->planned_date->toDateString(), $plan->meal_type);
+            }
         });
 
         return response()->json(['batch' => $mealPlanBatch->fresh(), 'meal_plans' => $mealPlanBatch->mealPlans()->with('recipe.ingredients')->get(), 'summary' => $summary, 'disclaimer' => 'Consult a doctor or dietitian for specific dietary needs.', 'message' => 'Meal plan saved.']);
@@ -416,7 +519,7 @@ class MealPlanBatchController extends Controller
                         $carb = ($member['diabetic_friendly'] ?? false)
                             ? ['name' => 'brown rice', 'quantity' => 0.5, 'unit' => 'cup']
                             : ['name' => 'white rice', 'quantity' => 1, 'unit' => 'cup'];
-                        $normalised = $this->normaliseRequirement($carb['name'], $carb['unit'], $carb['quantity'] * $this->servingEquivalent($plan) / max(1, $allMembers->count()));
+                        $normalised = $this->normaliseRequirement($carb['name'], $carb['unit'], $carb['quantity'] * $this->peopleEquivalent($plan) / max(1, $allMembers->count()));
                         $key = $normalised['key'];
                         $requirements[$key] ??= ['name' => $carb['name'], 'unit' => $normalised['unit'], 'required_quantity' => 0.0, 'needs_review' => false, 'substitutes' => []];
                         $requirements[$key]['required_quantity'] += $normalised['quantity'];
@@ -469,6 +572,8 @@ class MealPlanBatchController extends Controller
             'cooking_time_budget' => 'nullable|string|in:15,30,45,60,90+',
             'time_preference' => 'nullable|string|in:strict,flexible',
             'leftover_strategy' => 'nullable|string|in:avoid_leftovers,reuse_ulam,main_with_rice_side',
+            // How many dishes each meal gets: "auto" decides from the number of people and whether the main dish is a one-pot meal.
+            'dishes_per_meal' => 'nullable|in:auto,1,2,3,4',
         ]);
         $familyId = $data['family_id'] ?? null;
         $this->canUseFamily($request, $familyId);

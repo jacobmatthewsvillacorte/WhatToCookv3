@@ -60,6 +60,24 @@ describe('PlanReviewPage', () => {
     component.diners = [diner];
   });
 
+  it('does not offer rice when editing an extra dish', () => {
+    const original = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(component), 'meals')!;
+    Object.defineProperty(component, 'meals', { get: () => [{ id: 1, dish_order: 1 }, { id: 2, dish_order: 2 }] as never, configurable: true });
+    component.editor = { id: 2 } as never;
+    expect(component.editorIsExtra).toBeTrue();
+    component.editor = { id: 1 } as never;
+    expect(component.editorIsExtra).toBeFalse();
+    Object.defineProperty(component, 'meals', original);
+  });
+
+  it('says how much to cook for a dish that shares the meal with others', () => {
+    const meal = (extra: object) => ({ id: 1, recipe_id: 1, planned_date: '2099-08-03', meal_type: 'dinner', servings: 5, serving_equivalents: 4.5, ...extra }) as never;
+
+    expect(component.cookLabel(meal({}))).toBe('5 servings');                                   // one dish: as before
+    expect(component.cookLabel(meal({ portion_share: '0.50' }))).toBe('Cook about 2.3 servings (for 5)');
+    expect(component.cookLabel(meal({ portion_share: 0.4, servings: 1, serving_equivalents: 2.5 }))).toBe('Cook about 1 serving (for 1)');
+  });
+
   it('updates one draft meal with its date, recipe, diners, and servings', () => {
     api.updateMealPlanBatchMeal.and.returnValue(of(response()));
     component.openMealEditor(meal);

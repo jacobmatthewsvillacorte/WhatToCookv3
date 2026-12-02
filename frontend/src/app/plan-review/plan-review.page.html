@@ -57,16 +57,17 @@
         <h2 id="draft-meals-heading">Draft meals</h2>
         <article class="meal-card" *ngFor="let meal of meals">
           <header class="meal-card__head">
-            <p class="meal-meta">{{ dateLabel(meal.planned_date) }} <span aria-hidden="true">·</span> {{ mealTypeLabel(meal.meal_type) }}</p>
+            <p class="meal-meta">{{ dateLabel(meal.planned_date) }} <span aria-hidden="true">·</span> {{ mealTypeLabel(meal.meal_type) }}<span *ngIf="(meal.dish_order || 1) > 1">{{ ' · Dish ' + meal.dish_order }}</span></p>
             <h3>{{ meal.meal_name || recipeName(meal) }}</h3>
-            <p class="meal-diners"><ion-icon name="people-outline" aria-hidden="true"></ion-icon>{{ meal.servings }} serving{{ meal.servings === 1 ? '' : 's' }} · {{ dinerNames(meal) }}</p>
+            <p class="meal-diners"><ion-icon name="people-outline" aria-hidden="true"></ion-icon>{{ cookLabel(meal) }} · {{ dinerNames(meal) }}</p>
           </header>
           <div class="meal-actions">
             <ion-button fill="outline" size="small" (click)="openMealReason(meal)">Why this meal?</ion-button>
             <ion-button fill="outline" size="small" *ngIf="isDraft" (click)="openMealEditor(meal)">Change</ion-button>
           </div>
 
-          <div class="carb-side" *ngIf="meal.carb_side; else legacyCarbInfo">
+          <p class="carb-side__note" *ngIf="(meal.dish_order || 1) > 1">Rice and the side dish are with the main dish of this meal.</p>
+          <div class="carb-side" *ngIf="(meal.dish_order || 1) === 1 && meal.carb_side; else legacyCarbInfo">
             <div class="carb-side__head">
               <h4>Rice / carb side</h4>
               <span class="pill pill--neutral">Optional</span>
@@ -83,7 +84,7 @@
             <p class="carb-side__note" *ngIf="meal.diabetic_friendly_note">{{ meal.diabetic_friendly_note }}</p>
             <p class="carb-side__note" *ngIf="meal.estimated_carbs">Estimated carbohydrates: {{ meal.estimated_carbs }}</p>
           </div>
-          <ng-template #legacyCarbInfo><p class="carb-side__note">No carb info available for this older meal plan.</p></ng-template>
+          <ng-template #legacyCarbInfo><p class="carb-side__note" *ngIf="(meal.dish_order || 1) === 1">No carb info available for this older meal plan.</p></ng-template>
 
           <details class="dish-details" *ngIf="meal.main_dish || meal.secondary_dish">
             <summary>Show ingredients and steps</summary>
@@ -179,7 +180,7 @@
           </ion-label>
         </ion-item>
       </ion-list>
-      <ion-list inset="true" aria-label="Optional carbohydrate side">
+      <ion-list inset="true" aria-label="Optional carbohydrate side" *ngIf="!editorIsExtra">
         <ion-list-header><ion-label>Carb / Rice (optional)</ion-label></ion-list-header>
         <ion-item>
           <ion-select label="Carb side" labelPlacement="stacked" [(ngModel)]="editor.carbChoice">

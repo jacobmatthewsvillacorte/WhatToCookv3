@@ -21,7 +21,7 @@
           <ion-card-title>{{ plan.recipe?.name || 'Planned meal' }}</ion-card-title>
         </ion-card-header>
         <ion-card-content>
-          <p>{{ plan.servings || 1 }} serving{{ plan.servings === 1 ? '' : 's' }} · {{ dinerNames }}</p>
+          <p>{{ plan.cook_servings && plan.portion_share !== null && plan.portion_share !== undefined ? 'Cook about ' + plan.cook_servings + ' serving' + (plan.cook_servings === 1 ? '' : 's') + ' (for ' + (plan.servings || 1) + ')' : (plan.servings || 1) + ' serving' + (plan.servings === 1 ? '' : 's') }} · {{ dinerNames }}</p>
           <p *ngIf="!plan.carb_side">Carbohydrate side: {{ plan.include_carb === false ? 'Omitted' : carbLabel(plan.carb_choice) }}{{ plan.include_carb === false ? '' : ' (optional)' }}</p>
           <p *ngIf="plan.recipe?.description">{{ plan.recipe?.description }}</p>
           <ion-note color="success" *ngIf="isCompleted">Cooked{{ plan.completion_method === 'without_pantry_deduction' ? ' without changing pantry stock' : ' and deducted from pantry' }}.</ion-note>

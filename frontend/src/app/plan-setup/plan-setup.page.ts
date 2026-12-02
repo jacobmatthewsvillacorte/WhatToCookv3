@@ -45,6 +45,14 @@ export class PlanSetupPage {
   cookingTimeBudget: '15' | '30' | '45' | '60' | '90+' = '60';
   timePreference: 'strict' | 'flexible' = 'flexible';
   leftoverStrategy: 'avoid_leftovers' | 'reuse_ulam' | 'main_with_rice_side' = 'avoid_leftovers';
+  /** How many dishes each meal gets; "auto" works it out from the number of people and the main dish. */
+  dishesPerMeal: 'auto' | '1' | '2' | '3' | '4' = 'auto';
+  /** Plain-language help under the choice. */
+  get dishesHelp(): string {
+    if (this.dishesPerMeal === 'auto') return 'Auto gives 1 dish if you are 1 or 2 people, 2 dishes for a small group and 3 for a big one. A one-pot meal such as sinigang or tinola (meat and vegetables together) can stand on its own. You can add or remove dishes afterwards.';
+    if (this.dishesPerMeal === '1') return 'One dish per meal, with rice. Good for one or two people, or a dish that already has vegetables.';
+    return `${this.dishesPerMeal} dishes per meal (for example an ulam, a vegetable and a soup), with rice. The amount cooked for each dish is shared out so you do not cook too much.`;
+  }
   dietPreference = 'saved-profile';
   servings = 1;
   contextId: PlanContext = 'personal';
@@ -236,6 +244,7 @@ export class PlanSetupPage {
       cooking_time_budget: this.cookingTimeBudget,
       time_preference: this.timePreference,
       leftover_strategy: this.leftoverStrategy,
+      dishes_per_meal: this.dishesPerMeal,
       servings: Math.max(1, Number(this.servings) || 1),
       ...(this.household ? {
         family_id: this.household.id,

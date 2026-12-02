@@ -125,9 +125,32 @@ export class MealPlanPage implements OnDestroy {
   nextPeriod(): void { this.periodStart = this.addDays(this.periodStart, 7); this.load(); }
   currentPeriod(): void { this.periodStart = this.startOfWeek(new Date()); this.load(); }
   selectDay(day: Date): void { this.selectedDay = day; this.showAllPlannedDays = false; this.loadReadiness(); }
-  planFor(day: Date, mealType: MealType): MealPlan | undefined { return this.plans.find(plan => this.dateOnly(plan.planned_date) === this.dateOnly(day) && plan.meal_type.toLowerCase() === mealType.toLowerCase()); }
-  plansForDay(day: Date): MealPlan[] { return this.mealTypes.map(type => this.planFor(day, type)).filter((plan): plan is MealPlan => !!plan); }
-  plannedCount(day: Date): number { return this.plansForDay(day).length; }
+  /** The most dishes one meal can have (the server enforces the same limit). */
+  readonly maxDishes = 4;
+  /** The dishes of one meal slot, main dish first. */
+  plansFor(day: Date, mealType: MealType): MealPlan[] {
+    return this.plans.filter(plan => this.dateOnly(plan.planned_date) === this.dateOnly(day) && plan.meal_type.toLowerCase() === mealType.toLowerCase())
+      .sort((left, right) => (left.dish_order || 1) - (right.dish_order || 1));
+  }
+  /** The main dish of a slot. */
+  planFor(day: Date, mealType: MealType): MealPlan | undefined { return this.plansFor(day, mealType)[0]; }
+  /** Every dish planned that day. */
+  plansForDay(day: Date): MealPlan[] { return this.mealTypes.reduce((all, type) => all.concat(this.plansFor(day, type)), [] as MealPlan[]); }
+  /** How many meals (slots) have something planned that day. */
+  plannedCount(day: Date): number { return this.mealTypes.filter(type => this.plansFor(day, type).length).length; }
+  /** "Cook about 2.6 servings" for a dish in a meal with several dishes; the plain serving count when it is the only one. */
+  cookLabel(plan: MealPlan, dishes: number): string {
+    const shared = plan.portion_share !== null && plan.portion_share !== undefined;
+    if ((dishes < 2 && !shared) || plan.cook_servings === undefined) { const people = this.servingsFor(plan); return `${people} serving${people === 1 ? '' : 's'}`; }
+    const amount = Math.round(plan.cook_servings * 10) / 10;
+    return `Cook about ${amount} serving${amount === 1 ? '' : 's'} (${this.servingsFor(plan)} people)`;
+  }
+  /** True while the editor is adding another dish to a meal (or editing one), so rice and the side are not offered. */
+  get draftIsExtra(): boolean {
+    if (!this.draft) return false;
+    const plan = this.plans.find(item => item.id === this.draft?.planId);
+    return plan ? (plan.dish_order || 1) > 1 : this.plansFor(new Date(`${this.draft.date}T12:00:00`), this.draft.mealType).length > 0;
+  }
   get selectedDayPlans(): MealPlan[] { return this.selectedDay ? this.plansForDay(this.selectedDay) : []; }
   get allPlannedDays(): Date[] { return this.days.filter(day => this.plannedCount(day)); }
   get plannedMealCount(): number { return this.days.reduce((count, day) => count + this.plannedCount(day), 0); }
@@ -210,7 +233,7 @@ export class MealPlanPage implements OnDestroy {
     // The weekly agenda exposes at most breakfast, lunch, and dinner for the
     // selected day. Checking only those three avoids a request for every
     // historical meal plan while still keeping the visible statuses current.
-    const activePlans = this.selectedDayPlans.filter(plan => !this.isCooked(plan)).slice(0, this.mealTypes.length);
+    const activePlans = this.selectedDayPlans.filter(plan => !this.isCooked(plan)).slice(0, this.mealTypes.length * this.maxDishes);
     if (!activePlans.length) return;
     this.readinessSubscription = forkJoin(activePlans.map(plan => this.api.mealPlanPreflight(plan.id).pipe(catchError(() => of(undefined))))).subscribe(checks => {
       if (this.readinessAttempt !== attempt) return;

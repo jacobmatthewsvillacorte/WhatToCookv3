@@ -8,11 +8,11 @@ use Illuminate\Database\Eloquent\Model;
 class MealPlan extends Model
 {
     protected $appends = ['meal_name', 'main_dish'];
-    protected $fillable = ['user_id', 'family_id', 'meal_plan_batch_id', 'recipe_id', 'planned_date', 'meal_type', 'status', 'servings', 'serving_equivalents', 'diner_profile_ids', 'child_meal_plan', 'selection_reason', 'carb_choice', 'include_carb', 'carb_side', 'secondary_dish', 'estimated_carbs', 'diabetic_friendly_note', 'completed_at', 'completion_method', 'consumed_items'];
+    protected $fillable = ['user_id', 'family_id', 'meal_plan_batch_id', 'recipe_id', 'planned_date', 'meal_type', 'status', 'servings', 'serving_equivalents', 'diner_profile_ids', 'child_meal_plan', 'selection_reason', 'carb_choice', 'include_carb', 'carb_side', 'secondary_dish', 'estimated_carbs', 'diabetic_friendly_note', 'completed_at', 'completion_method', 'consumed_items', 'dish_order', 'portion_share', 'portion_custom'];
 
     protected function casts(): array
     {
-        return ['planned_date' => 'date', 'servings' => 'integer', 'serving_equivalents' => 'decimal:2', 'diner_profile_ids' => 'array', 'child_meal_plan' => 'array', 'selection_reason' => 'array', 'include_carb' => 'boolean', 'carb_side' => 'array', 'secondary_dish' => 'array', 'completed_at' => 'datetime', 'consumed_items' => 'array'];
+        return ['planned_date' => 'date', 'servings' => 'integer', 'serving_equivalents' => 'decimal:2', 'diner_profile_ids' => 'array', 'child_meal_plan' => 'array', 'selection_reason' => 'array', 'include_carb' => 'boolean', 'carb_side' => 'array', 'secondary_dish' => 'array', 'completed_at' => 'datetime', 'consumed_items' => 'array', 'dish_order' => 'integer', 'portion_share' => 'decimal:2', 'portion_custom' => 'boolean'];
     }
 
     public function getMealNameAttribute(): ?string
@@ -40,6 +40,11 @@ class MealPlan extends Model
 
     public function getSecondaryDishAttribute($value): ?array
     {
+        // `false` is stored on purpose for a dish that must NOT get an automatic side (an extra dish, or any dish of a
+        // meal with several dishes). A plain null still means "an older plan: work one out" for a household plan.
+        if ($value === false || $value === 'false') {
+            return null;
+        }
         if ($value) {
             return is_array($value) ? $value : json_decode($value, true);
         }

@@ -66,6 +66,16 @@
         <ion-item><ion-select label="Cooking-time budget" labelPlacement="stacked" [(ngModel)]="cookingTimeBudget"><ion-select-option value="15">15 minutes</ion-select-option><ion-select-option value="30">30 minutes</ion-select-option><ion-select-option value="45">45 minutes</ion-select-option><ion-select-option value="60">60 minutes</ion-select-option><ion-select-option value="90+">90+ minutes</ion-select-option></ion-select></ion-item>
         <ion-item><ion-select label="Time limit" labelPlacement="stacked" [(ngModel)]="timePreference"><ion-select-option value="strict">Strict — exclude meals over budget</ion-select-option><ion-select-option value="flexible">Flexible — prefer the budget</ion-select-option></ion-select></ion-item>
         <ion-item><ion-select label="Leftovers / meal pattern" labelPlacement="stacked" [(ngModel)]="leftoverStrategy"><ion-select-option value="avoid_leftovers">Different meals where possible</ion-select-option><ion-select-option value="reuse_ulam">Reuse one ulam across requested meals</ion-select-option><ion-select-option value="main_with_rice_side">Main dish with rice or side</ion-select-option></ion-select></ion-item>
+        <ion-item>
+          <ion-select label="Dishes per meal" labelPlacement="stacked" [(ngModel)]="dishesPerMeal" aria-describedby="dishes-help">
+            <ion-select-option value="auto">Auto (recommended)</ion-select-option>
+            <ion-select-option value="1">1 dish</ion-select-option>
+            <ion-select-option value="2">2 dishes</ion-select-option>
+            <ion-select-option value="3">3 dishes</ion-select-option>
+            <ion-select-option value="4">4 dishes</ion-select-option>
+          </ion-select>
+        </ion-item>
+        <ion-item lines="none"><ion-note id="dishes-help" color="medium">{{ dishesHelp }}</ion-note></ion-item>
         <ion-item><ion-note color="medium">Plans use the Filipino recipe catalogue and rank safely first, then nutrition, pantry and expiry use, time, preferences, variety, and waste reduction.</ion-note></ion-item>
       </ion-list>
 

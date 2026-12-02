@@ -39,14 +39,15 @@
       <p class="wtc-notice wtc-notice--warning" *ngIf="household && !diners.length">Add diner profiles in Family before scheduling shared meals.</p>
 
       <section id="selected-day-agenda" class="agenda" *ngIf="selectedDay && !showAllPlannedDays" role="tabpanel" aria-label="Selected day agenda">
-        <header><div><h2>{{ selectedDayLabel(selectedDay) }}</h2></div><ion-badge *ngIf="selectedDayPlans.length" color="success">{{ selectedDayPlans.length }} planned</ion-badge></header>
+        <header><div><h2>{{ selectedDayLabel(selectedDay) }}</h2></div><ion-badge *ngIf="plannedCount(selectedDay)" color="success">{{ plannedCount(selectedDay) }} planned</ion-badge></header>
         <div class="slot" *ngFor="let type of mealTypes">
             <span class="meal-type">{{ type }}</span>
-            <ng-container *ngIf="planFor(selectedDay, type) as plan; else addMeal">
+            <ng-container *ngIf="plansFor(selectedDay, type) as dishes"><ng-container *ngIf="dishes.length; else addMeal">
+            <div class="dish" *ngFor="let plan of dishes">
               <button type="button" class="planned" (click)="openSlot(selectedDay, type, plan)">
-                <strong>{{ recipeName(plan) }}</strong>
+                <strong><span *ngIf="dishes.length > 1" class="dish-number">Dish {{ plan.dish_order || 1 }}: </span>{{ recipeName(plan) }}</strong>
                 <small *ngIf="plan.secondary_dish">With {{ plan.secondary_dish.name }}</small>
-                <small>{{ servingsFor(plan) }} servings · {{ dinersFor(plan) }} · {{ plan.include_carb === false ? 'No carb side' : 'With ' + carbLabel(plan.carb_choice) }}</small>
+                <small>{{ cookLabel(plan, dishes.length) }} · {{ dinersFor(plan) }}<ng-container *ngIf="(plan.dish_order || 1) === 1"> · {{ plan.include_carb === false ? 'No carb side' : 'With ' + carbLabel(plan.carb_choice) }}</ng-container></small>
                 <span class="readiness" [class]="'readiness readiness--' + readiness(plan)"><ion-icon [name]="readiness(plan) === 'ready' ? 'checkmark-circle' : readiness(plan) === 'attention' ? 'cart-outline' : readiness(plan) === 'cooked' ? 'checkmark-done-outline' : 'help-circle-outline'"></ion-icon>{{ readinessLabel(plan) }}</span>
               </button>
               <ion-button size="small" fill="clear" (click)="openMealDetails(plan)">
@@ -56,7 +57,10 @@
                 <ion-icon name="trash-outline" slot="start"></ion-icon> Delete
               </ion-button>
               <small class="cooked" *ngIf="isCooked(plan)">Cooked</small>
-            </ng-container>
+            </div>
+            <p class="slot-balance" [ngClass]="'slot-balance--' + dishes[0].slot_balance?.status" *ngIf="dishes[0].slot_balance as balance"><ion-icon [name]="balance.status === 'ok' ? 'checkmark-circle-outline' : 'information-circle-outline'" aria-hidden="true"></ion-icon> {{ balance.message }}</p>
+            <button type="button" class="add add--another" *ngIf="dishes.length < maxDishes" [disabled]="household && !diners.length" (click)="openSlot(selectedDay, type)" [attr.aria-label]="'Add another dish to ' + type"><ion-icon name="add-outline"></ion-icon> Add another dish</button>
+            </ng-container></ng-container>
             <ng-template #addMeal>
               <button type="button" class="add" [disabled]="household && !diners.length" (click)="openSlot(selectedDay, type)">
                 <ion-icon name="add-outline"></ion-icon> Add meal
@@ -89,7 +93,7 @@
   <ng-template>
     <ion-header>
       <ion-toolbar>
-        <ion-title id="meal-editor-title">{{ draft?.planId ? 'Edit' : 'Plan' }} {{ draft?.mealType }}</ion-title>
+        <ion-title id="meal-editor-title">{{ draft?.planId ? 'Edit' : (draftIsExtra ? 'Add a dish to' : 'Plan') }} {{ draft?.mealType }}</ion-title>
         <ion-buttons slot="end"><ion-button (click)="closeEditor()">Close</ion-button></ion-buttons>
       </ion-toolbar>
     </ion-header>
@@ -113,8 +117,9 @@
           </ion-select>
         </ion-item>
         <ion-item><ion-input label="Servings" labelPlacement="stacked" type="number" min="1" [(ngModel)]="draft.servings"></ion-input></ion-item>
-        <ion-item><ion-select label="Optional carbohydrate side" labelPlacement="stacked" [(ngModel)]="draft.carbChoice" [disabled]="!draft.includeCarb"><ion-select-option *ngFor="let option of carbChoices" [value]="option.value">{{ option.label }}</ion-select-option></ion-select></ion-item>
-        <ion-item><ion-checkbox slot="start" [(ngModel)]="draft.includeCarb" aria-label="Include carbohydrate side"></ion-checkbox><ion-label>Include carbohydrate side</ion-label></ion-item>
+        <ng-container *ngIf="!draftIsExtra"><ion-item><ion-select label="Optional carbohydrate side" labelPlacement="stacked" [(ngModel)]="draft.carbChoice" [disabled]="!draft.includeCarb"><ion-select-option *ngFor="let option of carbChoices" [value]="option.value">{{ option.label }}</ion-select-option></ion-select></ion-item>
+        <ion-item><ion-checkbox slot="start" [(ngModel)]="draft.includeCarb" aria-label="Include carbohydrate side"></ion-checkbox><ion-label>Include carbohydrate side</ion-label></ion-item></ng-container>
+        <ion-item *ngIf="draftIsExtra" lines="none"><ion-note color="medium">Rice and the side dish stay with the main dish. This dish shares the meal with it.</ion-note></ion-item>
       </ion-list>
       <ng-container *ngIf="household">
         <h2>Who is eating?</h2>

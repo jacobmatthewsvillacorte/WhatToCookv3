@@ -133,3 +133,46 @@ function personalContext(): HouseholdContextState {
 function meal(id: number, plannedDate: string, mealType: string): MealPlan {
   return { id, recipe_id: id, planned_date: plannedDate, meal_type: mealType, servings: 1 };
 }
+
+describe("MealPlanPage several dishes in one meal", () => {
+  let component: MealPlanPage;
+  const dish = (id: number, order: number, extra: Partial<MealPlan> = {}): MealPlan => ({ id, recipe_id: id, planned_date: "2099-08-03", meal_type: "dinner", servings: 4, dish_order: order, ...extra } as MealPlan);
+
+  beforeEach(() => {
+    component = new MealPlanPage({} as never, {} as never, { user: { id: 1 } } as never, {} as never, { queryParamMap: of(convertToParamMap({})) } as never, {} as never);
+  });
+
+  it("lists a meal's dishes main first, counts a meal once, and counts every dish for the day", () => {
+    const day = new Date("2099-08-03T12:00:00");
+    component.plans = [dish(3, 3), dish(1, 1), dish(2, 2), dish(9, 1, { meal_type: "lunch" })];
+
+    expect(component.plansFor(day, "Dinner").map(plan => plan.id)).toEqual([1, 2, 3]);
+    expect(component.planFor(day, "Dinner")?.id).toBe(1);
+    expect(component.plannedCount(day)).toBe(2);                              // dinner and lunch, not 4
+    expect(component.plansForDay(day).length).toBe(4);
+  });
+
+  it("says how much to cook when a meal has several dishes", () => {
+    expect(component.cookLabel(dish(1, 1, { cook_servings: 2.6 }), 2)).toBe("Cook about 2.6 servings (4 people)");
+    expect(component.cookLabel(dish(1, 1, { cook_servings: 1 }), 3)).toBe("Cook about 1 serving (4 people)");
+    expect(component.cookLabel(dish(1, 1, { cook_servings: 4 }), 1)).toBe("4 servings");           // single dish: as before
+    expect(component.cookLabel(dish(1, 1, { cook_servings: 6, portion_share: 1.5 }), 1)).toBe("Cook about 6 servings (4 people)");   // a hand-set amount is always shown
+    expect(component.cookLabel(dish(1, 1, { servings: 1 }), 1)).toBe("1 serving");
+  });
+
+  it("does not offer rice or the side dish when adding another dish, nor when editing a dish after the first", () => {
+    component.plans = [dish(1, 1), dish(2, 2)];
+    component.draft = { date: "2099-08-03", mealType: "Dinner", recipeId: null, servings: 4, dinerIds: [], carbChoice: "white_rice", includeCarb: true } as never;
+    expect(component.draftIsExtra).toBeTrue();                                 // a new dish in an occupied slot
+
+    (component.draft as never as { planId: number }).planId = 2;
+    expect(component.draftIsExtra).toBeTrue();                                 // editing dish 2
+
+    (component.draft as never as { planId: number }).planId = 1;
+    expect(component.draftIsExtra).toBeFalse();                                // editing the main dish
+
+    component.plans = [];
+    (component.draft as never as { planId?: number }).planId = undefined;
+    expect(component.draftIsExtra).toBeFalse();                                // an empty slot gets a normal first dish
+  });
+});

@@ -87,6 +87,21 @@ export class PlanReviewPage {
     this.load();
   }
 
+  /** True when the dish being edited is not the main dish: rice and the side stay with the main dish. */
+  get editorIsExtra(): boolean {
+    const meal = this.meals.find(item => item.id === this.editor?.id);
+    return !!meal && (meal.dish_order || 1) > 1;
+  }
+
+  /** "4 servings", or "Cook about 2.3 servings (4.5 portions)" when the meal has several dishes sharing the people's portions. */
+  cookLabel(meal: MealPlan): string {
+    const people = Number(meal.serving_equivalents ?? meal.servings);
+    const share = meal.portion_share === null || meal.portion_share === undefined ? 1 : Number(meal.portion_share);
+    if (meal.portion_share === null || meal.portion_share === undefined) return `${meal.servings} serving${meal.servings === 1 ? '' : 's'}`;
+    const amount = Math.round(people * share * 10) / 10;
+    return `Cook about ${amount} serving${amount === 1 ? '' : 's'} (for ${meal.servings})`;
+  }
+
   get meals(): MealPlan[] {
     return this.response?.meal_plans || [];
   }

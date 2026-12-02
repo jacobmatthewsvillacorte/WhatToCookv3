@@ -61,6 +61,16 @@ class LowSugarMealPolicy
             ->contains(fn ($name) => $this->isSugaryText((string) $name));
     }
 
+    public function hasProtein(Recipe $recipe): bool
+    {
+        return $recipe->ingredients->pluck('name')->contains(fn ($name) => preg_match(self::PROTEIN_PATTERN, strtolower((string) $name)));
+    }
+
+    public function hasVegetable(Recipe $recipe): bool
+    {
+        return $recipe->ingredients->pluck('name')->contains(fn ($name) => preg_match(self::VEGETABLE_PATTERN, strtolower((string) $name)));
+    }
+
     /** A balanced plate for a low-sugar diner: protein + vegetables, without a staple carb in the dish itself. */
     public function hasProteinAndVegetables(Recipe $recipe): bool
     {

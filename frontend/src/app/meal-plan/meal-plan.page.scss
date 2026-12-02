@@ -110,3 +110,11 @@
   cursor: pointer;
   &:focus-visible { outline: none; box-shadow: var(--wtc-focus-ring); border-radius: var(--wtc-radius-sm); }
 }
+
+/* Several dishes in one meal */
+.dish + .dish { margin-top: var(--wtc-space-3); }
+.dish-number { font-weight: 700; }
+.slot-balance { display: flex; align-items: center; gap: var(--wtc-space-1); margin: var(--wtc-space-2) 0 0; font-size: var(--wtc-font-size-xs); font-weight: 600; color: var(--wtc-color-text-muted); }
+.slot-balance--ok { color: var(--wtc-color-success); }
+.slot-balance--light, .slot-balance--many, .slot-balance--custom { color: var(--wtc-color-warning); }
+.add--another { margin-top: var(--wtc-space-2); }

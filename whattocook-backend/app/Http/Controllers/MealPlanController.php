@@ -99,13 +99,15 @@ class MealPlanController extends Controller
             ->when(array_key_exists('family_id', $filters), fn ($query) => $filters['family_id'] === null ? $query->whereNull('family_id') : $query->where('family_id', $filters['family_id']))
             ->when($filters['start_date'] ?? null, fn ($query, $date) => $query->whereDate('planned_date', '>=', $date))
             ->when($filters['end_date'] ?? null, fn ($query, $date) => $query->whereDate('planned_date', '<=', $date))
-            ->with('recipe.ingredients')->orderBy('planned_date')->orderBy('meal_type')->get();
+            ->with('recipe.ingredients')->orderBy('planned_date')->orderBy('meal_type')->orderBy('dish_order')->get();
 
         $pantryByFamily = collect($plans->pluck('family_id')->filter()->unique()->all())
             ->mapWithKeys(fn ($familyId) => [$familyId => PantryItem::where('family_id', $familyId)->whereIn('freshness_status', ['fresh', 'review'])->get()]);
         $personalPantry = PantryItem::where('user_id', $request->user()->id)->whereNull('family_id')->whereIn('freshness_status', ['fresh', 'review'])->get();
 
-        $payload = $plans->map(function (MealPlan $plan) use ($request, $matcher, $pantryByFamily, $personalPantry) {
+        $structure = app(\App\Services\MealStructurePlanner::class);
+        $bySlot = $plans->groupBy(fn (MealPlan $plan) => ($plan->family_id ?? 'u'.$plan->user_id).'|'.$plan->planned_date->toDateString().'|'.$plan->meal_type);
+        $payload = $plans->map(function (MealPlan $plan) use ($request, $matcher, $pantryByFamily, $personalPantry, $structure, $bySlot) {
             if ($plan->completed_at) {
                 $readiness = 'cooked';
                 $canCook = false;
@@ -117,9 +119,14 @@ class MealPlanController extends Controller
                 $readiness = $canCook ? 'ready' : 'attention';
             }
 
+            $slotKey = ($plan->family_id ?? 'u'.$plan->user_id).'|'.$plan->planned_date->toDateString().'|'.$plan->meal_type;
+
             return $plan->toArray() + [
                 'readiness_status' => $readiness,
                 'can_cook_from_pantry' => $canCook,
+                // How much of this dish to cook (the people's portions x this dish's share), and a plain verdict on the whole slot.
+                'cook_servings' => round($this->servingEquivalent($plan), 1),
+                'slot_balance' => $structure->balance($this->peopleEquivalent($plan), $bySlot[$slotKey]),
             ];
         });
 
@@ -128,10 +135,40 @@ class MealPlanController extends Controller
 
     public function store(Request $request)
     {
+        // Another dish in a household meal that already has one is eaten by the SAME people, so it takes the main
+        // dish's diners (and is safety-checked against all of them), not whatever the request says.
+        $slotDate = $request->input('planned_date');
+        $slotType = $request->input('meal_type');
+        $slotFamily = $request->filled('family_id') ? (int) $request->input('family_id') : null;
+        if ($slotFamily && is_string($slotDate) && preg_match('/^\d{4}-\d{2}-\d{2}/', $slotDate) && is_string($slotType)) {
+            $main = $this->slotPlans($request, $slotFamily, substr($slotDate, 0, 10), $slotType)->first();
+            if ($main) {
+                $request->merge(['diner_profile_ids' => $main->diner_profile_ids ?? [], 'servings' => $request->input('servings', $main->servings)]);
+            }
+        }
         $data = $this->data($request);
         $this->assertNoPersonalDinerConflict($data['family_id'] ?? null, $data['diner_profile_ids'] ?? [], $data['planned_date'], $data['meal_type']);
 
-        return response()->json(MealPlan::create($data + ['user_id' => $request->user()->id]), 201);
+        // The count check and the insert happen together under a lock, so two quick taps cannot make a 5th dish.
+        $plan = DB::transaction(function () use ($request, $data) {
+            // A slot that already has a dish gets another one (up to the limit); rice and the automatic side stay with the main dish.
+            $existingDishes = app(\App\Services\MealStructurePlanner::class)->slotPlans($request->user()->id, $data['family_id'] ?? null, $data['planned_date'], $data['meal_type'], lock: true);
+            if ($existingDishes->isNotEmpty()) {
+                $max = (int) config('meal_portions.max_dishes', 4);
+                abort_if($existingDishes->count() >= $max, 422, "A meal can have at most {$max} dishes. Remove one before adding another.");
+                $main = $existingDishes->first();
+                $data = array_merge($data, [
+                    'dish_order' => (int) $existingDishes->max('dish_order') + 1, 'include_carb' => false, 'carb_side' => null, 'secondary_dish' => ($data['family_id'] ?? null) ? false : null,
+                    'serving_equivalents' => $main->serving_equivalents, 'child_meal_plan' => $main->child_meal_plan,
+                ]);
+            }
+            $plan = MealPlan::create($data + ['user_id' => $request->user()->id]);
+            $this->rebalanceSlot($request, $plan->family_id, $plan->planned_date->toDateString(), $plan->meal_type);
+
+            return $plan;
+        });
+
+        return response()->json($plan->fresh(), 201);
     }
 
     public function update(Request $request, MealPlan $mealPlan)
@@ -148,9 +185,16 @@ class MealPlanController extends Controller
             $data['meal_type'] ?? $mealPlan->meal_type,
             $mealPlan->id,
         );
+        $before = [$mealPlan->family_id, $mealPlan->planned_date->toDateString(), $mealPlan->meal_type];
+        $data = $this->placeInNewSlot($request, $mealPlan, $data);
         $mealPlan->update($data);
+        $mealPlan->refresh();
+        $this->rebalanceSlot($request, $mealPlan->family_id, $mealPlan->planned_date->toDateString(), $mealPlan->meal_type);
+        if ($before !== [$mealPlan->family_id, $mealPlan->planned_date->toDateString(), $mealPlan->meal_type]) {
+            $this->rebalanceSlot($request, ...$before); // the dish left its old slot
+        }
 
-        return response()->json($mealPlan);
+        return response()->json($mealPlan->fresh());
     }
 
     public function destroy(Request $request, MealPlan $mealPlan)
@@ -158,9 +202,68 @@ class MealPlanController extends Controller
         $this->owns($request, $mealPlan);
         $this->assertCanChangeDraft($request, $mealPlan);
         abort_if($mealPlan->completed_at, 422, 'A cooked meal cannot be removed because it is part of meal history.');
+        $slot = [$mealPlan->family_id, $mealPlan->planned_date->toDateString(), $mealPlan->meal_type];
+        $wasMain = (int) $mealPlan->dish_order === 1;
+        $carb = $mealPlan->only(['include_carb', 'carb_choice', 'carb_side', 'secondary_dish', 'estimated_carbs', 'diabetic_friendly_note']);
         $mealPlan->delete();
+        $this->rebalanceSlot($request, ...$slot); // renumbers the remaining dishes and rescales the amounts
+        // Rice and the side dish belong to the main dish: when it goes, the next dish takes them over.
+        if ($wasMain && ($carb['include_carb'] || $carb['carb_side'])) {
+            $newMain = $this->slotPlans($request, $slot[0], $slot[1], $slot[2])->first();
+            if ($newMain && ! $newMain->include_carb && $newMain->carb_side === null) {
+                $newMain->forceFill($carb)->save();
+            }
+        }
 
         return response()->noContent();
+    }
+
+    /**
+     * When a dish is moved to another day or meal: it may not push that meal past the limit, and it becomes an extra
+     * dish (no rice, no automatic side, the same diners as the dish already there) or, in an empty meal, the main dish.
+     */
+    private function placeInNewSlot(Request $request, MealPlan $plan, array $data): array
+    {
+        $date = $data['planned_date'] ?? $plan->planned_date->toDateString();
+        $type = $data['meal_type'] ?? $plan->meal_type;
+        if ($date === $plan->planned_date->toDateString() && $type === $plan->meal_type) {
+            return $data;
+        }
+        $others = $this->slotPlans($request, $plan->family_id, substr($date, 0, 10), $type)->reject(fn (MealPlan $other) => $other->id === $plan->id)->values();
+        if ($others->isEmpty()) {
+            // First dish of an empty meal: it is the main dish, so it gets rice back if it had none as an extra.
+            return $data + ['dish_order' => 1] + ((int) $plan->dish_order > 1 ? ['include_carb' => true] : []);
+        }
+        $max = (int) config('meal_portions.max_dishes', 4);
+        abort_if($others->count() >= $max, 422, "That meal already has {$max} dishes. Remove one first.");
+        $main = $others->first();
+        if ($plan->family_id) {
+            // It is now eaten by the diners of the dish already there: it must be safe for all of them.
+            $recipeId = $data['recipe_id'] ?? $plan->recipe_id;
+            $dinerIds = $main->diner_profile_ids ?? [];
+            if (! $this->safeRecipesFor($request, $plan->family_id, $dinerIds, Carbon::parse($date))->contains('id', $recipeId)
+                && ! $this->conflictIsOnlyLowSugar($request, $plan->family_id, $dinerIds, Carbon::parse($date), $recipeId, $plan)) {
+                throw ValidationException::withMessages(['recipe_id' => [$this->conflictMessage($request, $plan->family_id, $dinerIds, Carbon::parse($date), $recipeId)]]);
+            }
+            $data['diner_profile_ids'] = $dinerIds;
+        }
+
+        return array_merge($data, [
+            'dish_order' => (int) $others->max('dish_order') + 1, 'include_carb' => false, 'carb_side' => null, 'secondary_dish' => $plan->family_id ? false : null,
+            'serving_equivalents' => $main->serving_equivalents, 'child_meal_plan' => $main->child_meal_plan, 'servings' => $main->servings,
+        ]);
+    }
+
+    /** The dishes of one meal slot (scheduled and cooked ones; drafts belong to a batch under review), main dish first. */
+    private function slotPlans(Request $request, ?int $familyId, string $date, string $mealType)
+    {
+        return app(\App\Services\MealStructurePlanner::class)->slotPlans($request->user()->id, $familyId, $date, $mealType);
+    }
+
+    /** After a dish is added, removed, moved or edited: number the dishes 1..n and give each its share of the meal. */
+    private function rebalanceSlot(Request $request, ?int $familyId, string $date, string $mealType): void
+    {
+        app(\App\Services\MealStructurePlanner::class)->rebalanceSlot($request->user()->id, $familyId, $date, $mealType);
     }
 
     public function show(Request $request, MealPlan $mealPlan)
@@ -266,6 +369,9 @@ class MealPlanController extends Controller
                 'planned_date' => $mealPlan->planned_date->toDateString(),
                 'meal_type' => $mealPlan->meal_type,
                 'servings' => $mealPlan->servings,
+                'dish_order' => $mealPlan->dish_order,
+                'portion_share' => $mealPlan->portion_share,
+                'cook_servings' => round($this->servingEquivalent($mealPlan), 1),
                 'diner_profile_ids' => $mealPlan->diner_profile_ids ?? [],
                 'status' => $mealPlan->status,
                 'completion_method' => $mealPlan->completion_method,
@@ -375,7 +481,12 @@ class MealPlanController extends Controller
             'carb_side.per_member.*.optional' => 'required|boolean',
             'carb_side.per_member.*.diabetic_friendly' => 'required|boolean',
             'carb_side.per_member.*.included' => 'sometimes|boolean',
+            // The cook sets how much of the people's portions this dish is cooked for (null = back to the suggestion).
+            'portion_share' => 'sometimes|nullable|numeric|min:0.2|max:2',
         ]);
+        if (array_key_exists('portion_share', $data)) {
+            $data['portion_custom'] = $data['portion_share'] !== null;
+        }
         $familyId = $data['family_id'] ?? $existing?->family_id;
         $this->canUseFamily($request, $familyId);
         if (array_key_exists('diner_profile_ids', $data)) {

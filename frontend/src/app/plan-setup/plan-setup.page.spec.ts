@@ -169,8 +169,17 @@ describe('PlanSetupPage', () => {
     expect(payload.family_id).toBeUndefined();
     expect(payload.cooking_time_budget).toBe(component.cookingTimeBudget);
     expect(payload.leftover_strategy).toBe(component.leftoverStrategy);
+    expect(payload.dishes_per_meal).toBe('auto');                // the default: the server decides from the number of people
     expect(payload).not.toEqual(jasmine.objectContaining({ cuisine_preferences: jasmine.anything() }));
     expect(payload).not.toEqual(jasmine.objectContaining({ available_equipment: jasmine.anything() }));
+  });
+
+  it('explains the dishes-per-meal choice in plain words and sends what was chosen', () => {
+    expect(component.dishesHelp).toContain('Auto');
+    component.dishesPerMeal = '3';
+    expect(component.dishesHelp).toContain('3 dishes');
+    component.dishesPerMeal = '1';
+    expect(component.dishesHelp).toContain('One dish');
   });
 
   it('does not report household meals as clashes for a personal plan', () => {
