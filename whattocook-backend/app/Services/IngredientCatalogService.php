@@ -7,6 +7,9 @@ use Illuminate\Support\Str;
 
 class IngredientCatalogService
 {
+    /** Household and personal-care words (singular). A product name with one of these is never matched to a food. */
+    private const NOT_FOOD_WORDS = ['baby', 'lotion', 'shampoo', 'conditioner', 'soap', 'detergent', 'bleach', 'cleaner', 'tissue', 'diaper', 'wipe', 'toothpaste', 'perfume', 'cologne', 'deodorant', 'napkin', 'pet', 'dog', 'cat'];
+
     public function resolve(string $input): array
     {
         $input = trim(preg_replace('/\s+/', ' ', Str::lower($input)) ?? '');
@@ -36,6 +39,55 @@ class IngredientCatalogService
         }
 
         return ['status' => 'rejected', 'input' => $input, 'message' => "Removed '{$input}' — not recognised as a food ingredient."];
+    }
+
+    /**
+     * Receipt item names carry brands and sizes ("silver swan toyo 385ml", "eden cheese 165g"). When resolve() found
+     * nothing, look for a catalog name or alias as whole words inside the product name. The longest match wins
+     * ("tomato sauce" beats "tomato"). The result is only ever a suggestion the user confirms.
+     */
+    public function matchWithin(string $productName): ?array
+    {
+        $words = $this->words($productName);
+        if (array_intersect($words, self::NOT_FOOD_WORDS)) {
+            return null;
+        }
+        $haystack = ' '.implode(' ', $words).' ';
+
+        $best = null;
+        foreach (IngredientCatalog::where('is_approved', true)->get() as $item) {
+            foreach ([$item->canonical_name, ...($item->aliases ?? [])] as $term) {
+                $termWords = $this->words($term);
+                $phrase = implode(' ', $termWords);
+                if (strlen($phrase) < 3 || ! str_contains($haystack, ' '.$phrase.' ')) {
+                    continue;
+                }
+                $score = [count($termWords), strlen($phrase)];
+                if ($best === null || $score > $best['score']) {
+                    $best = ['score' => $score, 'item' => $item, 'term' => $term];
+                }
+            }
+        }
+
+        if ($best === null) {
+            return null;
+        }
+
+        return [
+            'status' => 'suggested',
+            'input' => trim($productName),
+            'suggestion' => $this->payload($best['item']),
+            'message' => "Looks like '{$best['item']->canonical_name}' (matched '{$best['term']}'). Confirm before adding it.",
+        ];
+    }
+
+    /** Lowercase singular words with sizes and numbers ("385ml", "1l", "130") removed. @return list<string> */
+    private function words(string $text): array
+    {
+        $text = preg_replace('/\w*\d\w*/u', ' ', Str::lower($text)) ?? '';
+        $words = preg_split('/[^a-z]+/', $text, -1, PREG_SPLIT_NO_EMPTY) ?: [];
+
+        return array_map(fn (string $word) => $this->singular($word), $words);
     }
 
     public function search(string $query, int $limit = 10): array

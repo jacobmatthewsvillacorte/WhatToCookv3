@@ -8,7 +8,9 @@ use Illuminate\Support\Str;
 
 class PantryInputService
 {
-    public function __construct(private IngredientCatalogService $catalog) {}
+    private const RECEIPT_ITEM_LIMIT = 60;
+
+    public function __construct(private IngredientCatalogService $catalog, private ReceiptTextParser $receipts) {}
     /** Build safe, editable pantry candidates. Nothing is persisted here. */
     public function fromBarcode(string $barcode): array
     {
@@ -44,7 +46,7 @@ class PantryInputService
             'message' => $source === 'receipt'
                 ? 'Receipt text was converted into editable pantry candidates. Verify each item before saving.'
                 : 'Voice input was converted into editable pantry details. Please verify it before saving.',
-            ...$this->groupCandidates($this->parseText($text)),
+            ...$this->groupCandidates($this->parseText($text, $source)),
         ];
     }
 
@@ -58,12 +60,24 @@ class PantryInputService
             'message' => $text !== ''
                 ? 'Receipt text was converted into editable candidates. Verify each item before saving.'
                 : 'Receipt uploaded. OCR is not configured yet, so enter or paste the receipt text to create candidates.',
-            ...$this->groupCandidates($text !== '' ? $this->parseText($text) : []),
+            ...$this->groupCandidates($text !== '' ? $this->parseText($text, 'receipt') : []),
         ];
     }
 
-    private function parseText(string $text): array
+    /** A printed receipt (prices on the lines) has its own parser; spoken or typed lists keep the older one below. */
+    private function parseReceipt(string $text): array
     {
+        $rows = array_slice($this->receipts->parse($text), 0, self::RECEIPT_ITEM_LIMIT);
+
+        return array_map(fn (array $row) => $this->candidate($row['name'], $row['quantity_text'], matchInsideName: true), $rows);
+    }
+
+    private function parseText(string $text, string $source = 'voice'): array
+    {
+        if ($source === 'receipt' && $this->receipts->isPricedReceipt($text)) {
+            return $this->parseReceipt($text);
+        }
+
         $text = strtolower(trim($text));
         $text = preg_replace('/\b(i have|add|please add|we bought)\b/', '', $text) ?? $text;
         $numberWords = ['one' => '1', 'two' => '2', 'three' => '3', 'four' => '4', 'five' => '5', 'six' => '6', 'seven' => '7', 'eight' => '8', 'nine' => '9', 'ten' => '10'];
@@ -103,7 +117,7 @@ class PantryInputService
         return array_slice($candidates, 0, 30);
     }
 
-    private function candidate(string $name, ?string $quantityText): array
+    private function candidate(string $name, ?string $quantityText, bool $matchInsideName = false): array
     {
         preg_match('/^(\d+(?:\.\d+)?)\s*(.*)$/', trim((string) $quantityText), $amount);
         $candidate = [
@@ -113,7 +127,14 @@ class PantryInputService
             'purchase_source' => 'unknown',
             'storage_type' => 'unknown',
         ];
-        return [...$candidate, ...$this->catalog->resolve($name)];
+        $resolved = $this->catalog->resolve($name);
+        if ($matchInsideName && $resolved['status'] === 'rejected') {
+            $resolved = $this->catalog->matchWithin($name) ?? $resolved;
+        }
+        // How sure the match is: an exact catalog name is high; an alias, plural or name found inside a product is medium.
+        $confidence = ['accepted' => 'high', 'suggested' => 'medium', 'rejected' => 'none'][$resolved['status']];
+
+        return [...$candidate, ...$resolved, 'match_confidence' => $confidence];
     }
 
     private function groupCandidates(array $candidates): array
