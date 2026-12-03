@@ -19,7 +19,9 @@ export class ShoppingListPage {
   markingAll = false;
   deletingBought = false;
   confirmDeleteBought = false;
+  deletingAll = false;
   confirmMarkAll = false;
+  confirmDeleteAll = false;
   purchaseItem?: ShoppingListItem;
   purchase: ConfirmedPurchase = this.emptyPurchase();
   confirmingPurchase = false;
@@ -32,6 +34,10 @@ export class ShoppingListPage {
   readonly deleteBoughtAlertButtons = [
     { text: 'Cancel', role: 'cancel' },
     { text: 'Delete bought items', role: 'destructive', handler: () => this.deleteBoughtItems() },
+  ];
+  readonly deleteAllAlertButtons = [
+    { text: 'Cancel', role: 'cancel' },
+    { text: 'Delete items', role: 'destructive', handler: () => this.deleteAllItems() },
   ];
 
   constructor(private api: ApiService, private auth: AuthService, private context: HouseholdContextService, private exports: ExportService) {}
@@ -81,7 +87,12 @@ export class ShoppingListPage {
   add(): void {
     if (!this.name.trim()) return;
     this.api.addShoppingItem({ ingredient_name: this.name.trim(), quantity: this.quantity || null, unit: this.unit || null, is_purchased: false, family_id: this.household?.id || null }).subscribe({
-      next: () => { this.name = this.quantity = this.unit = ''; this.load(); },
+      next: item => {
+        this.name = this.quantity = this.unit = '';
+        const existingIndex = this.items.findIndex(current => current.id === item.id);
+        if (existingIndex >= 0) this.items = this.items.map((current, index) => index === existingIndex ? item : current);
+        else this.items = [...this.items, item];
+      },
       error: () => this.message = 'Could not add the item.',
     });
   }
@@ -111,7 +122,14 @@ export class ShoppingListPage {
         this.purchaseItem = undefined;
         this.confirmingPurchase = false;
       },
-      error: error => { this.confirmingPurchase = false; this.message = error?.error?.message || 'Could not confirm this purchase.'; },
+      error: error => {
+        this.confirmingPurchase = false;
+        const validationErrors: Record<string, string[]> | undefined = error?.error?.errors;
+        const validationMessage = validationErrors
+          ? Object.keys(validationErrors).map(key => validationErrors[key][0]).find(message => !!message)
+          : undefined;
+        this.message = validationMessage || error?.error?.message || 'Could not confirm this purchase.';
+      },
     });
   }
 
@@ -141,6 +159,24 @@ export class ShoppingListPage {
       error: error => {
         this.deletingBought = false;
         this.message = error?.error?.message || 'Could not delete bought items. Please try again.';
+      },
+    });
+  }
+
+  deleteAllItems(): void {
+    this.confirmDeleteAll = false;
+    if (!this.items.length || this.deletingAll) return;
+    this.deletingAll = true;
+    this.api.clearShoppingList(this.household?.id).subscribe({
+      next: result => {
+        this.items = [];
+        this.purchaseItem = undefined;
+        this.message = result.message;
+        this.deletingAll = false;
+      },
+      error: error => {
+        this.message = error?.error?.message || 'Could not delete shopping list items.';
+        this.deletingAll = false;
       },
     });
   }

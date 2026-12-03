@@ -19,9 +19,13 @@ class Recipe extends Model
             return null;
         }
 
+        if (filter_var($this->image, FILTER_VALIDATE_URL)) {
+            return $this->image;
+        }
+
         return Str::startsWith($this->image, 'recipes/')
             ? url('/storage/'.$this->image)
-            : null;
+            : asset('storage/'.ltrim($this->image, '/'));
     }
 
     public function ingredients()

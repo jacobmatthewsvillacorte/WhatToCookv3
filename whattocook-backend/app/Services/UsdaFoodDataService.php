@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\NutritionFood;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 
@@ -39,9 +40,13 @@ class UsdaFoodDataService
 
     public function normalizedSearch(string $query, int $pageSize = 10): array
     {
-        $data = $this->search($query, $pageSize);
+        $key = 'usda_search:'.sha1(Str::lower(trim($query)).':'.$pageSize);
 
-        return $this->normalizedFoods($data);
+        return Cache::remember($key, now()->addMinutes(30), function () use ($query, $pageSize) {
+            $data = $this->search($query, $pageSize);
+
+            return $this->normalizedFoods($data);
+        });
     }
 
     public function normalizedFoods(array $data): array
@@ -51,6 +56,8 @@ class UsdaFoodDataService
             'description' => $food['description'] ?? null,
             'data_type' => $food['dataType'] ?? null,
             'brand_owner' => $food['brandOwner'] ?? null,
+            'serving_size' => isset($food['servingSize']) && is_numeric($food['servingSize']) ? (float) $food['servingSize'] : null,
+            'serving_size_unit' => $food['servingSizeUnit'] ?? null,
             'nutrients_per_100g' => $this->normalizeNutrients($food['foodNutrients'] ?? []),
         ])->values()->all();
     }
@@ -64,7 +71,7 @@ class UsdaFoodDataService
             $id = $item['nutrient']['id'] ?? $item['nutrientId'] ?? null;
             $value = $item['amount'] ?? $item['value'] ?? 0;
             $key = match (true) {
-                $id === 1008 || str_contains($name, 'energy') => 'calories',
+                $id === 1008 || ($id !== 1062 && str_contains($name, 'energy') && ! str_contains($name, 'kj') && ! str_contains($name, 'kilojoule')) => 'calories',
                 $id === 1003 || $name === 'protein' => 'protein',
                 $id === 1005 || str_contains($name, 'carbohydrate') => 'carbs',
                 $id === 1004 || str_contains($name, 'total lipid') => 'fat',

@@ -155,7 +155,7 @@ export class MealPlanPage implements OnDestroy {
   openGeneration(): void { this.router.navigate(['/plan-setup']); }
   openMealDetails(plan: MealPlan): void { this.router.navigate(['/meal-details', plan.id]); }
   openShoppingList(): void { this.router.navigate(['/shopping-list']); }
-  readiness(plan: MealPlan): 'ready' | 'attention' | 'unavailable' | 'cooked' { return this.isCooked(plan) ? 'cooked' : this.readinessByPlan.get(plan.id) || 'unavailable'; }
+  readiness(plan: MealPlan): 'ready' | 'attention' | 'unavailable' | 'cooked' { return this.isCooked(plan) ? 'cooked' : (plan.readiness_status || this.readinessByPlan.get(plan.id) || 'unavailable'); }
   readinessLabel(plan: MealPlan): string { return ({ ready: 'Pantry ready', attention: 'Needs groceries', cooked: 'Cooked', unavailable: 'Check pantry' })[this.readiness(plan)]; }
 
   save(): void {
@@ -190,6 +190,13 @@ export class MealPlanPage implements OnDestroy {
     this.preferredDate = undefined;
   }
   private loadReadiness(): void {
+    if (this.plans.some(plan => plan.readiness_status)) {
+      this.readinessByPlan.clear();
+      this.plans.forEach(plan => {
+        if (plan.readiness_status) this.readinessByPlan.set(plan.id, plan.readiness_status);
+      });
+      return;
+    }
     this.readinessSubscription?.unsubscribe();
     const attempt = ++this.readinessAttempt;
     this.readinessByPlan.clear();

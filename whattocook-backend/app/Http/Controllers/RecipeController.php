@@ -14,6 +14,8 @@ use App\Services\FoodSafetyTaxonomy;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
 
 class RecipeController extends Controller
 {
@@ -39,11 +41,15 @@ class RecipeController extends Controller
         $blockedIngredients = $familyId === null
             ? $this->profileBlockedIngredients(Profile::where('user_id', $request->user()->id)->first())
             : $this->familyBlockedIngredients($familyId);
-        $results = Recipe::with('ingredients')->get()
-            ->filter(fn (Recipe $recipe) => ! $this->foodSafety->recipeConflicts($recipe, $blockedIngredients))
-            ->map(fn (Recipe $recipe) => $matcher->match($recipe, $pantry))
-            ->sortByDesc('match_percentage')
-            ->values();
+        $signature = $this->recommendationCacheSignature($request, $familyId, $pantry);
+        $results = Cache::remember('recipe_recommendations:v2:'.$signature, now()->addSeconds(30), function () use ($matcher, $pantry, $blockedIngredients) {
+            return Recipe::with('ingredients')->get()
+                ->filter(fn (Recipe $recipe) => ! $this->foodSafety->recipeConflicts($recipe, $blockedIngredients))
+                ->map(fn (Recipe $recipe) => $this->cacheableMatch($recipe, $pantry, $matcher))
+                ->sortByDesc('match_percentage')
+                ->values()
+                ->all();
+        });
 
         return response()->json(['recommendations' => $results]);
     }
@@ -135,11 +141,54 @@ class RecipeController extends Controller
         // evaluates only shared household stock, while personal mode evaluates
         // only the signed-in user's personal stock.
         $pantry = $this->pantryForSearch($request, $familyId);
-        $results->setCollection($results->getCollection()
-            ->map(fn (Recipe $recipe) => $matcher->match($recipe, $pantry))
-            ->values());
+        $signature = $this->recipeSearchCacheSignature($request, $familyId, $pantry, $filters, $page);
+        $cards = Cache::remember('recipe_search:v2:'.$signature, now()->addSeconds(30), function () use ($results, $matcher, $pantry) {
+            return $results->getCollection()
+                ->map(fn (Recipe $recipe) => $this->cacheableMatch($recipe, $pantry, $matcher))
+                ->values()
+                ->all();
+        });
+        $results->setCollection(collect($cards));
 
         return response()->json($results);
+    }
+
+    private function cacheableMatch(Recipe $recipe, Collection $pantry, RecipeMatcher $matcher): array
+    {
+        $match = $matcher->match($recipe, $pantry);
+        $match['recipe'] = $match['recipe']->toArray();
+
+        foreach (['ingredients', 'available_ingredients', 'needs_review_ingredients', 'missing_ingredients'] as $key) {
+            $match[$key] = $match[$key]->values()->all();
+        }
+
+        return $match;
+    }
+
+    private function recommendationCacheSignature(Request $request, ?int $familyId, $pantry): string
+    {
+        $pantrySignature = $pantry->map(fn ($item) => implode(':', [$item->id, $item->name, $item->quantity_value, $item->unit, $item->freshness_status]))->sort()->implode('|');
+        $profiles = $familyId === null
+            ? Profile::where('user_id', $request->user()->id)->get()
+            : HouseholdProfile::where('family_id', $familyId)->get();
+        $profileSignature = $profiles->map(fn ($profile) => implode(':', [$profile->id, json_encode($profile->allergies), json_encode($profile->dietary_restrictions), json_encode($profile->likes), json_encode($profile->dislikes), $profile->updated_at]))->sort()->implode('|');
+        $recipeSignature = Recipe::max('updated_at').'|'.Recipe::count().'|'.PantryItem::max('updated_at');
+
+        return sha1($request->user()->id.'|'.$familyId.'|'.$pantrySignature.'|'.$profileSignature.'|'.$recipeSignature);
+    }
+
+    private function recipeSearchCacheSignature(Request $request, ?int $familyId, $pantry, array $filters, int $page): string
+    {
+        $profiles = $familyId === null
+            ? Profile::where('user_id', $request->user()->id)->get()
+            : HouseholdProfile::where('family_id', $familyId)->get();
+        $profileSignature = $profiles->map(fn ($profile) => implode(':', [$profile->id, json_encode($profile->allergies), json_encode($profile->dietary_restrictions), json_encode($profile->likes), json_encode($profile->dislikes), $profile->updated_at]))->sort()->implode('|');
+        return sha1(json_encode([$request->user()->id, $familyId, $filters, $page, $this->pantrySignature($pantry), $profileSignature, Recipe::max('updated_at'), Recipe::count(), PantryItem::max('updated_at')]));
+    }
+
+    private function pantrySignature($pantry): string
+    {
+        return $pantry->map(fn ($item) => implode(':', [$item->id, $item->name, $item->quantity_value, $item->unit, $item->freshness_status, $item->updated_at]))->sort()->implode('|');
     }
 
     private function canUseFamily(Request $request, ?int $familyId): void

@@ -4,6 +4,7 @@ import { ApiService, Family, PackageItem, Recommendation, RecipeIngredient } fro
 import { AuthService } from '../services/auth.service';
 import { HouseholdContextService } from '../services/household-context.service';
 import { AlertController } from '@ionic/angular';
+import { Subscription } from 'rxjs';
 
 @Component({ selector: 'app-recipes', templateUrl: 'recipes.page.html', styleUrls: ['recipes.page.scss'], standalone: false })
 export class RecipesPage implements OnDestroy {
@@ -30,10 +31,14 @@ export class RecipesPage implements OnDestroy {
   startingRecipeId?: number;
   private activeFamilyId?: number;
   private searchTimer?: ReturnType<typeof setTimeout>;
+  private searchSubscription?: Subscription;
 
   constructor(private api: ApiService, private householdContext: HouseholdContextService, private auth: AuthService, private router: Router, private alerts: AlertController) {}
   ionViewWillEnter(): void { this.loadRecipeDiscovery(); }
-  ngOnDestroy(): void { if (this.searchTimer) clearTimeout(this.searchTimer); }
+  ngOnDestroy(): void {
+    if (this.searchTimer) clearTimeout(this.searchTimer);
+    this.searchSubscription?.unsubscribe();
+  }
 
   get cookingScopeDescription(): string {
     return this.activeFamilyId ? `${this.householdName}'s shared pantry and household dietary safety rules are used.` : 'Only your personal pantry and your own dietary preferences are used.';
@@ -97,7 +102,7 @@ export class RecipesPage implements OnDestroy {
       error: () => this.message = 'Could not update favorites.',
     });
   }
-  recipeImage(recipe: Recommendation): string { return recipe.recipe.image_url || 'assets/shapes.svg'; }
+  recipeImage(recipe: Recommendation): string { return recipe.recipe.image_url || recipe.recipe.image || 'assets/shapes.svg'; }
   useFallbackImage(event: Event): void { (event.target as HTMLImageElement).src = 'assets/shapes.svg'; }
   openPackageConfirmation(ingredient: RecipeIngredient): void { const item = ingredient.package_items?.[0]; if (!item) return; this.confirmingIngredient = ingredient; this.confirmingPackage = item; this.packageAmount = undefined; this.packageUnit = ingredient.unit || 'g'; }
   closePackageConfirmation(): void { this.confirmingIngredient = undefined; this.confirmingPackage = undefined; }
@@ -113,7 +118,8 @@ export class RecipesPage implements OnDestroy {
   private loadRecipes(page = 1, append = false): void {
     if (!append) { this.loading = true; this.searchError = ''; }
     else this.loadingMore = true;
-    this.api.searchRecipes(this.searchTerm.trim(), this.activeFamilyId, { mealType: this.mealType, difficulty: this.difficulty, maxTime: this.maxTime, page }).subscribe({
+    this.searchSubscription?.unsubscribe();
+    this.searchSubscription = this.api.searchRecipes(this.searchTerm.trim(), this.activeFamilyId, { mealType: this.mealType, difficulty: this.difficulty, maxTime: this.maxTime, page }).subscribe({
       next: response => {
         this.recipes = append ? [...this.recipes, ...response.data] : response.data;
         this.currentPage = response.current_page;
