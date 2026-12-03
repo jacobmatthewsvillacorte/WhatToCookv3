@@ -134,6 +134,12 @@ export class MealPlanPage implements OnDestroy {
   }
   closeEditor(): void { this.draft = undefined; }
   onEditorDidDismiss(): void { this.closeEditor(); this.restoreModalFocus(); }
+  onRecipeChanged(): void {
+    if (!this.draft) return;
+    const currentPlan = this.draft.planId ? this.plans.find(plan => plan.id === this.draft?.planId) : undefined;
+    if (this.draft.recipeId !== currentPlan?.recipe_id) this.draft.secondaryDish = null;
+    else this.draft.secondaryDish = currentPlan?.secondary_dish;
+  }
   toggleDiner(id: number): void { if (!this.draft) return; this.draft.dinerIds = this.draft.dinerIds.includes(id) ? this.draft.dinerIds.filter(dinerId => dinerId !== id) : [...this.draft.dinerIds, id]; if (this.draft.dinerIds.length) this.draft.servings = Math.max(this.draft.servings, this.draft.dinerIds.length); }
   recipeName(plan: MealPlan): string { return plan.recipe?.name || this.recipes.find(item => item.recipe.id === plan.recipe_id)?.recipe.name || 'Selected recipe'; }
   carbLabel(choice?: CarbChoice): string { return this.carbChoices.find(option => option.value === choice)?.label || 'White rice'; }

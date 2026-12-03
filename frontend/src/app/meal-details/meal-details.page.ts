@@ -54,9 +54,23 @@ export class MealDetailsPage {
     return !!this.plan?.completed_at;
   }
 
+  recipeImage(): string {
+    return this.plan?.recipe?.image_url || this.plan?.recipe?.image || 'assets/shapes.svg';
+  }
+
+  useFallbackImage(event: Event): void {
+    (event.target as HTMLImageElement).src = 'assets/shapes.svg';
+  }
+
   get ingredientChecks(): MealPlanIngredientCheck[] {
     return [...(this.preflight?.ingredients || [])]
       .sort((left, right) => Number(left.sufficient) - Number(right.sufficient) || left.name.localeCompare(right.name));
+  }
+
+  get pantryReadinessMessage(): string {
+    const items = this.ingredientChecks.filter(item => item.status !== 'ready');
+    if (!items.length) return 'All required ingredients are ready in the pantry.';
+    return `Not ready: ${items.map(item => item.status === 'needs_review' ? `${item.name} needs review` : `${item.name} ${item.status === 'low_stock' ? `needs ${item.missing_quantity ?? 'more'}` : 'is missing'}`).join('; ')}.`;
   }
 
   get dinerNames(): string {
@@ -115,7 +129,12 @@ export class MealDetailsPage {
     this.api.mealPlanPreflight(this.plan.id).subscribe({
       next: preflight => {
         this.preflight = preflight;
-        this.plan = { ...preflight.meal_plan, recipe: preflight.recipe };
+        // Preflight intentionally returns only pantry/cooking fields. Keep
+        // the full plan loaded by `load()` so details such as secondary_dish
+        // are not discarded when the ingredient check completes.
+        if (this.plan) {
+          this.plan = { ...this.plan, ...preflight.meal_plan, recipe: preflight.recipe };
+        }
         this.diners = preflight.diners || this.diners;
         this.checking = false;
         this.loading = false;

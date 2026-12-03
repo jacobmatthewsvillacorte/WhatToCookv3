@@ -58,6 +58,7 @@ Route::middleware(['throttle:api', 'auth:sanctum'])->group(function () {
     Route::get('/recipes/recommendations', [RecipeController::class, 'recommendations']);
     Route::get('/recipes/{recipe}/match', [RecipeController::class, 'match']);
     Route::get('/recipes/{recipe}/nutrition', [RecipeController::class, 'nutrition']);
+    Route::post('/recipes/{recipe}/image', [RecipeController::class, 'uploadImage']);
     Route::put('/recipes/{recipe}/ingredients/{ingredientId}/nutrition', [RecipeController::class, 'linkIngredientNutrition'])->whereNumber('ingredientId');
     Route::post('/recipes/{recipe}/shopping-list', [ShoppingListController::class, 'generate']);
     Route::apiResource('recipes', RecipeController::class);
@@ -88,6 +89,7 @@ Route::middleware(['throttle:api', 'auth:sanctum'])->group(function () {
     Route::post('/meal-plans/{mealPlan}/complete-without-deduction', [MealPlanController::class, 'completeWithoutDeduction']);
     Route::get('/meal-plans/{mealPlan}', [MealPlanController::class, 'show']);
     Route::apiResource('meal-history', MealHistoryController::class)->except(['show']);
+    Route::delete('/shopping-list/purchased', [ShoppingListController::class, 'destroyPurchased']);
     Route::apiResource('shopping-list', ShoppingListController::class)->except(['show']);
     Route::post('/shopping-list/{shoppingList}/confirm-purchase', [ShoppingListController::class, 'confirmPurchase']);
 });

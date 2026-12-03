@@ -8,7 +8,7 @@ export interface PantryItem { id: number; name: string; quantity?: string; quant
 export interface PackageItem { id: number; name: string; quantity?: number | string; unit?: string; }
 export interface Family { id: number; name: string; owner_id: number; join_code?: string; owner?: { id: number; name: string }; members?: Array<{ id: number; user_id: number; role: string; user?: { id: number; name: string; email: string } }>; }
 export interface RecipeIngredient { name: string; quantity?: string; unit?: string; substitutes: string[]; needs_review?: boolean; pantry_units?: string[]; package_items?: PackageItem[]; }
-export interface RecipeSummary { id: number; name: string; description?: string; servings?: number; prep_time?: number; cook_time?: number; meal_type?: string; difficulty?: string; region?: string; image?: string | null; image_source_url?: string | null; image_attribution?: string | null; }
+export interface RecipeSummary { id: number; name: string; description?: string; servings?: number; prep_time?: number; cook_time?: number; meal_type?: string; difficulty?: string; region?: string; image?: string | null; image_url?: string | null; }
 export interface Recommendation { recipe: RecipeSummary; match_percentage: number; available_ingredients: RecipeIngredient[]; needs_review_ingredients?: RecipeIngredient[]; missing_ingredients: RecipeIngredient[]; }
 export interface RecipeSearchResponse { data: Recommendation[]; current_page: number; last_page: number; total: number; }
 export interface RecipeDetail extends RecipeSummary { instructions?: string; cooking_tips?: string; ingredients: RecipeIngredient[]; }
@@ -43,7 +43,7 @@ export interface MealPlanBatchResponse { batch: MealPlanBatch; meal_plans: MealP
 export interface PurchasedPlanIngredient { name: string; quantity: number; unit: string; purchase_date?: string; expiry_date?: string; storage_type?: 'room_temperature' | 'refrigerated' | 'frozen' | 'other' | 'unknown'; }
 export interface MealPlanIngredientCheck { name: string; quantity?: string | null; required_quantity?: number | null; unit?: string | null; available: boolean; sufficient: boolean; pantry_quantity?: number | null; missing_quantity?: number | null; substitutes?: string[]; status: 'ready' | 'low_stock' | 'missing' | 'needs_review'; }
 export interface MealPlanPreflight { meal_plan: MealPlan; recipe: RecipeDetail; diners: Array<Pick<HouseholdProfile, 'id' | 'name' | 'relation'>>; pantry_scope: 'personal' | 'family'; can_cook_from_pantry: boolean; can_mark_cooked_without_deduction: boolean; match_percentage: number; ingredients: MealPlanIngredientCheck[]; ingredients_by_status: Record<'ready' | 'low_stock' | 'missing' | 'needs_review', MealPlanIngredientCheck[]>; }
-export interface ShoppingListItem { id: number; family_id?: number | null; ingredient_name: string; quantity?: string | null; unit?: string | null; is_purchased: boolean; }
+export interface ShoppingListItem { id: number; family_id?: number | null; ingredient_name: string; quantity?: string | null; unit?: string | null; purchase_quantity?: string | null; purchase_unit?: string | null; purchase_note?: string | null; is_purchased: boolean; }
 export interface ConfirmedPurchase { confirmed: true; name?: string; quantity: string | number; unit: string; purchase_date?: string; expiry_date?: string | null; purchase_source?: string; storage_type?: string; }
 export interface MealHistoryItem { id: number; family_id?: number | null; recipe_id: number; prepared_at: string; servings?: number | null; notes?: string | null; recipe?: RecipeDetail; }
 export interface RecipeReview { id: number; rating: number; review?: string | null; user?: { id: number; name: string }; }
@@ -52,7 +52,7 @@ export interface RecipeReview { id: number; rating: number; review?: string | nu
 export class ApiService {
   constructor(private http: HttpClient) {}
   private get baseUrl(): string {
-    return Capacitor.getPlatform() === 'android' && Capacitor.isNativePlatform()
+    return Capacitor.getPlatform() === 'android'
       ? environment.androidApiBaseUrl
       : environment.apiBaseUrl;
   }
@@ -98,6 +98,7 @@ export class ApiService {
     return this.http.get<RecipeSearchResponse>(`${this.baseUrl}/recipes`, { ...this.options(), params });
   }
   recipe(recipeId: number): Observable<RecipeDetail> { return this.http.get<RecipeDetail>(`${this.baseUrl}/recipes/${recipeId}`, this.options()); }
+  uploadRecipeImage(recipeId: number, image: File): Observable<RecipeDetail> { const data = new FormData(); data.append('image', image); return this.http.post<RecipeDetail>(`${this.baseUrl}/recipes/${recipeId}/image`, data, this.options()); }
   recipeNutrition(recipeId: number): Observable<RecipeNutrition> { return this.http.get<RecipeNutrition>(`${this.baseUrl}/recipes/${recipeId}/nutrition`, this.options()); }
   addMissingToList(recipeId: number, familyId?: number): Observable<unknown> { return this.http.post(`${this.baseUrl}/recipes/${recipeId}/shopping-list`, familyId ? { family_id: familyId } : {}, this.options()); }
   mealPlans(familyId?: number, startDate?: string, endDate?: string): Observable<MealPlan[]> { const params: Record<string, string> = {}; if (familyId) params['family_id'] = String(familyId); if (startDate) params['start_date'] = startDate; if (endDate) params['end_date'] = endDate; return this.http.get<MealPlan[]>(`${this.baseUrl}/meal-plans`, { ...this.options(), params }); }
@@ -122,6 +123,7 @@ export class ApiService {
   updateShoppingItem(id: number, item: Partial<ShoppingListItem>): Observable<ShoppingListItem> { return this.http.put<ShoppingListItem>(`${this.baseUrl}/shopping-list/${id}`, item, this.options()); }
   confirmShoppingPurchase(id: number, purchase: ConfirmedPurchase): Observable<{ shopping_item: ShoppingListItem; pantry_item: PantryItem; message: string }> { return this.http.post<{ shopping_item: ShoppingListItem; pantry_item: PantryItem; message: string }>(`${this.baseUrl}/shopping-list/${id}/confirm-purchase`, purchase, this.options()); }
   deleteShoppingItem(id: number): Observable<unknown> { return this.http.delete(`${this.baseUrl}/shopping-list/${id}`, this.options()); }
+  deletePurchasedShoppingItems(): Observable<{ deleted: number; message: string }> { return this.http.delete<{ deleted: number; message: string }>(`${this.baseUrl}/shopping-list/purchased`, this.options()); }
   mealHistory(): Observable<MealHistoryItem[]> { return this.http.get<MealHistoryItem[]>(`${this.baseUrl}/meal-history`, this.options()); }
   favoriteRecipe(recipeId: number): Observable<unknown> { return this.http.post(`${this.baseUrl}/recipes/${recipeId}/favorite`, {}, this.options()); }
   unfavoriteRecipe(recipeId: number): Observable<unknown> { return this.http.delete(`${this.baseUrl}/recipes/${recipeId}/favorite`, this.options()); }
