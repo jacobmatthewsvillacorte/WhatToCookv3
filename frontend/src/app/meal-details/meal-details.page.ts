@@ -210,7 +210,11 @@ export class MealDetailsPage {
   }
 
   requestCook(): void {
-    if (!this.preflight?.can_cook_from_pantry || this.actionPending) return;
+    if (!this.preflight || this.actionPending) return;
+    if (!this.preflight.can_cook_from_pantry) {
+      this.message = this.pantryReadinessMessage;
+      return;
+    }
     this.confirmingCook = true;
   }
 

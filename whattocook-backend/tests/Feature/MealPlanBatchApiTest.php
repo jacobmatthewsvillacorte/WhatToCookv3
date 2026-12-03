@@ -174,7 +174,11 @@ class MealPlanBatchApiTest extends TestCase
         $owner = User::factory()->create();
         $family = $this->actingAs($owner, 'sanctum')->postJson('/api/families', ['name' => 'Santos Family'])->assertCreated()->json();
         $diner = HouseholdProfile::where('family_id', $family['id'])->where('user_id', $owner->id)->firstOrFail();
-        $this->recipe($owner, 'Half Kilo Rice', 'Rice', '1/2', 'kg');
+        $recipe = $this->recipe($owner, 'Half Kilo Rice', 'Rice', '1/2', 'kg');
+        $recipe->ingredients()->createMany([
+            ['name' => 'Chicken', 'quantity' => '1', 'unit' => 'kg'],
+            ['name' => 'Pechay', 'quantity' => '1', 'unit' => 'bundle'],
+        ]);
         $batch = $this->actingAs($owner, 'sanctum')->postJson('/api/meal-plan-batches/generate', [
             'family_id' => $family['id'], 'start_date' => '2026-08-03', 'end_date' => '2026-08-03',
             'meal_types' => ['dinner'], 'diner_profile_ids' => [$diner->id],
@@ -198,6 +202,7 @@ class MealPlanBatchApiTest extends TestCase
             'birth_date' => '2024-08-01', 'allergies' => ['peanut'],
         ]);
         $safe = $this->recipe($owner, 'Chicken Soup', 'Chicken', '1', 'kg');
+        $safe->ingredients()->create(['name' => 'Pechay', 'quantity' => '1', 'unit' => 'bundle']);
         $unsafe = $this->recipe($owner, 'Peanut Stew', 'Peanut butter', '1', 'cup');
 
         $response = $this->actingAs($owner, 'sanctum')->postJson('/api/meal-plan-batches/generate', [

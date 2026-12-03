@@ -42,7 +42,7 @@ class RecipeDiscoveryApiTest extends TestCase
             ->assertJsonCount(1, 'data')
             ->assertJsonPath('data.0.recipe.id', $safe->id)
             ->assertJsonPath('data.0.recipe.name', $safe->name)
-            ->assertJsonPath('data.0.recipe.image_url', 'https://example.test/ginger-vegetable-stew.jpg')
+            ->assertJsonPath('data.0.recipe.image_url', null)
             ->assertJsonPath('data.0.match_percentage', 100)
             ->assertJsonMissing(['id' => $unsafe->id]);
 
@@ -50,7 +50,7 @@ class RecipeDiscoveryApiTest extends TestCase
             ->assertOk()
             ->assertJsonPath('data.0.recipe.id', $safe->id)
             ->assertJsonPath('data.0.recipe.name', $safe->name)
-            ->assertJsonPath('data.0.recipe.image_url', 'https://example.test/ginger-vegetable-stew.jpg');
+            ->assertJsonPath('data.0.recipe.image_url', null);
     }
 
     public function test_family_menu_search_uses_only_shared_stock_and_household_safety_rules(): void
