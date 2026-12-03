@@ -52,12 +52,21 @@ class RecipeMatcher
             ];
         });
 
-        $matched = $ingredients->where('sufficient', true)->count();
         $total = $ingredients->count();
+        $coverage = $ingredients->sum(function (array $ingredient): float {
+            if ($ingredient['sufficient']) {
+                return 1.0;
+            }
+            if ($ingredient['needs_review'] || ! $ingredient['available'] || $ingredient['required_quantity'] === null || $ingredient['required_quantity'] <= 0) {
+                return 0.0;
+            }
+
+            return min(1.0, (float) $ingredient['pantry_quantity'] / $ingredient['required_quantity']);
+        });
 
         return [
             'recipe' => $recipe,
-            'match_percentage' => $total ? (int) round(($matched / $total) * 100) : 0,
+            'match_percentage' => $total ? (int) round(($coverage / $total) * 100) : 0,
             'ingredients' => $ingredients->values(),
             'available_ingredients' => $ingredients->where('sufficient', true)->values(),
             'needs_review_ingredients' => $ingredients->where('needs_review', true)->values(),
@@ -161,10 +170,19 @@ class RecipeMatcher
 
     private function isIngredientMatch(string $recipeIngredient, string $pantryIngredient): bool
     {
-        return $recipeIngredient === $pantryIngredient
-            || str_contains($recipeIngredient, $pantryIngredient)
-            || str_contains($pantryIngredient, $recipeIngredient)
-            || collect(explode(' ', $recipeIngredient))->contains(fn (string $word) => strlen($word) > 2 && in_array($word, explode(' ', $pantryIngredient), true));
+        if ($recipeIngredient === $pantryIngredient) {
+            return true;
+        }
+
+        // A generic chicken entry can cover a named cut, and a cut can cover a
+        // generic recipe entry. Avoid matching chicken broth or seasoning.
+        $chickenCuts = ['chicken thigh', 'chicken thighs', 'chicken breast', 'chicken breasts', 'chicken wing', 'chicken wings', 'chicken leg', 'chicken legs', 'chicken drumstick', 'chicken drumsticks', 'whole chicken'];
+        if (($recipeIngredient === 'chicken' && in_array($pantryIngredient, $chickenCuts, true))
+            || ($pantryIngredient === 'chicken' && in_array($recipeIngredient, $chickenCuts, true))) {
+            return true;
+        }
+
+        return in_array([$recipeIngredient, $pantryIngredient], [['bihon noodles', 'bihon'], ['bihon', 'bihon noodles']], true);
     }
 
     private function substitutesFor(string $ingredient): array
@@ -184,7 +202,9 @@ class RecipeMatcher
             return true;
         }
 
-        return $this->unitGroup($recipeUnit) === $this->unitGroup($pantryUnit);
+        $normalizer = app(ConfirmedPurchaseService::class);
+
+        return $this->unitGroup($normalizer->normaliseUnit($recipeUnit)) === $this->unitGroup($normalizer->normaliseUnit($pantryUnit));
     }
 
     private function packageConversionFor(PantryItem $item, ?string $recipeUnit): ?IngredientPackageConversion
@@ -201,7 +221,7 @@ class RecipeMatcher
 
     private function unitGroup(string $unit): string
     {
-        $unit = $this->normalise($unit);
+        $unit = app(ConfirmedPurchaseService::class)->normaliseUnit($unit);
         if (in_array($unit, ['g', 'gram', 'grams', 'kg', 'kilogram', 'kilograms'], true)) {
             return 'weight';
         }
@@ -211,7 +231,7 @@ class RecipeMatcher
         if (in_array($unit, ['cup', 'cups', 'c', 'tbsp', 'tablespoon', 'tablespoons', 'tsp', 'teaspoon', 'teaspoons'], true)) {
             return 'volume';
         }
-        if (in_array($unit, ['pc', 'pcs', 'piece', 'pieces', 'item', 'items'], true)) {
+        if (in_array($unit, ['pc', 'pcs', 'piece', 'pieces', 'item', 'items', 'clove', 'cloves', 'thumb', 'thumbs', 'bundle', 'bundles', 'head', 'heads'], true)) {
             return 'count';
         }
 

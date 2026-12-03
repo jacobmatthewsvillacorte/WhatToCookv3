@@ -41,6 +41,7 @@ class PantryController extends Controller
     public function store(Request $request, PantryFreshnessService $freshness)
     {
         $data = $this->validatedData($request);
+        $data['unit'] = app(\App\Services\ConfirmedPurchaseService::class)->normaliseUnit($data['unit']);
         $this->canUseFamily($request, $data['family_id'] ?? null);
         if (! empty($data['purchase_date']) && ! empty($data['expiry_date']) && $data['expiry_date'] < $data['purchase_date']) {
             throw ValidationException::withMessages(['expiry_date' => ['The expiry date must be on or after the purchase date.']]);
@@ -98,6 +99,9 @@ class PantryController extends Controller
     public function update(Request $request, $id, PantryFreshnessService $freshness)
     {
         $data = $this->validatedData($request, true);
+        if (array_key_exists('unit', $data)) {
+            $data['unit'] = app(\App\Services\ConfirmedPurchaseService::class)->normaliseUnit($data['unit']);
+        }
         $item = $this->visibleItems($request)->findOrFail($id);
         $this->canUseFamily($request, $data['family_id'] ?? $item->family_id);
 

@@ -113,6 +113,7 @@ class MealPlanBatchApiTest extends TestCase
         \App\Models\FamilyMember::create(['family_id' => $family['id'], 'user_id' => $member->id, 'role' => 'member', 'status' => 'accepted']);
         $diner = HouseholdProfile::create(['family_id' => $family['id'], 'user_id' => $member->id, 'name' => $member->name]);
         $recipe = $this->recipe($owner, 'Chicken Tinola', 'Chicken', '1', 'kg');
+        $recipe->ingredients()->create(['name' => 'Pechay', 'quantity' => '1', 'unit' => 'bundle']);
         MealPlan::create(['user_id' => $member->id, 'recipe_id' => $recipe->id, 'planned_date' => '2026-08-03', 'meal_type' => 'dinner', 'servings' => 1, 'status' => 'scheduled']);
 
         $batch = $this->actingAs($owner, 'sanctum')->postJson('/api/meal-plan-batches/generate', [
@@ -155,7 +156,10 @@ class MealPlanBatchApiTest extends TestCase
         ])->assertCreated()->json('batch');
 
         $this->actingAs($user, 'sanctum')->postJson("/api/meal-plan-batches/{$batch['id']}/purchased-items", [
-            'items' => [['name' => 'Rice', 'quantity' => 0.5, 'unit' => 'kg', 'storage_type' => 'unknown']],
+            'items' => [
+                ['name' => 'Rice', 'quantity' => 0.5, 'unit' => 'kg', 'storage_type' => 'unknown'],
+                ['name' => 'White rice', 'quantity' => 2, 'unit' => 'cup', 'storage_type' => 'unknown'],
+            ],
         ])->assertCreated()
             ->assertJsonPath('items.0.family_id', null)
             ->assertJsonPath('items.0.quantity_value', '0.500')

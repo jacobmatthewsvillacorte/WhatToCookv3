@@ -346,6 +346,75 @@ class PantryApiTest extends TestCase
             ->assertJsonPath('meal_plan.completion_method', 'pantry_deducted');
     }
 
+    public function test_seeded_adobong_manok_matches_a_fully_stocked_pantry(): void
+    {
+        $user = User::factory()->create();
+        $this->seed(\Database\Seeders\RecipeSeeder::class);
+        $recipe = Recipe::where('name', 'Adobong Manok')->firstOrFail();
+        foreach ([
+            ['chicken thighs', 1, 'kg'], ['soy sauce', 0.5, 'cup'], ['white vinegar', 1 / 3, 'cup'],
+            ['garlic', 6, 'clove'], ['bay leaves', 3, 'piece'], ['whole peppercorns', 1, 'tsp'],
+        ] as [$name, $quantity, $unit]) {
+            PantryItem::create(['user_id' => $user->id, 'name' => $name, 'quantity' => (string) $quantity, 'quantity_value' => $quantity, 'unit' => $unit, 'freshness_status' => 'fresh']);
+        }
+        $response = $this->actingAs($user, 'sanctum')->getJson("/api/recipes/{$recipe->id}/match")->assertOk();
+        $response->assertJsonPath('match_percentage', 100)
+            ->assertJsonCount(6, 'available_ingredients')
+            ->assertJsonCount(0, 'needs_review_ingredients');
+        $this->assertSame('cloves', $recipe->ingredients()->where('name', 'garlic')->value('unit'));
+    }
+
+    public function test_pantry_store_and_update_normalize_piece_unit_aliases(): void
+    {
+        $user = User::factory()->create();
+        $recipe = Recipe::create(['name' => 'Milk', 'instructions' => 'Cook.']);
+        $recipe->ingredients()->create(['name' => 'milk', 'quantity' => '3', 'unit' => 'pieces']);
+        $response = $this->actingAs($user, 'sanctum')->postJson('/api/pantry', ['name' => 'milk', 'quantity' => 3, 'unit' => 'pcs'])
+            ->assertCreated()->assertJsonPath('item.unit', 'pieces');
+        $itemId = $response->json('item.id');
+        $this->actingAs($user, 'sanctum')->putJson("/api/pantry/{$itemId}", ['unit' => 'piece'])
+            ->assertOk()->assertJsonPath('item.unit', 'pieces');
+
+        $this->actingAs($user, 'sanctum')->getJson("/api/recipes/{$recipe->id}/match")
+            ->assertOk()->assertJsonPath('match_percentage', 100);
+    }
+
+    public function test_generic_chicken_matches_cuts_but_not_broth(): void
+    {
+        $user = User::factory()->create();
+        PantryItem::create(['user_id' => $user->id, 'name' => 'chicken thighs', 'quantity' => '1', 'quantity_value' => 1, 'unit' => 'kg', 'freshness_status' => 'fresh']);
+        $chicken = Recipe::create(['name' => 'Chicken', 'instructions' => 'Cook.']);
+        $chicken->ingredients()->create(['name' => 'chicken', 'quantity' => '1', 'unit' => 'kg']);
+        $this->actingAs($user, 'sanctum')->getJson("/api/recipes/{$chicken->id}/match")
+            ->assertOk()->assertJsonPath('match_percentage', 100);
+
+        $broth = Recipe::create(['name' => 'Chicken Broth', 'instructions' => 'Cook.']);
+        $broth->ingredients()->create(['name' => 'chicken broth', 'quantity' => '1', 'unit' => 'cup']);
+        $this->actingAs($user, 'sanctum')->getJson("/api/recipes/{$broth->id}/match")
+            ->assertOk()->assertJsonPath('match_percentage', 0)
+            ->assertJsonPath('ingredients.0.available', false);
+    }
+
+    public function test_partial_ingredient_quantities_contribute_to_recipe_match_percentage(): void
+    {
+        $user = User::factory()->create();
+        PantryItem::create(['user_id' => $user->id, 'name' => 'chicken', 'quantity' => '250', 'quantity_value' => 250, 'unit' => 'g', 'freshness_status' => 'fresh']);
+        PantryItem::create(['user_id' => $user->id, 'name' => 'soy sauce', 'quantity' => '0.125', 'quantity_value' => 0.125, 'unit' => 'cup', 'freshness_status' => 'fresh']);
+        $recipe = Recipe::create(['name' => 'Partial Stock Dish', 'instructions' => 'Cook.']);
+        $recipe->ingredients()->createMany([
+            ['name' => 'chicken thighs', 'quantity' => '1', 'unit' => 'kg'],
+            ['name' => 'soy sauce', 'quantity' => '1/2', 'unit' => 'cup'],
+        ]);
+
+        $this->actingAs($user, 'sanctum')->getJson("/api/recipes/{$recipe->id}/match")
+            ->assertOk()
+            ->assertJsonPath('match_percentage', 25)
+            ->assertJsonPath('ingredients.0.sufficient', false)
+            ->assertJsonPath('ingredients.0.needs_review', false)
+            ->assertJsonPath('ingredients.0.missing_quantity', 0.75)
+            ->assertJsonPath('ingredients.1.missing_quantity', 0.375);
+    }
+
     public function test_recipe_matching_sums_stock_converts_units_and_reports_the_actual_deficit(): void
     {
         $user = User::factory()->create();
