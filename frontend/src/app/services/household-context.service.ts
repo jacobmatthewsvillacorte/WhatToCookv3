@@ -47,6 +47,7 @@ export class HouseholdContextService {
 
   /** Forces a fresh family list after create, join, invite, or membership changes. */
   invalidateFamilies(): void {
+    this.refreshVersion++;
     this.refreshInFlight = undefined;
     this.refreshExpiresAt = 0;
   }
@@ -63,6 +64,7 @@ export class HouseholdContextService {
       return of(this.stateSubject.value);
     }
 
+    const version = this.refreshVersion;
     this.refreshInFlight = this.api.families().pipe(
       map(families => {
         if (version !== this.refreshVersion) {
