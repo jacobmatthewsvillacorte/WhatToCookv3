@@ -30,6 +30,43 @@ describe('DashboardPage', () => {
     expect(component).toBeTruthy();
   });
 
+  it('does not claim the pantry is complete when ingredients need review', () => {
+    component.recommendations = [{
+      recipe: { id: 1, name: 'Chicken Adobo' },
+      match_percentage: 33,
+      available_ingredients: [],
+      missing_ingredients: [],
+      needs_review_ingredients: [
+        { name: 'Chicken', substitutes: [] },
+        { name: 'Soy sauce', substitutes: [] },
+      ],
+    }];
+
+    fixture.detectChanges();
+
+    const text = fixture.nativeElement.textContent;
+    expect(text).toContain('Check 2 pantry items');
+    expect(text).not.toContain('Everything is in your pantry');
+  });
+
+  it('shows missing ingredient names on recommendations', () => {
+    component.recommendations = [{
+      recipe: { id: 2, name: 'Chicken Tinola' },
+      match_percentage: 50,
+      available_ingredients: [],
+      missing_ingredients: [
+        { name: 'Onion', substitutes: [] },
+        { name: 'Garlic', substitutes: [] },
+      ],
+    }];
+
+    fixture.detectChanges();
+
+    const text = fixture.nativeElement.textContent;
+    expect(text).toContain('Missing: Onion, Garlic');
+    expect(text).not.toContain('Missing 2 ingredients');
+  });
+
   it('loads personal stock alongside every authorized household inventory', () => {
     const family: Family = { id: 7, name: 'Santos', owner_id: 1 };
     const secondFamily: Family = { id: 8, name: 'Reyes', owner_id: 2 };

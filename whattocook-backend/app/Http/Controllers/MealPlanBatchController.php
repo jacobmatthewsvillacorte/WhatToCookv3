@@ -468,7 +468,9 @@ class MealPlanBatchController extends Controller
         } else {
             abort_unless($batch->user_id === $request->user()->id, 403);
         }
-        if ($batch->status === 'draft') abort_unless($batch->user_id === $request->user()->id, 403);
+        if ($batch->status === 'draft') {
+            abort_unless($batch->user_id === $request->user()->id, 403);
+        }
     }
 
     private function authoriseDraft(Request $request, MealPlanBatch $batch): void
