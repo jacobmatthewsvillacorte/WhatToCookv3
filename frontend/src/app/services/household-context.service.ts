@@ -1,6 +1,6 @@
 import { Injectable } from '@angular/core';
-import { BehaviorSubject, Observable, of } from 'rxjs';
-import { finalize, map, shareReplay } from 'rxjs/operators';
+import { BehaviorSubject, Observable, of, shareReplay } from 'rxjs';
+import { map } from 'rxjs/operators';
 import { ApiService, Family } from './api.service';
 
 export interface HouseholdContextState {
@@ -30,6 +30,8 @@ export class HouseholdContextService {
   });
 
   readonly state$ = this.stateSubject.asObservable();
+  private refreshInFlight?: Observable<HouseholdContextState>;
+  private refreshExpiresAt = 0;
 
   constructor(private api: ApiService) {}
 
@@ -39,9 +41,14 @@ export class HouseholdContextService {
 
   /** Removes all account-specific context, such as when signing out. */
   clear(): void {
-    this.refreshVersion++;
-    this.inFlightRefresh = undefined;
+    this.invalidateFamilies();
     this.publishState(null, [], null);
+  }
+
+  /** Forces a fresh family list after create, join, invite, or membership changes. */
+  invalidateFamilies(): void {
+    this.refreshInFlight = undefined;
+    this.refreshExpiresAt = 0;
   }
 
   /** Loads accepted households and resolves the user's chosen plan context. */
@@ -51,13 +58,12 @@ export class HouseholdContextService {
       return of(this.snapshot);
     }
 
-    if (this.inFlightRefresh?.userId === userId) {
-      return this.inFlightRefresh.observable;
+    if (this.refreshInFlight) return this.refreshInFlight;
+    if (this.stateSubject.value.userId === userId && this.refreshExpiresAt > Date.now()) {
+      return of(this.stateSubject.value);
     }
 
-    const version = ++this.refreshVersion;
-    let observable: Observable<HouseholdContextState>;
-    observable = this.api.families().pipe(
+    this.refreshInFlight = this.api.families().pipe(
       map(families => {
         if (version !== this.refreshVersion) {
           return this.snapshot;
@@ -66,21 +72,18 @@ export class HouseholdContextService {
         const activeFamily = savedContext === 'personal'
           ? null
           : families.find(family => family.id === savedContext) || null;
+        this.refreshExpiresAt = Date.now() + 30000;
+        this.refreshInFlight = undefined;
         return this.publishState(userId, families, activeFamily);
       }),
-      finalize(() => {
-        if (this.inFlightRefresh?.observable === observable) {
-          this.inFlightRefresh = undefined;
-        }
-      }),
-      shareReplay({ bufferSize: 1, refCount: false }),
+      shareReplay({ bufferSize: 1, refCount: true }),
     );
-    this.inFlightRefresh = { userId, observable };
-    return observable;
+    return this.refreshInFlight;
   }
 
   /** Selects a household already returned for the current user. */
   select(userId: number | undefined, family: Family | null): void {
+    this.invalidateFamilies();
     if (!userId) {
       this.publishState(null, [], null);
       return;

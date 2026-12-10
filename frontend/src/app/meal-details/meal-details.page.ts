@@ -1,6 +1,6 @@
 import { Component } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
-import { ApiService, HouseholdProfile, MealPlan, MealPlanIngredientCheck, MealPlanPreflight, Recommendation } from '../services/api.service';
+import { ApiService, CarbChoice, CARB_CHOICES, HouseholdProfile, MealPlan, MealPlanIngredientCheck, MealPlanPreflight, Recommendation } from '../services/api.service';
 
 @Component({
   selector: 'app-meal-details',
@@ -9,6 +9,7 @@ import { ApiService, HouseholdProfile, MealPlan, MealPlanIngredientCheck, MealPl
   standalone: false,
 })
 export class MealDetailsPage {
+  private readonly carbChoices = CARB_CHOICES;
   plan?: MealPlan;
   preflight?: MealPlanPreflight;
   diners: Array<Pick<HouseholdProfile, 'id' | 'name' | 'relation'>> = [];
@@ -53,12 +54,23 @@ export class MealDetailsPage {
     return !!this.plan?.completed_at;
   }
 
-  recipeImage(): string { return this.plan?.recipe?.image_url || 'assets/shapes.svg'; }
-  useFallbackImage(event: Event): void { (event.target as HTMLImageElement).src = 'assets/shapes.svg'; }
+  recipeImage(): string {
+    return this.plan?.recipe?.image_url || this.plan?.recipe?.image || 'assets/shapes.svg';
+  }
+
+  useFallbackImage(event: Event): void {
+    (event.target as HTMLImageElement).src = 'assets/shapes.svg';
+  }
 
   get ingredientChecks(): MealPlanIngredientCheck[] {
     return [...(this.preflight?.ingredients || [])]
       .sort((left, right) => Number(left.sufficient) - Number(right.sufficient) || left.name.localeCompare(right.name));
+  }
+
+  get pantryReadinessMessage(): string {
+    const items = this.ingredientChecks.filter(item => item.status !== 'ready');
+    if (!items.length) return 'All required ingredients are ready in the pantry.';
+    return `Not ready: ${items.map(item => item.status === 'needs_review' ? `${item.name} needs review` : `${item.name} ${item.status === 'low_stock' ? `needs ${item.missing_quantity ?? 'more'}` : 'is missing'}`).join('; ')}.`;
   }
 
   get dinerNames(): string {
@@ -69,10 +81,23 @@ export class MealDetailsPage {
     return names.length ? names.join(', ') : 'No diners selected';
   }
 
-  get pantryReadinessMessage(): string {
-    const items = this.ingredientChecks.filter(item => item.status !== 'ready');
-    if (!items.length) return 'All required ingredients are ready in the pantry.';
-    return `Not ready: ${items.map(item => item.status === 'needs_review' ? `${item.name} needs review` : `${item.name} ${item.status === 'low_stock' ? `needs ${item.missing_quantity ?? 'more'}` : 'is missing'}`).join('; ')}.`;
+  setMemberCarb(profileId: number, included: boolean): void {
+    if (!this.plan?.carb_side || this.isCompleted || this.actionPending) return;
+    const carbSide = {
+      ...this.plan.carb_side,
+      per_member: this.plan.carb_side.per_member.map(option => option.member_profile_id === profileId ? { ...option, included } : option),
+    };
+    this.actionPending = true;
+    this.api.updateMealPlan(this.plan.id, { carb_side: carbSide }).subscribe({
+      next: updated => {
+        if (this.plan) this.plan = { ...this.plan, carb_side: updated.carb_side };
+        this.actionPending = false;
+      },
+      error: error => {
+        this.actionPending = false;
+        this.message = error?.error?.message || 'Could not update this carb choice.';
+      },
+    });
   }
 
   load(planId = this.plan?.id): void {
@@ -104,7 +129,12 @@ export class MealDetailsPage {
     this.api.mealPlanPreflight(this.plan.id).subscribe({
       next: preflight => {
         this.preflight = preflight;
-        this.plan = { ...preflight.meal_plan, recipe: preflight.recipe };
+        // Preflight intentionally returns only pantry/cooking fields. Keep
+        // the full plan loaded by `load()` so details such as secondary_dish
+        // are not discarded when the ingredient check completes.
+        if (this.plan) {
+          this.plan = { ...this.plan, ...preflight.meal_plan, recipe: preflight.recipe };
+        }
         this.diners = preflight.diners || this.diners;
         this.checking = false;
         this.loading = false;
@@ -180,9 +210,9 @@ export class MealDetailsPage {
   }
 
   requestCook(): void {
-    if (this.actionPending) return;
-    if (!this.preflight?.can_cook_from_pantry) {
-      this.message = `${this.pantryReadinessMessage} Add or update the ingredients before deducting pantry stock.`;
+    if (!this.preflight || this.actionPending) return;
+    if (!this.preflight.can_cook_from_pantry) {
+      this.message = this.pantryReadinessMessage;
       return;
     }
     this.confirmingCook = true;
@@ -269,6 +299,10 @@ export class MealDetailsPage {
 
   mealTypeLabel(value?: string): string {
     return value ? `${value.charAt(0).toUpperCase()}${value.slice(1)}` : 'Meal';
+  }
+
+  carbLabel(choice?: CarbChoice): string {
+    return this.carbChoices.find(option => option.value === choice)?.label || 'White rice';
   }
 
   swapPantryLabel(item: Recommendation): string {

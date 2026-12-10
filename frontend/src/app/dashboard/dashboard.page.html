@@ -90,6 +90,7 @@
               <small *ngIf="item.needs_review_ingredients?.length">Check {{ item.needs_review_ingredients?.length }} pantry item{{ item.needs_review_ingredients?.length === 1 ? '' : 's' }}</small>
               <small class="ready" *ngIf="!item.missing_ingredients.length && !item.needs_review_ingredients?.length">Everything is in your pantry</small>
               <ion-button size="small" (click)="cookRecommendation($event, item)"><ion-icon name="restaurant-outline" slot="start"></ion-icon>Cook now</ion-button>
+              <small class="missing" *ngIf="item.missing_ingredients.length">Missing: <ng-container *ngFor="let ingredient of item.missing_ingredients; let last = last">{{ ingredient.name }}<span *ngIf="!last">, </span></ng-container></small>
             </div>
           </a>
         </div>

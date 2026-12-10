@@ -28,5 +28,6 @@ class CuratedRecipeSeederTest extends TestCase
         $this->assertDatabaseHas('ingredients', ['recipe_id' => $recipe->id, 'name' => 'chicken thighs']);
         $this->assertDatabaseMissing('ingredients', ['recipe_id' => $recipe->id, 'name' => 'stale ingredient']);
         $this->assertTrue(IngredientCatalog::where('canonical_name', 'chicken thighs')->where('is_approved', true)->exists());
+        $this->assertTrue(IngredientCatalog::where('canonical_name', 'ginger')->where('is_approved', true)->exists());
     }
 }

@@ -21,7 +21,7 @@
       <ion-card>
         <ion-card-header>
           <ion-card-title>{{ isDraft ? 'Your draft is ready to review' : 'Meal plan' }}</ion-card-title>
-          <ion-card-subtitle>{{ dateRangeLabel(response.batch.start_date, response.batch.end_date) }}</ion-card-subtitle>
+          <ion-card-subtitle>{{ response.batch.start_date }} to {{ response.batch.end_date }}</ion-card-subtitle>
         </ion-card-header>
         <ion-card-content>
           <p>{{ isFamilyPlan ? 'Shared household plan' : 'Personal plan' }} · {{ response.summary.meal_count }} meal{{ response.summary.meal_count === 1 ? '' : 's' }}</p>
@@ -56,15 +56,47 @@
       <section aria-labelledby="draft-meals-heading">
         <h2 id="draft-meals-heading">Draft meals</h2>
         <ion-list inset="true">
-          <ion-item *ngFor="let meal of meals" class="meal-item">
+          <ion-item *ngFor="let meal of meals" [button]="isDraft" [detail]="isDraft" (click)="openMealEditor(meal)">
             <ion-label>
-              <p class="meal-meta">{{ dateLabel(meal.planned_date) }} <span aria-hidden="true">·</span> {{ mealTypeLabel(meal.meal_type) }}</p>
-              <h2>{{ recipeName(meal) }}</h2>
-              <div class="meal-actions">
-                <ion-button fill="clear" size="small" (click)="openMealReason(meal)">Why this meal?</ion-button>
-                <ion-button fill="clear" size="small" *ngIf="isDraft" (click)="openMealEditor(meal)">Change</ion-button>
+              <p>{{ dateLabel(meal.planned_date) }} · {{ mealTypeLabel(meal.meal_type) }}</p>
+              <h2>{{ meal.meal_name || recipeName(meal) }}</h2>
+              <div class="carb-side" *ngIf="meal.carb_side; else legacyCarbInfo" (click)="$event.stopPropagation()">
+                <h3>Carb / Rice <ion-badge color="medium">Optional</ion-badge></h3>
+                <p>Default: {{ meal.carb_side.default }}</p>
+                <div class="carb-member" *ngFor="let option of meal.carb_side.per_member">
+                  <ion-label>
+                    <strong>{{ option.member }}:</strong> {{ option.carb }}
+                    <ion-badge color="success" *ngIf="option.diabetic_friendly">Diabetic-friendly</ion-badge>
+                    <p>{{ option.included === false ? 'Skipped' : 'Optional' }}</p>
+                  </ion-label>
+                  <ion-toggle slot="end" [checked]="option.included !== false" [disabled]="!isDraft" aria-label="Include optional carb for {{ option.member }}" (ionChange)="setMemberCarb(meal, option.member_profile_id, $event.detail.checked); $event.stopPropagation()"></ion-toggle>
+                </div>
+                <p *ngIf="meal.diabetic_friendly_note">{{ meal.diabetic_friendly_note }}</p>
+                <p *ngIf="meal.estimated_carbs"><small>Estimated carbohydrates: {{ meal.estimated_carbs }}</small></p>
               </div>
+              <ng-template #legacyCarbInfo><p>No carb info available for this older meal plan.</p></ng-template>
+              <div *ngIf="meal.main_dish">
+                <h3>Main Dish</h3>
+                <strong>{{ meal.main_dish.name }}</strong>
+                <p *ngFor="let ingredient of meal.main_dish.ingredients">{{ ingredient.quantity }} {{ ingredient.unit }} {{ ingredient.name }}</p>
+                <strong *ngIf="meal.main_dish.steps.length">Steps</strong>
+                <p *ngFor="let step of meal.main_dish.steps">{{ step }}</p>
+              </div>
+              <div *ngIf="meal.secondary_dish as secondary">
+                <h3>Secondary Dish</h3>
+                <strong>{{ secondary.name }}</strong> <small>({{ secondary.type }})</small>
+                <p *ngFor="let ingredient of secondary.ingredients">{{ ingredient.quantity }} {{ ingredient.unit }} {{ ingredient.name }}</p>
+                <strong *ngIf="secondary.steps.length">Steps</strong>
+                <p *ngFor="let step of secondary.steps">{{ step }}</p>
+              </div>
+              <p>{{ meal.servings }} serving{{ meal.servings === 1 ? '' : 's' }} · {{ dinerNames(meal) }}</p>
+              <p *ngIf="meal.selection_reason?.length"><strong>Why this meal was chosen:</strong> {{ meal.selection_reason?.join(' ') }}</p>
+              <ng-container *ngFor="let child of meal.child_meal_plan?.children">
+                <p><strong>{{ child.name }}:</strong> {{ child.portion }} · {{ child.meal_choice === 'separate_child_meal' ? 'Separate child meal' : (child.meal_choice === 'exclude' ? 'Excluded' : 'Family meal adapted') }}</p>
+                <p *ngIf="child.meal_choice !== 'exclude'">{{ child.adaptation_notes.join(' ') }}</p>
+              </ng-container>
             </ion-label>
+            <ion-note slot="end" *ngIf="isDraft">Change</ion-note>
           </ion-item>
           <ion-item *ngIf="!meals.length">
             <ion-label>No meals were generated for this draft.</ion-label>
@@ -75,18 +107,19 @@
       <section aria-labelledby="ingredient-check-heading">
         <h2 id="ingredient-check-heading">Ingredient check</h2>
         <p class="section-help">This checks the total amount needed across the draft against the current pantry. It does not deduct any pantry stock.</p>
-        <ion-card class="readiness-summary">
-          <ion-card-content>
-            <strong class="readiness-summary__headline">{{ ingredientReadinessLabel }}</strong>
-            <div class="status-counts">
-              <span class="status-count status-count--ready"><strong>Ready</strong><b>{{ ingredientCounts.ready }}</b></span>
-              <span class="status-count status-count--low"><strong>Need more</strong><b>{{ ingredientCounts.low_stock }}</b></span>
-              <span class="status-count status-count--missing"><strong>Missing</strong><b>{{ ingredientCounts.missing }}</b></span>
-              <span class="status-count status-count--review"><strong>Needs review</strong><b>{{ ingredientCounts.needs_review }}</b></span>
-            </div>
-            <ion-button fill="outline" size="small" (click)="showIngredientDetails = true" [disabled]="!ingredients.length">View all ingredients</ion-button>
-          </ion-card-content>
-        </ion-card>
+        <ion-list inset="true">
+          <ion-item *ngFor="let item of ingredients">
+            <ion-label>
+              <h2>{{ item.name }}</h2>
+              <p>{{ ingredientDetail(item) }}</p>
+              <p *ngIf="item.substitutes?.length">Possible substitutes: {{ item.substitutes?.join(', ') }}</p>
+            </ion-label>
+            <ion-note slot="end" [color]="statusColor(item.status)">{{ statusLabel(item.status) }}</ion-note>
+          </ion-item>
+          <ion-item *ngIf="!ingredients.length">
+            <ion-label>No ingredient summary is available for this plan.</ion-label>
+          </ion-item>
+        </ion-list>
       </section>
 
       <section *ngIf="isDraft" class="actions" aria-label="Draft actions">
@@ -102,6 +135,7 @@
         </ion-button>
         <ion-button expand="block" fill="clear" color="danger" (click)="discardPlan()" [disabled]="saving">Discard draft</ion-button>
       </section>
+      <ion-note color="medium" class="medical-disclaimer">{{ response.disclaimer || 'Consult a doctor or dietitian for specific dietary needs.' }}</ion-note>
     </ng-container>
   </main>
 </ion-content>
@@ -148,42 +182,25 @@
           </ion-label>
         </ion-item>
       </ion-list>
-      <ion-note color="medium">Allergy and diet checks run again before the change is accepted.</ion-note>
+      <ion-list inset="true" aria-label="Optional carbohydrate side">
+        <ion-list-header><ion-label>Carb / Rice (optional)</ion-label></ion-list-header>
+        <ion-item>
+          <ion-select label="Carb side" labelPlacement="stacked" [(ngModel)]="editor.carbChoice">
+            <ion-select-option value="white_rice">Steamed white rice</ion-select-option>
+            <ion-select-option value="brown_rice">Brown rice</ion-select-option>
+            <ion-select-option value="quinoa">Quinoa</ion-select-option>
+            <ion-select-option value="sweet_potato">Kamote</ion-select-option>
+            <ion-select-option value="potato">Potato</ion-select-option>
+            <ion-select-option value="corn">Corn</ion-select-option>
+          </ion-select>
+        </ion-item>
+        <ion-item>
+          <ion-checkbox slot="start" [(ngModel)]="editor.includeCarb"></ion-checkbox>
+          <ion-label>Include this side (you can skip it)</ion-label>
+        </ion-item>
+      </ion-list>
+      <ion-note color="medium">Carbohydrate needs vary. Choose or omit this side according to personal preference and any guidance from your health care professional. This app does not provide diabetes nutrition advice. Allergy and diet checks run again before the change is accepted.</ion-note>
       <ion-button expand="block" class="save-change" (click)="saveMealChange()" [disabled]="saving">{{ saving ? 'Saving…' : 'Save meal change' }}</ion-button>
-    </ion-content>
-  </ng-template>
-</ion-modal>
-
-<ion-modal [isOpen]="!!selectedMeal" aria-labelledby="meal-reason-title" (didDismiss)="onMealReasonDidDismiss()">
-  <ng-template>
-    <ion-header><ion-toolbar><ion-title id="meal-reason-title">Why this meal?</ion-title><ion-buttons slot="end"><ion-button (click)="closeMealReason()">Close</ion-button></ion-buttons></ion-toolbar></ion-header>
-    <ion-content class="ion-padding" *ngIf="selectedMeal">
-      <h2>{{ recipeName(selectedMeal) }}</h2>
-      <ion-list inset="true">
-        <ion-item *ngFor="let reason of selectedMeal.selection_reason"><ion-label>{{ reason }}</ion-label></ion-item>
-        <ion-item *ngIf="!selectedMeal.selection_reason?.length"><ion-label>No selection details were returned for this meal.</ion-label></ion-item>
-      </ion-list>
-      <ion-list inset="true" *ngIf="selectedMeal.child_meal_plan?.children?.length">
-        <ion-list-header><ion-label>Child adaptation</ion-label></ion-list-header>
-        <ng-container *ngFor="let child of selectedMeal.child_meal_plan?.children">
-          <ion-item><ion-label><h3>{{ child.name }} · {{ child.portion }}</h3><p>{{ child.meal_choice === 'separate_child_meal' ? 'Separate child meal' : (child.meal_choice === 'exclude' ? 'Excluded' : 'Family meal adapted') }}</p><p *ngIf="child.adaptation_notes.length">{{ child.adaptation_notes.join(' ') }}</p><p *ngIf="child.guidance_note">{{ child.guidance_note }}</p></ion-label></ion-item>
-        </ng-container>
-      </ion-list>
-      <ion-note color="medium" *ngIf="selectedMeal.child_meal_plan?.medical_disclaimer">{{ selectedMeal.child_meal_plan?.medical_disclaimer }}</ion-note>
-    </ion-content>
-  </ng-template>
-</ion-modal>
-
-<ion-modal [isOpen]="showIngredientDetails" aria-labelledby="ingredient-details-title" (didDismiss)="showIngredientDetails = false">
-  <ng-template>
-    <ion-header><ion-toolbar><ion-title id="ingredient-details-title">Ingredient details</ion-title><ion-buttons slot="end"><ion-button (click)="showIngredientDetails = false">Close</ion-button></ion-buttons></ion-toolbar></ion-header>
-    <ion-content class="ion-padding">
-      <ng-container *ngFor="let status of ingredientStatuses">
-        <ion-list inset="true" *ngIf="ingredientsByStatus(status).length">
-          <ion-list-header><ion-label>{{ statusLabel(status) }}</ion-label></ion-list-header>
-          <ion-item *ngFor="let item of ingredientsByStatus(status)"><ion-label><h2>{{ item.name }}</h2><p>Required: {{ item.required_quantity ?? 'Not specified' }} {{ item.unit || '' }}</p><p>Pantry: {{ item.pantry_quantity ?? 'Unknown' }} {{ item.unit || '' }} · Missing: {{ item.missing_quantity ?? 'Unknown' }} {{ item.unit || '' }}</p><p *ngIf="item.substitutes?.length">Substitutes: {{ item.substitutes?.join(', ') }}</p></ion-label><ion-note slot="end" [color]="statusColor(item.status)">{{ statusLabel(item.status) }}</ion-note></ion-item>
-        </ion-list>
-      </ng-container>
     </ion-content>
   </ng-template>
 </ion-modal>

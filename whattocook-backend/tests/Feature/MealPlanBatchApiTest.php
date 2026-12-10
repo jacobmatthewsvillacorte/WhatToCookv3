@@ -51,6 +51,24 @@ class MealPlanBatchApiTest extends TestCase
         $this->assertDatabaseHas('profiles', ['user_id' => $user->id]);
     }
 
+    public function test_a_personal_draft_meal_can_be_changed_when_the_user_has_a_profile(): void
+    {
+        $user = User::factory()->create();
+        $user->profile()->create();
+        $this->recipe($user, 'Chicken Tinola', 'Chicken', '1', 'kg');
+        $replacement = $this->recipe($user, 'Ginger Chicken', 'Ginger', '1', 'tbsp');
+
+        $batch = $this->actingAs($user, 'sanctum')->postJson('/api/meal-plan-batches/generate', [
+            'start_date' => '2026-11-24', 'end_date' => '2026-11-24', 'meal_types' => ['dinner'], 'servings' => 1,
+        ])->assertCreated()->json('batch');
+        $meal = MealPlan::where('meal_plan_batch_id', $batch['id'])->firstOrFail();
+
+        $this->actingAs($user, 'sanctum')->patchJson("/api/meal-plan-batches/{$batch['id']}/meals/{$meal->id}", [
+            'recipe_id' => $replacement->id,
+        ])->assertOk()
+            ->assertJsonPath('meal_plans.0.recipe_id', $replacement->id);
+    }
+
     public function test_discarding_a_draft_has_no_side_effects_on_saved_meals(): void
     {
         $user = User::factory()->create();
@@ -95,6 +113,7 @@ class MealPlanBatchApiTest extends TestCase
         \App\Models\FamilyMember::create(['family_id' => $family['id'], 'user_id' => $member->id, 'role' => 'member', 'status' => 'accepted']);
         $diner = HouseholdProfile::create(['family_id' => $family['id'], 'user_id' => $member->id, 'name' => $member->name]);
         $recipe = $this->recipe($owner, 'Chicken Tinola', 'Chicken', '1', 'kg');
+        $recipe->ingredients()->create(['name' => 'Pechay', 'quantity' => '1', 'unit' => 'bundle']);
         MealPlan::create(['user_id' => $member->id, 'recipe_id' => $recipe->id, 'planned_date' => '2026-08-03', 'meal_type' => 'dinner', 'servings' => 1, 'status' => 'scheduled']);
 
         $batch = $this->actingAs($owner, 'sanctum')->postJson('/api/meal-plan-batches/generate', [
@@ -137,7 +156,10 @@ class MealPlanBatchApiTest extends TestCase
         ])->assertCreated()->json('batch');
 
         $this->actingAs($user, 'sanctum')->postJson("/api/meal-plan-batches/{$batch['id']}/purchased-items", [
-            'items' => [['name' => 'Rice', 'quantity' => 0.5, 'unit' => 'kg', 'storage_type' => 'unknown']],
+            'items' => [
+                ['name' => 'Rice', 'quantity' => 0.5, 'unit' => 'kg', 'storage_type' => 'unknown'],
+                ['name' => 'White rice', 'quantity' => 2, 'unit' => 'cup', 'storage_type' => 'unknown'],
+            ],
         ])->assertCreated()
             ->assertJsonPath('items.0.family_id', null)
             ->assertJsonPath('items.0.quantity_value', '0.500')
@@ -152,7 +174,11 @@ class MealPlanBatchApiTest extends TestCase
         $owner = User::factory()->create();
         $family = $this->actingAs($owner, 'sanctum')->postJson('/api/families', ['name' => 'Santos Family'])->assertCreated()->json();
         $diner = HouseholdProfile::where('family_id', $family['id'])->where('user_id', $owner->id)->firstOrFail();
-        $this->recipe($owner, 'Half Kilo Rice', 'Rice', '1/2', 'kg');
+        $recipe = $this->recipe($owner, 'Half Kilo Rice', 'Rice', '1/2', 'kg');
+        $recipe->ingredients()->createMany([
+            ['name' => 'Chicken', 'quantity' => '1', 'unit' => 'kg'],
+            ['name' => 'Pechay', 'quantity' => '1', 'unit' => 'bundle'],
+        ]);
         $batch = $this->actingAs($owner, 'sanctum')->postJson('/api/meal-plan-batches/generate', [
             'family_id' => $family['id'], 'start_date' => '2026-08-03', 'end_date' => '2026-08-03',
             'meal_types' => ['dinner'], 'diner_profile_ids' => [$diner->id],
@@ -176,6 +202,7 @@ class MealPlanBatchApiTest extends TestCase
             'birth_date' => '2024-08-01', 'allergies' => ['peanut'],
         ]);
         $safe = $this->recipe($owner, 'Chicken Soup', 'Chicken', '1', 'kg');
+        $safe->ingredients()->create(['name' => 'Pechay', 'quantity' => '1', 'unit' => 'bundle']);
         $unsafe = $this->recipe($owner, 'Peanut Stew', 'Peanut butter', '1', 'cup');
 
         $response = $this->actingAs($owner, 'sanctum')->postJson('/api/meal-plan-batches/generate', [

@@ -106,9 +106,16 @@ class ConfirmedPurchaseService
             'liter', 'liters', 'litre', 'litres' => 'l',
             'milliliter', 'milliliters', 'millilitre', 'millilitres' => 'ml',
             'piece', 'pieces', 'pc', 'pcs', 'piraso', 'pirasos' => 'pieces',
+            'clove', 'cloves' => 'cloves',
+            'thumb', 'thumbs' => 'thumbs',
+            'bundle', 'bundles' => 'bundles',
+            'head', 'heads' => 'heads',
             'can', 'cans', 'lata', 'latas' => 'cans',
             'pack', 'packs', 'packet', 'packets', 'sachet', 'sachets', 'pakete' => 'packs',
             'bottle', 'bottles', 'botelya', 'botelyas' => 'bottles',
+            'cup', 'cups', 'c' => 'cup',
+            'tablespoon', 'tablespoons', 'tbsp' => 'tbsp',
+            'teaspoon', 'teaspoons', 'tsp' => 'tsp',
             default => $unit,
         };
     }

@@ -58,6 +58,7 @@ class AdminRecipeController extends Controller
     {
         return view('admin.recipes.create', [
             'recipe' => new Recipe,
+            'calculatedNutrition' => [],
             'ingredients' => [['name' => '', 'quantity' => '', 'unit' => '', 'is_substitute' => false]],
         ]);
     }
@@ -65,6 +66,10 @@ class AdminRecipeController extends Controller
     public function store(Request $request, UsdaFoodDataService $usda, RecipeNutritionService $nutrition): RedirectResponse
     {
         $data = $this->validated($request);
+
+        if ($request->hasFile('image')) {
+            $data['image'] = $request->file('image')->store('recipes', 'public');
+        }
 
         $recipe = DB::transaction(function () use ($data, $request, $usda) {
             $recipe = Recipe::create(collect($data)->except('ingredients')->all() + [
@@ -80,10 +85,14 @@ class AdminRecipeController extends Controller
             ->with('success', 'Recipe created. You can continue editing it below.');
     }
 
-    public function edit(Recipe $recipe): View
+    public function edit(Recipe $recipe, RecipeNutritionService $nutrition): View
     {
+        $recipe->load('ingredients.nutritionFood');
+        $calculatedNutrition = $nutrition->calculate($recipe)['per_serving'] ?? [];
+
         return view('admin.recipes.edit', [
-            'recipe' => $recipe->load('ingredients.nutritionFood'),
+            'recipe' => $recipe,
+            'calculatedNutrition' => $calculatedNutrition,
             'ingredients' => $recipe->ingredients
                 ->map(fn ($ingredient) => array_merge(
                     $ingredient->only(['name', 'quantity', 'unit', 'nutrition_grams', 'is_substitute']),
@@ -101,6 +110,12 @@ class AdminRecipeController extends Controller
     {
         $data = $this->validated($request, $recipe);
         $oldImage = $recipe->image;
+
+        if ($request->hasFile('image')) {
+            $data['image'] = $request->file('image')->store('recipes', 'public');
+        } else {
+            unset($data['image']);
+        }
 
         DB::transaction(function () use ($data, $recipe, $usda) {
             $recipe->update(collect($data)->except('ingredients')->all());
@@ -130,11 +145,30 @@ class AdminRecipeController extends Controller
     {
         $data = $request->validate(['query' => ['required', 'string', 'min:2', 'max:255']]);
 
+        if (! filled(config('services.usda.key'))) {
+            return response()->json([
+                'message' => 'USDA nutrition service is not configured. Add USDA_API_KEY to the backend .env file.',
+            ], 503);
+        }
+
         return response()->json(['foods' => $usda->normalizedSearch($data['query'], 8)]);
     }
 
     private function validated(Request $request, ?Recipe $recipe = null): array
     {
+        $uploadedImage = $request->file('image');
+        if ($uploadedImage && $uploadedImage->getError() !== UPLOAD_ERR_OK) {
+            $message = match ($uploadedImage->getError()) {
+                UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE => 'The image is too large. Choose an image no larger than 5 MB.',
+                UPLOAD_ERR_PARTIAL => 'The image upload was interrupted. Please try again.',
+                UPLOAD_ERR_NO_TMP_DIR => 'The server is missing its temporary upload folder.',
+                UPLOAD_ERR_CANT_WRITE => 'The server could not save the uploaded image.',
+                default => 'The image could not be uploaded. Please choose another file.',
+            };
+
+            throw ValidationException::withMessages(['image' => [$message]]);
+        }
+
         $ingredients = collect($request->input('ingredients', []))
             ->filter(fn ($ingredient) => filled($ingredient['name'] ?? null))
             ->values()
@@ -152,7 +186,11 @@ class AdminRecipeController extends Controller
             'servings' => ['nullable', 'integer', 'min:1'],
             'meal_type' => ['nullable', 'string', 'max:255'],
             'difficulty' => ['nullable', 'string', 'max:255'],
-            'image_file' => ['nullable', 'file', 'image', 'mimes:jpeg,jpg,png,webp', 'max:5120'],
+            'image' => $request->hasFile('image')
+                ? ['file', 'image', 'mimes:jpeg,jpg,png,webp', 'max:5120']
+                : ['nullable', 'file'],
+            'image_source_url' => ['nullable', 'url', 'max:2048', 'required_with:image_attribution'],
+            'image_attribution' => ['nullable', 'string', 'max:500', 'required_with:image_source_url'],
             'calories' => ['nullable', 'numeric', 'min:0'],
             'protein' => ['nullable', 'numeric', 'min:0'],
             'carbs' => ['nullable', 'numeric', 'min:0'],

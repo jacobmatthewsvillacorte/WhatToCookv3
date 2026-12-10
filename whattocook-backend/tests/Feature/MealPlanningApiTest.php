@@ -19,7 +19,8 @@ class MealPlanningApiTest extends TestCase
     {
         [$owner, $member, $family] = $this->family();
         $diner = HouseholdProfile::create(['family_id' => $family['id'], 'name' => 'Mika']);
-        $recipe = $this->recipe($owner, 'Tinola');
+        $recipe = $this->recipe($owner, 'Tinola', 'Chicken');
+        $recipe->ingredients()->create(['name' => 'Pechay', 'quantity' => '1', 'unit' => 'bundle']);
 
         $plan = $this->actingAs($owner, 'sanctum')->postJson('/api/meal-plans', [
             'recipe_id' => $recipe->id, 'family_id' => $family['id'], 'planned_date' => '2026-08-03', 'meal_type' => 'dinner',
@@ -35,6 +36,7 @@ class MealPlanningApiTest extends TestCase
         [$owner, , $family] = $this->family();
         $diner = HouseholdProfile::create(['family_id' => $family['id'], 'name' => 'Ana', 'allergies' => ['peanut']]);
         $safe = $this->recipe($owner, 'Safe Recipe', 'Chicken');
+        $safe->ingredients()->create(['name' => 'Pechay', 'quantity' => '1', 'unit' => 'bundle']);
         $this->recipe($owner, 'Unsafe Recipe', 'Peanut');
 
         $this->actingAs($owner, 'sanctum')->postJson('/api/meal-plan-batches/generate', [
@@ -81,7 +83,8 @@ class MealPlanningApiTest extends TestCase
     {
         [$owner, $member, $family] = $this->family();
         $diner = HouseholdProfile::create(['family_id' => $family['id'], 'user_id' => $member->id, 'name' => $member->name]);
-        $recipe = $this->recipe($owner, 'Tinola');
+        $recipe = $this->recipe($owner, 'Tinola', 'Chicken');
+        $recipe->ingredients()->create(['name' => 'Pechay', 'quantity' => '1', 'unit' => 'bundle']);
         MealPlan::create(['user_id' => $member->id, 'recipe_id' => $recipe->id, 'planned_date' => '2026-08-03', 'meal_type' => 'dinner', 'servings' => 1, 'status' => 'scheduled']);
 
         $this->actingAs($owner, 'sanctum')->postJson('/api/meal-plans', [
@@ -99,6 +102,10 @@ class MealPlanningApiTest extends TestCase
             'family_id' => $family['id'], 'name' => 'Ari', 'relation' => 'child', 'birth_date' => '2026-07-01',
         ]);
         $spicy = $this->recipe($owner, 'Spicy Adult Ulam', 'siling labuyo');
+        $spicy->ingredients()->createMany([
+            ['name' => 'Chicken', 'quantity' => '1', 'unit' => 'kg'],
+            ['name' => 'Pechay', 'quantity' => '1', 'unit' => 'bundle'],
+        ]);
 
         $this->actingAs($owner, 'sanctum')->postJson('/api/meal-plans', [
             'recipe_id' => $spicy->id, 'family_id' => $family['id'], 'planned_date' => '2032-08-03', 'meal_type' => 'dinner',
@@ -130,6 +137,7 @@ class MealPlanningApiTest extends TestCase
         [$owner, , $family] = $this->family();
         $diner = HouseholdProfile::create(['family_id' => $family['id'], 'name' => 'Mika', 'dietary_restrictions' => ['vegetarian']]);
         $safe = $this->recipe($owner, 'Vegetable Munggo', 'mung beans');
+        $safe->ingredients()->create(['name' => 'Pechay', 'quantity' => '1', 'unit' => 'bundle']);
         $this->recipe($owner, 'Chicken Tinola', 'chicken');
 
         $this->actingAs($owner, 'sanctum')->postJson('/api/meal-plan-batches/generate', [

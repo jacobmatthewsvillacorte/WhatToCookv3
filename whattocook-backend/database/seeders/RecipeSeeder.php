@@ -9,6 +9,7 @@ class RecipeSeeder extends Seeder
 {
     public function run(): void
     {
+        $unitNormalizer = app(\App\Services\ConfirmedPurchaseService::class);
         $recipes = [
             [
                 'name' => 'Adobong Manok',
@@ -365,7 +366,13 @@ class RecipeSeeder extends Seeder
             // editorial corrections to an existing local database.
             $model = Recipe::updateOrCreate(['name' => $recipe['name']], $recipe);
             $model->ingredients()->delete();
-            $model->ingredients()->createMany($ingredients);
+            $model->ingredients()->createMany(array_map(function (array $ingredient) use ($unitNormalizer) {
+                if (isset($ingredient['unit'])) {
+                    $ingredient['unit'] = $unitNormalizer->normaliseUnit($ingredient['unit']);
+                }
+
+                return $ingredient;
+            }, $ingredients));
         }
     }
 }

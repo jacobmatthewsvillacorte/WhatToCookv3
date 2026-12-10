@@ -14,6 +14,7 @@ return new class extends Migration
             $table->foreignId('recipe_id')->constrained()->onDelete('cascade');
             $table->date('planned_date');
             $table->string('meal_type');
+            $table->json('secondary_dish')->nullable();
             $table->timestamps();
         });
     }

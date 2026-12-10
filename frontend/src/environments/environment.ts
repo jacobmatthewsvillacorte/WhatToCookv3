@@ -4,9 +4,9 @@
 
 export const environment = {
   production: false,
-  // The phone and computer must be on the same Wi-Fi network for local Android testing.
-  apiBaseUrl: 'http://127.0.0.1:8000/api',
-  androidApiBaseUrl: 'http://172.20.10.11:8000/api'
+  // Matches Laravel's default `php artisan serve` development port.
+  apiBaseUrl: 'http://127.0.0.1:8001/api',
+  androidApiBaseUrl: 'http://192.168.100.14:8001/api'
 };
 /*
  * For easier debugging in development mode, you can import the following file
