@@ -1,22 +1,13 @@
 <ion-content>
   <div class="page wtc-tab-page">
-    <section *ngIf="loading" class="wtc-state wtc-state--loading" role="status" aria-live="polite">
-      <ion-spinner aria-label="Loading your kitchen overview"></ion-spinner>
-      <h2>Getting your kitchen ready</h2>
-      <p>Loading your pantry and meal ideas.</p>
-    </section>
+    <app-state *ngIf="loading" kind="loading" heading="Getting your kitchen ready" message="Loading your pantry and meal ideas." spinnerLabel="Loading your kitchen overview"></app-state>
 
-    <section *ngIf="!loading && error" class="wtc-state wtc-state--error" role="alert">
-      <ion-icon class="wtc-state__icon" name="alert-circle-outline" aria-hidden="true"></ion-icon>
-      <h2>We couldn’t load Home</h2>
-      <p>{{ error }}</p>
-      <ion-button fill="outline" (click)="loadDashboardData()">Try again</ion-button>
-    </section>
+    <app-state *ngIf="!loading && error" kind="error" heading="We couldn’t load Home" [message]="error" actionLabel="Try again" (action)="loadDashboardData()"></app-state>
 
     <ng-container *ngIf="!loading && !error">
       <section class="dashboard-intro">
         <div>
-          <p class="eyebrow">{{ greeting }}, {{ auth.user?.name || 'there' }}</p>
+          <p class="wtc-eyebrow">{{ greeting }}, {{ auth.user?.name || 'there' }}</p>
           <h1>What’s happening in your kitchen today?</h1>
         </div>
         <ion-button fill="clear" size="small" (click)="loadDashboardData()" aria-label="Refresh dashboard">
@@ -37,8 +28,8 @@
       <p class="load-notice" *ngIf="notice" role="status"><ion-icon name="information-circle-outline"></ion-icon>{{ notice }}</p>
 
       <section class="dashboard-section pantry-overview">
-        <div class="section-heading">
-          <div><p class="eyebrow">Pantry overview</p><h2>At a glance</h2></div>
+        <div class="wtc-section-heading">
+          <div><p class="wtc-eyebrow">Pantry overview</p><h2>At a glance</h2></div>
           <a routerLink="/tabs/pantry">Manage pantry</a>
         </div>
         <div class="pantry-grid">
@@ -69,8 +60,8 @@
       </section>
 
       <section class="dashboard-section" *ngIf="attention(overviewItems()).length">
-        <div class="section-heading">
-          <div><p class="eyebrow">Use soon</p><h2>Items needing attention</h2></div>
+        <div class="wtc-section-heading">
+          <div><p class="wtc-eyebrow">Use soon</p><h2>Items needing attention</h2></div>
           <a routerLink="/tabs/pantry">See pantry</a>
         </div>
         <div class="expiry-scroll">
@@ -84,8 +75,8 @@
       </section>
 
       <section class="dashboard-section recommendations">
-        <div class="section-heading">
-          <div><p class="eyebrow">Based on {{ selectedPantryLabel }}</p><h2>Recommended for your household</h2></div>
+        <div class="wtc-section-heading">
+          <div><p class="wtc-eyebrow">Based on {{ selectedPantryLabel }}</p><h2>Recommended for your household</h2></div>
           <a routerLink="/tabs/recipes">See all</a>
         </div>
         <div class="recipe-list" *ngIf="recommendations.length; else noRecommendations">
@@ -95,19 +86,18 @@
               <span class="match-badge">{{ item.match_percentage }}% pantry match</span>
               <h3>{{ item.recipe.name }}</h3>
               <p><ion-icon name="time-outline"></ion-icon>{{ (item.recipe.prep_time || 0) + (item.recipe.cook_time || 0) }} min <i></i><ion-icon name="people-outline"></ion-icon>{{ item.recipe.servings || 2 }} servings</p>
-              <small class="ready" *ngIf="!item.missing_ingredients.length">Everything is in your pantry</small>
+              <small *ngIf="item.missing_ingredients.length">Missing: <ng-container *ngFor="let ingredient of item.missing_ingredients; let last = last">{{ ingredient.name }}{{ last ? '' : ', ' }}</ng-container></small>
+              <small *ngIf="item.needs_review_ingredients?.length">Check {{ item.needs_review_ingredients?.length }} pantry item{{ item.needs_review_ingredients?.length === 1 ? '' : 's' }}</small>
+              <small class="ready" *ngIf="!item.missing_ingredients.length && !item.needs_review_ingredients?.length">Everything is in your pantry</small>
               <ion-button size="small" (click)="cookRecommendation($event, item)"><ion-icon name="restaurant-outline" slot="start"></ion-icon>Cook now</ion-button>
               <small class="missing" *ngIf="item.missing_ingredients.length">Missing: <ng-container *ngFor="let ingredient of item.missing_ingredients; let last = last">{{ ingredient.name }}<span *ngIf="!last">, </span></ng-container></small>
             </div>
           </a>
         </div>
         <ng-template #noRecommendations>
-          <section class="wtc-state wtc-state--empty wtc-state--compact">
-            <ion-icon class="wtc-state__icon" name="restaurant-outline" aria-hidden="true"></ion-icon>
-            <h2>No meal ideas yet</h2>
-            <p>Add recipes and pantry items to receive recommendations.</p>
+          <app-state kind="empty" [compact]="true" iconName="restaurant-outline" heading="No meal ideas yet" message="Add recipes and pantry items to receive recommendations.">
             <ion-button fill="outline" routerLink="/tabs/recipes">Browse recipes</ion-button>
-          </section>
+          </app-state>
         </ng-template>
       </section>
     </ng-container>

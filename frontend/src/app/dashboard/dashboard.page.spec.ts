@@ -3,13 +3,13 @@ import { HttpClientTestingModule } from '@angular/common/http/testing';
 import { IonicModule } from '@ionic/angular';
 import { FormsModule } from '@angular/forms';
 
-import { ExploreContainerComponentModule } from '../explore-container/explore-container.module';
 
 import { DashboardPage } from './dashboard.page';
 import { of } from 'rxjs';
 import { ApiService, Family } from '../services/api.service';
 import { HouseholdContextService } from '../services/household-context.service';
 import { AuthService } from '../services/auth.service';
+import { StateComponent } from '../shared/state/state.component';
 
 describe('DashboardPage', () => {
   let component: DashboardPage;
@@ -18,7 +18,7 @@ describe('DashboardPage', () => {
   beforeEach(async () => {
     await TestBed.configureTestingModule({
       declarations: [DashboardPage],
-      imports: [IonicModule.forRoot(), FormsModule, ExploreContainerComponentModule, HttpClientTestingModule]
+      imports: [StateComponent, IonicModule.forRoot(), FormsModule, HttpClientTestingModule]
     }).compileComponents();
 
     fixture = TestBed.createComponent(DashboardPage);
@@ -28,6 +28,43 @@ describe('DashboardPage', () => {
 
   it('should create', () => {
     expect(component).toBeTruthy();
+  });
+
+  it('does not claim the pantry is complete when ingredients need review', () => {
+    component.recommendations = [{
+      recipe: { id: 1, name: 'Chicken Adobo' },
+      match_percentage: 33,
+      available_ingredients: [],
+      missing_ingredients: [],
+      needs_review_ingredients: [
+        { name: 'Chicken', substitutes: [] },
+        { name: 'Soy sauce', substitutes: [] },
+      ],
+    }];
+
+    fixture.detectChanges();
+
+    const text = fixture.nativeElement.textContent;
+    expect(text).toContain('Check 2 pantry items');
+    expect(text).not.toContain('Everything is in your pantry');
+  });
+
+  it('shows missing ingredient names on recommendations', () => {
+    component.recommendations = [{
+      recipe: { id: 2, name: 'Chicken Tinola' },
+      match_percentage: 50,
+      available_ingredients: [],
+      missing_ingredients: [
+        { name: 'Onion', substitutes: [] },
+        { name: 'Garlic', substitutes: [] },
+      ],
+    }];
+
+    fixture.detectChanges();
+
+    const text = fixture.nativeElement.textContent;
+    expect(text).toContain('Missing: Onion, Garlic');
+    expect(text).not.toContain('Missing 2 ingredients');
   });
 
   it('loads personal stock alongside every authorized household inventory', () => {

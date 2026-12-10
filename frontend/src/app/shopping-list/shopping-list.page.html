@@ -8,13 +8,13 @@
 <ion-content>
   <main class="page wtc-direct-page shopping-page" id="main-content">
     <p *ngIf="household">Shared with {{ household.name }}</p>
-    <p class="message" *ngIf="message" role="status">{{ message }}</p>
+    <p class="wtc-notice" *ngIf="message" role="status">{{ message }}</p>
 
     <ion-card class="shopping-add-card" aria-labelledby="shopping-add-title">
-      <ion-card-content>
+      <ion-card-content class="wtc-form">
         <h2 id="shopping-add-title">Add an item</h2>
         <ion-input label="Ingredient" labelPlacement="stacked" [(ngModel)]="name"></ion-input>
-        <ion-grid><ion-row><ion-col><ion-input label="Quantity" labelPlacement="stacked" [(ngModel)]="quantity"></ion-input></ion-col><ion-col><ion-input label="Unit" labelPlacement="stacked" [(ngModel)]="unit"></ion-input></ion-col></ion-row></ion-grid>
+        <div class="wtc-field-row"><ion-input label="Quantity" labelPlacement="stacked" [(ngModel)]="quantity"></ion-input><ion-input label="Unit" labelPlacement="stacked" [(ngModel)]="unit"></ion-input></div>
         <ion-button expand="block" (click)="add()">Add item</ion-button>
       </ion-card-content>
     </ion-card>
@@ -35,10 +35,10 @@
 
     <ion-card *ngIf="purchaseItem" class="purchase-review">
       <ion-card-header><ion-card-title>Confirm purchase</ion-card-title><ion-card-subtitle>Review this item before it creates stock in the {{ household ? household.name + ' shared' : 'personal' }} pantry.</ion-card-subtitle></ion-card-header>
-      <ion-card-content>
+      <ion-card-content class="wtc-form">
         <ion-input label="Ingredient" labelPlacement="stacked" [(ngModel)]="purchase.name"></ion-input>
-        <ion-grid><ion-row><ion-col><ion-input label="Quantity" labelPlacement="stacked" type="number" min="0.001" [(ngModel)]="purchase.quantity"></ion-input></ion-col><ion-col><ion-input label="Unit" labelPlacement="stacked" [(ngModel)]="purchase.unit"></ion-input></ion-col></ion-row></ion-grid>
-        <ion-grid><ion-row><ion-col><ion-input label="Purchased on" labelPlacement="stacked" type="date" [(ngModel)]="purchase.purchase_date"></ion-input></ion-col><ion-col><ion-input label="Printed expiry (optional)" labelPlacement="stacked" type="date" [(ngModel)]="purchase.expiry_date"></ion-input></ion-col></ion-row></ion-grid>
+        <div class="wtc-field-row"><ion-input label="Quantity" labelPlacement="stacked" type="number" min="0.001" [(ngModel)]="purchase.quantity"></ion-input><ion-input label="Unit" labelPlacement="stacked" [(ngModel)]="purchase.unit"></ion-input></div>
+        <div class="wtc-field-row"><ion-input label="Purchased on" labelPlacement="stacked" type="date" [(ngModel)]="purchase.purchase_date"></ion-input><ion-input label="Printed expiry (optional)" labelPlacement="stacked" type="date" [(ngModel)]="purchase.expiry_date"></ion-input></div>
         <ion-select label="Storage" labelPlacement="stacked" [(ngModel)]="purchase.storage_type"><ion-select-option value="unknown">Unknown</ion-select-option><ion-select-option value="room_temperature">Room temperature</ion-select-option><ion-select-option value="refrigerated">Refrigerated</ion-select-option><ion-select-option value="frozen">Frozen</ion-select-option></ion-select>
         <p class="hint" *ngIf="!purchase.expiry_date">Without a printed expiry, WhatToCook adds a clearly marked estimate and freshness-review date.</p>
         <p class="hint" *ngIf="purchase.expiry_date">The printed expiry will be recorded as entered; no estimate will be used.</p>
@@ -47,17 +47,9 @@
       </ion-card-content>
     </ion-card>
 
-    <section *ngIf="loading" class="wtc-state wtc-state--loading" role="status" aria-live="polite">
-      <ion-spinner aria-label="Loading shopping list"></ion-spinner>
-      <h2>Loading your shopping list</h2>
-    </section>
-    <section *ngIf="!loading && loadError" class="wtc-state wtc-state--error" role="alert">
-      <ion-icon class="wtc-state__icon" name="alert-circle-outline" aria-hidden="true"></ion-icon>
-      <h2>Shopping list is unavailable</h2>
-      <p>{{ loadError }}</p>
-      <ion-button fill="outline" (click)="load()">Try again</ion-button>
-    </section>
-    <ion-list *ngIf="!loading && !loadError" aria-label="Shopping list items">
+    <app-state *ngIf="loading" kind="loading" heading="Loading your shopping list" spinnerLabel="Loading shopping list"></app-state>
+    <app-state *ngIf="!loading && loadError" kind="error" heading="Shopping list is unavailable" [message]="loadError" actionLabel="Try again" (action)="load()"></app-state>
+    <ion-list *ngIf="!loading && !loadError && items.length" aria-label="Shopping list items">
       <ion-item *ngFor="let item of items">
         <ion-checkbox slot="start" [checked]="item.is_purchased" (ionChange)="toggle(item)" aria-label="Mark {{ item.ingredient_name }} as bought"></ion-checkbox>
         <ion-label [class.done]="item.is_purchased">{{ item.ingredient_name }}<p *ngIf="!item.is_purchased">Buy: {{ item.purchase_quantity || item.quantity || 'Amount to confirm' }} {{ item.purchase_unit || item.unit || '' }}</p><p *ngIf="item.quantity && (item.purchase_quantity || item.purchase_unit) && !item.is_purchased">Recipe need: {{ item.quantity }} {{ item.unit || '' }}</p><p *ngIf="item.purchase_note && !item.is_purchased">{{ item.purchase_note }}</p><p *ngIf="item.is_purchased">{{ item.quantity || '' }} {{ item.unit || '' }}</p></ion-label>
@@ -65,12 +57,9 @@
         <ion-button fill="clear" color="danger" slot="end" (click)="remove(item)" aria-label="Remove {{ item.ingredient_name }}"><ion-icon name="trash-outline"></ion-icon></ion-button>
       </ion-item>
     </ion-list>
-    <section class="wtc-state wtc-state--empty" *ngIf="!loading && !loadError && !items.length">
-      <ion-icon class="wtc-state__icon" name="cart-outline" aria-hidden="true"></ion-icon>
-      <h2>Your shopping list is empty</h2>
-      <p>Add an ingredient or add missing recipe ingredients from Recipes.</p>
-      <ion-button fill="outline" routerLink="/tabs/recipes">Browse recipes</ion-button>
-    </section>
+    <app-state *ngIf="!loading && !loadError && !items.length" kind="empty" iconName="cart-outline" heading="Your shopping list is empty" message="Add an ingredient or add missing recipe ingredients from Recipes.">
+        <ion-button fill="outline" routerLink="/tabs/recipes">Browse recipes</ion-button>
+      </app-state>
   </main>
 </ion-content>
 

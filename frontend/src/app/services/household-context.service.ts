@@ -18,6 +18,11 @@ export interface HouseholdContextState {
  */
 @Injectable({ providedIn: 'root' })
 export class HouseholdContextService {
+  private refreshVersion = 0;
+  private inFlightRefresh?: {
+    userId: number;
+    observable: Observable<HouseholdContextState>;
+  };
   private readonly stateSubject = new BehaviorSubject<HouseholdContextState>({
     userId: null,
     families: [],
@@ -49,7 +54,8 @@ export class HouseholdContextService {
   /** Loads accepted households and resolves the user's chosen plan context. */
   refresh(userId: number | undefined): Observable<HouseholdContextState> {
     if (!userId || !this.api.hasToken) {
-      return of(this.publishState(null, [], null));
+      this.clear();
+      return of(this.snapshot);
     }
 
     if (this.refreshInFlight) return this.refreshInFlight;
@@ -59,6 +65,9 @@ export class HouseholdContextService {
 
     this.refreshInFlight = this.api.families().pipe(
       map(families => {
+        if (version !== this.refreshVersion) {
+          return this.snapshot;
+        }
         const savedContext = this.readSavedContext(userId);
         const activeFamily = savedContext === 'personal'
           ? null
