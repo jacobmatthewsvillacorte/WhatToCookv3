@@ -65,6 +65,7 @@ describe('DashboardPage', () => {
     const text = fixture.nativeElement.textContent;
     expect(text).toContain('Missing: Onion, Garlic');
     expect(text).not.toContain('Missing 2 ingredients');
+    expect(text.match(/Missing:/g)).toEqual(['Missing:']);
   });
 
   it('loads personal stock alongside every authorized household inventory', () => {

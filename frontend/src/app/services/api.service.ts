@@ -3,9 +3,6 @@ import { HttpClient, HttpHeaders } from '@angular/common/http';
 import { finalize, Observable, of, shareReplay, tap } from 'rxjs';
 import { Capacitor } from '@capacitor/core';
 import { environment } from '../../environments/environment';
-import {
-  PantryItem, PackageItem, Family, RecipeIngredient, RecipeSummary, Recommendation, RecipeSearchResponse, RecipeDetail, RecipeNutrition, Profile, HouseholdProfile, FamilyInvitation, CatalogIngredient, PantryInputCandidate, PantryInputResult, ChildMealPlan, MealPlan, MealPlanPayload, MealPlanBatch, MealPlanBatchGenerationPayload, MealPlanBatchMealPayload, MealPlanIngredientStatus, MealPlanBatchSummary, PersonalMealConflict, MealPlanBatchResponse, PurchasedPlanIngredient, MealPlanIngredientCheck, MealPlanPreflight, ShoppingListItem, ConfirmedPurchase, MealHistoryItem, RecipeReview
-} from './api.models';
 
 export interface PantryItem { id: number; name: string; quantity?: string; quantity_value?: number | string; unit?: string; purchase_date?: string; expiry_date?: string; purchase_source?: string; storage_type?: string; freshness_condition?: string; freshness_status?: 'fresh' | 'review' | 'spoiled' | 'used' | 'discarded'; freshness_review_date?: string; freshness_confidence?: 'high' | 'medium' | 'low'; is_expiry_estimated?: boolean; family_id?: number | null; last_used_quantity?: number | string | null; last_usage_reason?: string | null; }
 export interface PackageItem { id: number; name: string; quantity?: number | string; unit?: string; }
