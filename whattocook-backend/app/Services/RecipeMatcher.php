@@ -77,6 +77,7 @@ class RecipeMatcher
     /** Returns stock in the recipe ingredient's unit for plan preview and cooking preflight. */
     public function availabilityFor(string $ingredientName, ?string $unit, Collection $pantry): array
     {
+        $this->loadPackageConversions($pantry);
         $matchingItems = $this->matchingLots($ingredientName, $pantry);
         $compatibleItems = array_values(array_filter(
             $matchingItems,
@@ -118,10 +119,9 @@ class RecipeMatcher
     private function matchingLots(string $ingredientName, Collection $pantry): array
     {
         $key = $this->normalise($ingredientName);
-        $words = array_filter(explode(' ', $key), fn (string $word) => strlen($word) > 2);
         $matches = [];
-        foreach ($this->indexPantry($pantry) as [$item, $name, $nameWords]) {
-            if ($key === $name || str_contains($key, $name) || str_contains($name, $key) || array_intersect($words, $nameWords) !== []) {
+        foreach ($this->indexPantry($pantry) as [$item, $name]) {
+            if ($this->isIngredientMatch($key, $name)) {
                 $matches[] = $item;
             }
         }
@@ -156,6 +156,7 @@ class RecipeMatcher
      */
     public function matchingPantryItemsFor(string $ingredientName, ?string $unit, Collection $pantry): Collection
     {
+        $this->loadPackageConversions($pantry);
         return collect($this->matchingLots($ingredientName, $pantry))
             ->filter(fn (PantryItem $item) => $this->unitsAreCompatible($unit, $item->unit) || $this->packageConversionFor($item, $unit) !== null)
             ->values();
@@ -268,22 +269,59 @@ class RecipeMatcher
     /** Package conversions already loaded by this instance, keyed by scope|ingredient|package unit. */
     private array $conversionCache = [];
 
+    /** @var array<int, bool> Pantry collections whose conversion rows were loaded. */
+    private array $loadedConversionPantries = [];
+
+    private function loadPackageConversions(Collection $pantry): void
+    {
+        $id = spl_object_id($pantry);
+        if ($this->loadedConversionPantries[$id] ?? false) {
+            return;
+        }
+
+        $first = $pantry->first();
+        if (! $first) {
+            $this->loadedConversionPantries[$id] = true;
+            return;
+        }
+
+        $query = IngredientPackageConversion::query()
+            ->where('user_id', $first->user_id);
+        if ($first->family_id === null) {
+            $query->whereNull('family_id');
+        } else {
+            $query->where('family_id', $first->family_id);
+        }
+
+        $ingredients = $pantry->map(fn (PantryItem $item) => $this->normalise($item->name))->unique()->values();
+        $units = $pantry->map(fn (PantryItem $item) => $this->normalise((string) $item->unit))->unique()->values();
+        $conversions = $query
+            ->whereIn('ingredient_name', $ingredients)
+            ->whereIn('package_unit', $units)
+            ->get();
+
+        foreach ($pantry as $item) {
+            $key = $this->conversionKey($item);
+            $this->conversionCache[$key] = $conversions->filter(
+                fn (IngredientPackageConversion $conversion) => $conversion->ingredient_name === $this->normalise($item->name)
+                    && $conversion->package_unit === $this->normalise((string) $item->unit),
+            )->values();
+        }
+
+        $this->loadedConversionPantries[$id] = true;
+    }
+
     private function packageConversionFor(PantryItem $item, ?string $recipeUnit): ?IngredientPackageConversion
     {
         if (! $recipeUnit || $this->unitsAreCompatible($recipeUnit, $item->unit)) return null;
 
-        // One query per (scope, ingredient, package unit) per request instead of
-        // one per pantry item per recipe ingredient.
-        $key = implode('|', [$item->user_id, $item->family_id, $this->normalise($item->name), $this->normalise((string) $item->unit)]);
-        $this->conversionCache[$key] ??= IngredientPackageConversion::query()
-            ->where('user_id', $item->user_id)
-            ->where('family_id', $item->family_id)
-            ->where('ingredient_name', $this->normalise($item->name))
-            ->where('package_unit', $this->normalise((string) $item->unit))
-            ->get();
-
-        return $this->conversionCache[$key]
+        return ($this->conversionCache[$this->conversionKey($item)] ?? collect())
             ->first(fn (IngredientPackageConversion $conversion) => $this->unitsAreCompatible($recipeUnit, $conversion->amount_unit));
+    }
+
+    private function conversionKey(PantryItem $item): string
+    {
+        return implode('|', [$item->user_id, $item->family_id, $this->normalise($item->name), $this->normalise((string) $item->unit)]);
     }
 
     private function unitGroup(string $unit): string

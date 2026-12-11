@@ -22,7 +22,7 @@ The pantry is loaded once for the active scope (personal or family), only `fresh
 
 ## RecipeMatcher in short
 
-- **Name match** (`isIngredientMatch`): normalised names match if equal, if one contains the other (`chicken breast` / `chicken`), or if they share a word longer than 2 letters. This is deliberately loose for *pantry coverage*. It is **not** the safety check: safety uses the stricter word-aware `FoodSafetyTaxonomy`, so "eggplant" never trips an egg allergy.
+- **Name match** (`isIngredientMatch`): normalised names match exactly, or for an explicit set of safe aliases (generic chicken/known cuts and bihon/bihon noodles). This prevents broad substring matches such as "chicken" matching "chicken broth". It is **not** the safety check: safety uses the stricter word-aware `FoodSafetyTaxonomy`, so "eggplant" never trips an egg allergy.
 - **Lots:** several pantry rows for one ingredient are summed in the recipe unit.
 - **Units:** weight converts within g/kg, volume within mL/L. Anything else needs a `ingredient_package_conversions` row for that scope, or the ingredient is *Needs review*. The matcher never guesses.
 - **Same logic for cooking:** `matchingPantryItemsFor` and `quantityFromUnit` are used again at cook time so deduction removes exactly what preflight promised.
@@ -31,7 +31,7 @@ The pantry is loaded once for the active scope (personal or family), only `fresh
 
 | Problem | Fix |
 | --- | --- |
-| `packageConversionFor` ran one SQL query per pantry item per ingredient (hundreds of queries on recommendations) | Results are memoised per matcher instance, keyed by `user|family|ingredient|unit`. One query per distinct item per request |
+| `packageConversionFor` ran one SQL query per pantry item per ingredient (hundreds of queries on recommendations) | Conversion rows are preloaded once per pantry collection and indexed by `user|family|ingredient|unit` |
 | Every endpoint ran `Recipe::with('ingredients')->get()` (about 100 recipes plus all ingredients) | `RecipeCatalog::all()` caches the catalogue forever (as plain arrays, rebuilt into models once per request) |
 | Batch generation reloaded the catalogue, and the household roster twice, for every day of the range | Loaded once before the day loop in `MealPlanBatchController::generate` |
 
