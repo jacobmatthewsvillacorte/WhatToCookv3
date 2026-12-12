@@ -15,7 +15,7 @@ describe('ShoppingListPage', () => {
   });
 
   beforeEach(() => {
-    api = jasmine.createSpyObj<ApiService>('ApiService', ['deletePurchasedShoppingItems']);
+    api = jasmine.createSpyObj<ApiService>('ApiService', ['deletePurchasedShoppingItems', 'addShoppingItem']);
     component = new ShoppingListPage(
       api,
       { user: { id: 1 } } as AuthService,
@@ -32,6 +32,19 @@ describe('ShoppingListPage', () => {
     component.beginPurchase(component.items[0]);
     expect(component.purchase.quantity).toBe('100');
     expect(component.purchase.unit).toBe('ml');
+  });
+
+  it('opens and closes the purchase review overlay for the selected item', () => {
+    const selected = item(4, false);
+
+    component.beginPurchase(selected);
+
+    expect(component.purchaseItem).toBe(selected);
+    expect(component.purchase.name).toBe(selected.ingredient_name);
+
+    component.cancelPurchase();
+
+    expect(component.purchaseItem).toBeUndefined();
   });
 
   it('does not request bulk deletion when there are no purchased items', () => {
@@ -62,5 +75,19 @@ describe('ShoppingListPage', () => {
     expect(component.items.map(current => current.id)).toEqual([1, 2]);
     expect(component.message).toBe('Denied.');
     expect(component.deletingBought).toBeFalse();
+  });
+
+  it('sends the selected unit and default quantity to the server before showing success', () => {
+    const saved = { ...item(3, false), ingredient_name: 'Coconut milk', quantity: '1', unit: 'cup' };
+    api.addShoppingItem.and.returnValue(of(saved));
+    component.name = ' Coconut milk ';
+    component.unit = 'cup';
+
+    component.add();
+
+    expect(api.addShoppingItem).toHaveBeenCalledWith(jasmine.objectContaining({ ingredient_name: 'Coconut milk', quantity: '1', unit: 'cup', is_purchased: false }));
+    expect(component.items).toEqual([saved]);
+    expect(component.message).toBe('Item added to your shopping list.');
+    expect(component.quantity).toBe('1');
   });
 });

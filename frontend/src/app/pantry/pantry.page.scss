@@ -1,3 +1,5 @@
+@use '../shared/pantry-form-controls' as pantryForm;
+
 .pantry-page {
   padding-bottom: 116px; /* room for the sticky add bar */
 }
@@ -320,39 +322,7 @@
   margin-top: var(--wtc-space-3);
 }
 
-.form-row {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: var(--wtc-space-3);
-}
-
-.quantity-stepper {
-  margin-top: var(--wtc-space-3);
-}
-
-.quantity-stepper ion-label {
-  display: block;
-  margin-bottom: var(--wtc-space-2);
-  color: var(--wtc-color-text-muted);
-  font-size: var(--wtc-font-size-xs);
-}
-
-.quantity-stepper > div {
-  display: flex;
-  align-items: center;
-  border-bottom: 1px solid var(--wtc-color-border);
-}
-
-.quantity-stepper ion-input {
-  margin: 0;
-  text-align: center;
-}
-
-.quantity-stepper ion-button {
-  --padding-start: 7px;
-  --padding-end: 7px;
-  margin: 0;
-}
+@include pantryForm.controls;
 
 .parsed-batch article {
   display: grid;

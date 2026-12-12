@@ -5,14 +5,17 @@ import { ApiService, ConfirmedPurchase, Family, ShoppingListItem } from '../serv
 import { AuthService } from '../services/auth.service';
 import { HouseholdContextService } from '../services/household-context.service';
 import { ExportLine, ExportService } from '../services/export.service';
+import { COMMON_UNITS } from '../shared/common-units';
 
 @Component({ selector: 'app-shopping-list', templateUrl: './shopping-list.page.html', styleUrls: ['./shopping-list.page.scss'], standalone: false })
 export class ShoppingListPage {
   items: ShoppingListItem[] = [];
   household?: Family;
   name = '';
-  quantity = '';
+  quantity = '1';
   unit = '';
+  savingItem = false;
+  readonly commonUnits = COMMON_UNITS;
   message = '';
   loading = false;
   loadError = '';
@@ -24,6 +27,7 @@ export class ShoppingListPage {
   confirmDeleteAll = false;
   purchaseItem?: ShoppingListItem;
   purchase: ConfirmedPurchase = this.emptyPurchase();
+  purchaseMessage = '';
   confirmingPurchase = false;
   private loadSubscription?: Subscription;
   private loadAttempt = 0;
@@ -47,6 +51,7 @@ export class ShoppingListPage {
 
   get remainingItems(): ShoppingListItem[] { return this.items.filter(item => !item.is_purchased); }
   get purchasedItems(): ShoppingListItem[] { return this.items.filter(item => item.is_purchased); }
+  adjustQuantity(change: number): void { this.quantity = String(Math.max(1, Number(this.quantity || 0) + change)); }
 
   load(): void {
     const id = this.auth.user?.id;
@@ -85,15 +90,25 @@ export class ShoppingListPage {
   }
 
   add(): void {
-    if (!this.name.trim()) return;
-    this.api.addShoppingItem({ ingredient_name: this.name.trim(), quantity: this.quantity || null, unit: this.unit || null, is_purchased: false, family_id: this.household?.id || null }).subscribe({
+    if (!this.name.trim() || !Number.isFinite(Number(this.quantity)) || Number(this.quantity) <= 0 || !this.unit) {
+      this.message = 'Enter an ingredient, a positive quantity, and a unit.';
+      return;
+    }
+    if (this.savingItem) return;
+    this.savingItem = true;
+    this.message = '';
+    this.api.addShoppingItem({ ingredient_name: this.name.trim(), quantity: this.quantity, unit: this.unit, is_purchased: false, family_id: this.household?.id || null }).subscribe({
       next: item => {
-        this.name = this.quantity = this.unit = '';
+        this.name = '';
+        this.quantity = '1';
+        this.unit = '';
+        this.savingItem = false;
+        this.message = 'Item added to your shopping list.';
         const existingIndex = this.items.findIndex(current => current.id === item.id);
         if (existingIndex >= 0) this.items = this.items.map((current, index) => index === existingIndex ? item : current);
         else this.items = [...this.items, item];
       },
-      error: () => this.message = 'Could not add the item.',
+      error: error => { this.savingItem = false; this.message = error?.error?.message || 'Could not add the item.'; },
     });
   }
 
@@ -107,13 +122,15 @@ export class ShoppingListPage {
   beginPurchase(item: ShoppingListItem): void {
     this.purchaseItem = item;
     this.purchase = { ...this.emptyPurchase(), name: item.ingredient_name, quantity: item.purchase_quantity || item.quantity || '', unit: item.purchase_unit || item.unit || '' };
+    this.purchaseMessage = '';
   }
 
   confirmPurchase(): void {
     if (!this.purchaseItem || !this.purchase.quantity || !this.purchase.unit.trim()) {
-      this.message = 'Confirm a positive quantity and unit before adding stock.';
+      this.purchaseMessage = 'Confirm a positive quantity and unit before adding stock.';
       return;
     }
+    this.purchaseMessage = '';
     this.confirmingPurchase = true;
     this.api.confirmShoppingPurchase(this.purchaseItem.id, this.purchase).subscribe({
       next: result => {
@@ -128,12 +145,13 @@ export class ShoppingListPage {
         const validationMessage = validationErrors
           ? Object.keys(validationErrors).map(key => validationErrors[key][0]).find(message => !!message)
           : undefined;
-        this.message = validationMessage || error?.error?.message || 'Could not confirm this purchase.';
+        this.purchaseMessage = validationMessage || error?.error?.message || 'Could not confirm this purchase.';
       },
     });
   }
 
-  cancelPurchase(): void { this.purchaseItem = undefined; }
+  cancelPurchase(): void { this.purchaseItem = undefined; this.purchaseMessage = ''; }
+  onPurchaseDidDismiss(): void { this.cancelPurchase(); }
 
   markAllBought(): void {
     const remaining = this.remainingItems;

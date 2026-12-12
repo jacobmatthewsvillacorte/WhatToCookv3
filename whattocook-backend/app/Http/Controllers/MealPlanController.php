@@ -525,7 +525,6 @@ class MealPlanController extends Controller
         return \App\Services\RecipeCatalog::all()
             ->filter(fn (Recipe $recipe) => $this->foodSafety->recipeIsSafe($recipe, $profiles))
             ->filter(fn (Recipe $recipe) => ! $hasYoungChild || ! $this->hasYoungChildConflict($recipe))
-            ->filter(fn (Recipe $recipe) => ! $familyId || $this->hasProteinAndVegetables($recipe))
             ->filter(fn (Recipe $recipe) => ! $familyId || ! $this->hasLowSugarDiner($profiles) || ! $this->hasSugaryItems($recipe))
             ->values();
     }
@@ -559,15 +558,6 @@ class MealPlanController extends Controller
         $legacy = collect($profile->health_conditions ?? [])->map(fn ($value) => strtolower((string) $value));
         return in_array($profile->health_condition, ['diabetic', 'low_sugar'], true)
             || $legacy->contains(fn ($value) => str_contains($value, 'diabet') || str_contains($value, 'low sugar'));
-    }
-
-    private function hasProteinAndVegetables(Recipe $recipe): bool
-    {
-        $names = $recipe->ingredients->pluck('name')->map(fn ($name) => strtolower((string) $name));
-        $protein = $names->contains(fn ($name) => preg_match('/chicken|pork|beef|oxtail|fish|bangus|tilapia|salmon|tuna|shrimp|egg|tofu|beans|mung|lentil/', $name));
-        $vegetable = $names->contains(fn ($name) => preg_match('/kangkong|spinach|papaya|radish|labanos|eggplant|string beans|green beans|tomato|carrot|cabbage|cauliflower|snow peas|squash|malunggay|taro leaves|broccoli|ampalaya|pechay|bok choy|okra|chayote|sayote|upo/', $name));
-        $stapleCarb = $names->contains(fn ($name) => preg_match('/\brace\b|noodle|pasta|pandesal|bread|potato|corn|sweet potato|\bbanana\b(?! blossom)/', $name));
-        return $protein && $vegetable && ! $stapleCarb;
     }
 
     private function hasSugaryItems(Recipe $recipe): bool

@@ -171,4 +171,24 @@ class ConfirmedPurchaseApiTest extends TestCase
         $this->assertDatabaseMissing('shopping_lists', ['id' => $familyBought->id]);
         $this->assertDatabaseHas('shopping_lists', ['id' => $otherBought->id]);
     }
+
+    public function test_manual_shopping_item_saves_the_selected_unit(): void
+    {
+        $user = User::factory()->create();
+
+        $response = $this->actingAs($user, 'sanctum')->postJson('/api/shopping-list', [
+            'ingredient_name' => 'coconut milk',
+            'quantity' => '1',
+            'unit' => 'cup',
+            'is_purchased' => false,
+        ])->assertCreated()->assertJsonPath('unit', 'cup');
+
+        $this->assertDatabaseHas('shopping_lists', [
+            'id' => $response->json('id'),
+            'user_id' => $user->id,
+            'ingredient_name' => 'coconut milk',
+            'quantity' => '1',
+            'unit' => 'cup',
+        ]);
+    }
 }

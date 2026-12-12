@@ -75,6 +75,8 @@
 .planner-footer ion-toolbar { --padding-top: var(--wtc-space-2); --padding-bottom: calc(var(--wtc-space-2) + env(safe-area-inset-bottom)); --padding-start: var(--wtc-space-3); --padding-end: var(--wtc-space-3); border-top: 1px solid var(--wtc-color-border); box-shadow: var(--wtc-shadow-raised); }
 
 .planner-footer ion-button { margin: 0; }
+.editor-footer ion-toolbar { --padding-top: var(--wtc-space-2); --padding-bottom: calc(var(--wtc-space-2) + env(safe-area-inset-bottom)); --padding-start: var(--wtc-space-3); --padding-end: var(--wtc-space-3); border-top: 1px solid var(--wtc-color-border); }
+.editor-footer ion-button { margin: 0; }
 @media (max-width: 25.25rem) {
   .week-summary { align-items: flex-start; }
 

@@ -16,6 +16,7 @@ import { ModalController, ToastController } from '@ionic/angular';
 import { UseAmountModalComponent } from './use-amount-modal.component';
 import { FreshnessReminderService } from '../services/freshness-reminder.service';
 import { PantryChangeService } from '../services/pantry-change.service';
+import { COMMON_UNITS } from '../shared/common-units';
 
 interface PantryForm { name: string; quantity: string; unit: string; purchase_date: string; expiry_date: string; freshness_review_date: string; purchase_source: string; storage_type: string; freshness_condition: string; family_id: number | null; }
 interface ParsedPantryDraft { name: string; quantity: string; unit: string; selected: boolean; }
@@ -50,7 +51,7 @@ export class PantryPage implements OnDestroy {
   private readonly pantryChangeSubscription: Subscription;
   private readonly ingredientValidationSubscription: Subscription;
   private readonly ingredientNameChanges = new Subject<string>();
-  readonly commonUnits = ['pieces', 'cans', 'packs', 'bottles', 'boxes', 'kg', 'g', 'ml', 'litre'];
+  readonly commonUnits = COMMON_UNITS;
   private recognition: any; private voiceTranscript = ''; private stoppingVoice = false;
   constructor(private api: ApiService, private householdContext: HouseholdContextService, private auth: AuthService, private inputCache: PantryInputCacheService, private route: ActivatedRoute, private router: Router, private modalController: ModalController, private toastController: ToastController, private reminders: FreshnessReminderService, pantryChanges: PantryChangeService) {
     this.pantryChangeSubscription = pantryChanges.changes$.subscribe(change => this.applyPantryChange(change.items));

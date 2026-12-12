@@ -17,8 +17,11 @@ class ShoppingListAggregationService
         $unit = $unit === null || trim($unit) === '' ? null : trim($unit);
 
         $item = ShoppingList::query()
-            ->where('user_id', $userId)
-            ->where('family_id', $familyId)
+            ->when(
+                $familyId === null,
+                fn ($query) => $query->where('user_id', $userId)->whereNull('family_id'),
+                fn ($query) => $query->where('family_id', $familyId),
+            )
             ->where('is_purchased', false)
             ->whereRaw('LOWER(ingredient_name) = ?', [strtolower($name)])
             ->whereRaw('LOWER(COALESCE(unit, \'\')) = ?', [strtolower($unit ?? '')])

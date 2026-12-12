@@ -98,6 +98,8 @@
       </ion-toolbar>
     </ion-header>
     <ion-content class="editor ion-padding" *ngIf="draft">
+      <p class="wtc-notice wtc-notice--warning editor-message" *ngIf="message && message !== 'Meal scheduled.'" role="alert">{{ message }}</p>
+      <ion-note color="warning" *ngIf="household && !diners.length">Add a diner profile in Family before saving a shared meal.</ion-note>
       <p>{{ draft.date | date:'EEEE, MMMM d' }}</p>
       <ion-card *ngIf="draft.secondaryDish">
         <ion-card-header><ion-card-title>Secondary Dish</ion-card-title><ion-card-subtitle>{{ draft.secondaryDish.type }}</ion-card-subtitle></ion-card-header>
@@ -112,7 +114,7 @@
       <ion-note color="medium" *ngIf="household && draft.recipeId && !draft.secondaryDish">A secondary dish for this recipe will appear after you save the meal.</ion-note>
       <ion-list>
         <ion-item>
-          <ion-select label="Recipe" labelPlacement="stacked" placeholder="Select a recipe" [(ngModel)]="draft.recipeId" (ionChange)="onRecipeChanged()">
+          <ion-select label="Recipe" labelPlacement="stacked" placeholder="Select a recipe" interface="popover" [(ngModel)]="draft.recipeId" (ionChange)="onRecipeChanged()">
             <ion-select-option *ngFor="let item of recipes" [value]="item.recipe.id">{{ item.recipe.name }} · {{ item.match_percentage }}% pantry match</ion-select-option>
           </ion-select>
         </ion-item>
@@ -130,9 +132,13 @@
         </ion-list>
       </ng-container>
       <p class="helper">Carbohydrate needs vary. Choose or omit this side based on personal preference and guidance from your health care professional. This app does not provide diabetes nutrition advice.</p>
-      <ion-button expand="block" [disabled]="saving" (click)="save()">{{ saving ? 'Saving…' : 'Save meal' }}</ion-button>
       <ion-button *ngIf="draft.planId" expand="block" fill="outline" color="danger" (click)="remove()">Remove meal</ion-button>
     </ion-content>
+    <ion-footer class="editor-footer" *ngIf="draft">
+      <ion-toolbar>
+        <ion-button expand="block" [disabled]="saving || !draft.recipeId || (household && !draft.dinerIds.length) || draft.servings < 1" (click)="save()">{{ saving ? 'Saving…' : 'Save meal' }}</ion-button>
+      </ion-toolbar>
+    </ion-footer>
   </ng-template>
 </ion-modal>
 

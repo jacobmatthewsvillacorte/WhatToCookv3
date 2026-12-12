@@ -110,10 +110,15 @@ class ShoppingListController extends Controller
             ->whereIn('freshness_status', ['fresh', 'review'])
             ->get();
         $match = $matcher->match($recipe->load('ingredients'), $pantry);
-        $created = collect($match['missing_ingredients'])->map(function ($ingredient) use ($request, $familyId, $shopping) {
+        $missing = collect($match['missing_ingredients']);
+        if ($missing->isEmpty()) {
+            return response()->json(['items' => [], 'message' => 'No missing ingredients remain to add.']);
+        }
+
+        $created = $missing->map(function ($ingredient) use ($request, $familyId, $shopping) {
             $quantity = $ingredient['missing_quantity'] ?? $ingredient['quantity'];
             return $shopping->add($request->user()->id, $familyId, $ingredient['name'], $quantity, $ingredient['unit'] ?? null);
-        });
+        })->keyBy('id')->values()->map(fn (ShoppingList $item) => $item->fresh());
 
         return response()->json(['items' => $created->values(), 'message' => 'Missing ingredients added to your shopping list.'], 201);
     }

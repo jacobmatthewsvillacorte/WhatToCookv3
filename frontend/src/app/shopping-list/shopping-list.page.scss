@@ -1,4 +1,12 @@
+@use '../shared/pantry-form-controls' as pantryForm;
+
 .shopping-add-card h2 { margin: 0 0 0.75rem; color: var(--wtc-color-text); font-size: var(--wtc-font-size-lg); }
+.shopping-add-form > ion-input { margin-top: var(--wtc-space-3); }
+@include pantryForm.controls;
+.purchase-modal { --width: min(100%, 42rem); --height: min(92%, 48rem); --border-radius: var(--wtc-radius-lg); }
+.purchase-subtitle { margin: 0 0 var(--wtc-space-4); color: var(--wtc-color-text-muted); font-weight: 600; }
+.purchase-modal-footer ion-toolbar { --padding-top: var(--wtc-space-2); --padding-bottom: calc(var(--wtc-space-2) + env(safe-area-inset-bottom)); --padding-start: var(--wtc-space-3); --padding-end: var(--wtc-space-3); border-top: 1px solid var(--wtc-color-border); }
+.purchase-modal-footer ion-button { margin-top: var(--wtc-space-2); }
 .done { text-decoration: line-through; color: var(--wtc-color-text-muted); }
 .purchase-tools { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin: 16px 0 8px; }
 .purchase-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }

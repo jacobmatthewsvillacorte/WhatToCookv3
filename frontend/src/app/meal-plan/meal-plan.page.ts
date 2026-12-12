@@ -66,7 +66,7 @@ export class MealPlanPage implements OnDestroy {
   ionViewWillLeave(): void { this.viewActive = false; this.cancelRequests(); }
   ngOnDestroy(): void { this.routeSubscription?.unsubscribe(); this.cancelRequests(); }
 
-  load(force = false): void {
+  load(force = false, preserveMessage = false): void {
     const userId = this.auth.user?.id;
     if (!userId || !this.api.hasToken) return;
     const startDate = this.dateOnly(this.periodStart);
@@ -82,7 +82,7 @@ export class MealPlanPage implements OnDestroy {
     const attempt = ++this.loadAttempt;
     this.activeLoadKey = loadKey;
     this.loading = true;
-    this.message = '';
+    if (!preserveMessage) this.message = '';
     this.loadError = '';
     this.loadSubscription = this.householdContext.refresh(userId).pipe(
       switchMap(context => {
@@ -130,7 +130,9 @@ export class MealPlanPage implements OnDestroy {
       return;
     }
     this.rememberModalReturnFocus();
-    this.draft = { date: this.dateOnly(day), mealType, planId: plan?.id, recipeId: plan?.recipe_id || null, servings: plan?.servings || plan?.recipe?.servings || Math.max(this.diners.length, 1), dinerIds: plan?.diner_profile_ids || this.diners.map(diner => diner.id), carbChoice: plan?.carb_choice || 'white_rice', includeCarb: plan?.include_carb ?? true, secondaryDish: plan?.secondary_dish };
+    const savedDiners = plan?.diner_profile_ids || [];
+    this.draft = { date: this.dateOnly(day), mealType, planId: plan?.id, recipeId: plan?.recipe_id || null, servings: plan?.servings || plan?.recipe?.servings || Math.max(this.diners.length, 1), dinerIds: savedDiners.length ? [...savedDiners] : this.diners.map(diner => diner.id), carbChoice: plan?.carb_choice || 'white_rice', includeCarb: plan?.include_carb ?? true, secondaryDish: plan?.secondary_dish };
+    this.message = '';
   }
   closeEditor(): void { this.draft = undefined; }
   onEditorDidDismiss(): void { this.closeEditor(); this.restoreModalFocus(); }
@@ -160,11 +162,19 @@ export class MealPlanPage implements OnDestroy {
 
   save(): void {
     if (!this.draft?.recipeId) { this.message = 'Choose a recipe before saving this meal.'; return; }
-    if (this.household && !this.draft.dinerIds.length) { this.message = 'Select at least one diner.'; return; }
+    if (this.household && !this.draft.dinerIds.length) { this.message = this.diners.length ? 'Select at least one diner.' : 'Add a diner profile in Family before saving a shared meal.'; return; }
     this.saving = true;
     const payload = { recipe_id: this.draft.recipeId, ...(this.household ? { family_id: this.household.id, diner_profile_ids: this.draft.dinerIds } : {}), planned_date: this.draft.date, meal_type: this.draft.mealType.toLowerCase(), servings: this.draft.servings, carb_choice: this.draft.carbChoice, include_carb: this.draft.includeCarb };
     const request = this.draft.planId ? this.api.updateMealPlan(this.draft.planId, payload) : this.api.createMealPlan(payload);
-    request.subscribe({ next: () => { this.message = 'Meal scheduled.'; this.draft = undefined; this.saving = false; this.load(true); }, error: error => { this.message = error?.error?.message || 'Could not save this meal.'; this.saving = false; } });
+    request.subscribe({ next: () => { this.message = 'Meal scheduled.'; this.draft = undefined; this.saving = false; this.load(true, true); }, error: error => { this.message = this.saveErrorMessage(error); this.saving = false; } });
+  }
+  private saveErrorMessage(error: any): string {
+    const validationErrors = error?.error?.errors as Record<string, unknown> | undefined;
+    const firstValidationError = validationErrors && Object.keys(validationErrors)
+      .map(key => validationErrors[key])
+      .reduce<unknown[]>((messages, value) => messages.concat(Array.isArray(value) ? value : [value]), [])
+      .find((value): value is string => typeof value === 'string');
+    return (firstValidationError as string) || error?.error?.message || 'Could not save this meal. Please try again.';
   }
   requestRemove(plan: MealPlan): void { if (!this.isCooked(plan)) { this.deleteClosesEditor = false; this.deleteCandidate = plan; } }
   remove(): void { if (!this.draft?.planId) return; this.deleteClosesEditor = true; this.deleteCandidate = this.plans.find(plan => plan.id === this.draft?.planId); }

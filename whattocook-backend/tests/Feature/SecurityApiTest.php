@@ -27,6 +27,7 @@ class SecurityApiTest extends TestCase
 
     public function test_login_is_rate_limited(): void
     {
+        $this->assertSame('array', config('cache.limiter'));
         $user = User::factory()->create(['email' => 'rate-limit@example.test']);
 
         foreach (range(1, 5) as $attempt) {

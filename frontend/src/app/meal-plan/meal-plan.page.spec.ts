@@ -57,7 +57,7 @@ describe('MealPlanPage request bounds', () => {
   let component: MealPlanPage;
 
   beforeEach(() => {
-    api = jasmine.createSpyObj<ApiService>('ApiService', ['recommendations', 'mealPlans', 'mealPlanPreflight']);
+    api = jasmine.createSpyObj<ApiService>('ApiService', ['recommendations', 'mealPlans', 'mealPlanPreflight', 'createMealPlan']);
     Object.defineProperty(api, 'hasToken', { value: true });
     api.recommendations.and.returnValue(of({ recommendations: [] }));
     api.mealPlans.and.returnValue(of([]));
@@ -112,6 +112,38 @@ describe('MealPlanPage request bounds', () => {
     component.ionViewWillLeave();
 
     expect(cancelled).toBeTrue();
+  });
+
+  it('keeps the save confirmation visible while reloading the planner', () => {
+    api.createMealPlan.and.returnValue(of(meal(42, '2026-12-08', 'lunch')));
+    component.draft = { date: '2026-12-08', mealType: 'Lunch', recipeId: 42, servings: 1, dinerIds: [], carbChoice: 'white_rice', includeCarb: true };
+
+    component.save();
+
+    expect(component.plans.some(plan => plan.recipe_id === 42)).toBeTrue();
+    expect(component.message).toBe('Meal scheduled.');
+    expect(component.saving).toBeFalse();
+  });
+
+  it('selects available household diners when editing a legacy meal with no saved diners', () => {
+    component.diners = [{ id: 9, name: 'Mika' } as any];
+    const day = new Date(2026, 11, 10);
+    component.openSlot(day, 'Lunch', { id: 4, recipe_id: 42, planned_date: '2026-12-10', meal_type: 'lunch', servings: 2, diner_profile_ids: [] } as MealPlan);
+
+    expect(component.draft?.dinerIds).toEqual([9]);
+  });
+
+  it('shows Laravel validation errors after a family meal save fails', () => {
+    component.household = { id: 7, name: 'Family' } as any;
+    component.diners = [{ id: 9, name: 'Mika' } as any];
+    api.createMealPlan.and.returnValue(new Observable(subscriber => subscriber.error({ error: { errors: { recipe_id: ['This recipe conflicts with the active diner profile.'] } } })));
+    component.draft = { date: '2026-12-10', mealType: 'Lunch', recipeId: 42, servings: 1, dinerIds: [9], carbChoice: 'white_rice', includeCarb: true };
+
+    component.save();
+
+    expect(component.message).toBe('This recipe conflicts with the active diner profile.');
+    expect(component.saving).toBeFalse();
+    expect(component.draft).toBeDefined();
   });
 });
 

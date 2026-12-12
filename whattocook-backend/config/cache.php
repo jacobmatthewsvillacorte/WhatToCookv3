@@ -17,6 +17,13 @@ return [
 
     'default' => env('CACHE_STORE', 'database'),
 
+    'limiter' => env(
+        'CACHE_LIMITER',
+        env('APP_ENV') === 'testing'
+            ? 'array'
+            : (env('DB_CONNECTION', 'sqlite') === 'sqlite' ? 'file' : null),
+    ),
+
     /*
     |--------------------------------------------------------------------------
     | Cache Stores

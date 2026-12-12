@@ -469,7 +469,7 @@ class PantryApiTest extends TestCase
         $this->actingAs($user, 'sanctum')->getJson("/api/recipes/{$recipe['id']}/match")
             ->assertOk()->assertJsonPath('match_percentage', 100)->assertJsonCount(0, 'needs_review_ingredients')->assertJsonCount(0, 'missing_ingredients');
         $this->actingAs($user, 'sanctum')->postJson("/api/recipes/{$recipe['id']}/shopping-list")
-            ->assertCreated()->assertJsonCount(0, 'items');
+            ->assertOk()->assertJsonCount(0, 'items')->assertJsonPath('message', 'No missing ingredients remain to add.');
     }
 
     public function test_family_grocery_lists_use_shared_pantry_and_are_visible_to_other_members(): void
@@ -487,8 +487,11 @@ class PantryApiTest extends TestCase
 
         $this->actingAs($owner, 'sanctum')->postJson("/api/recipes/{$recipe['id']}/shopping-list", ['family_id' => $family['id']])
             ->assertCreated()->assertJsonPath('items.0.quantity', '1');
+        $this->actingAs($member, 'sanctum')->postJson("/api/recipes/{$recipe['id']}/shopping-list", ['family_id' => $family['id']])
+            ->assertCreated()->assertJsonPath('items.0.quantity', '2');
+        $this->assertDatabaseCount('shopping_lists', 1);
         $this->actingAs($member, 'sanctum')->getJson('/api/shopping-list')
-            ->assertOk()->assertJsonPath('0.ingredient_name', 'Rice');
+            ->assertOk()->assertJsonCount(1)->assertJsonPath('0.ingredient_name', 'Rice')->assertJsonPath('0.quantity', '2');
     }
 
     public function test_household_recommendations_use_shared_stock_and_exclude_member_allergies(): void

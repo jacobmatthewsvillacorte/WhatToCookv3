@@ -29,6 +29,7 @@ export class RecipesPage implements OnDestroy {
   packageUnit = 'g';
   savingConversion = false;
   startingRecipeId?: number;
+  addingToListRecipeId?: number;
   private activeFamilyId?: number;
   private searchTimer?: ReturnType<typeof setTimeout>;
   private searchSubscription?: Subscription;
@@ -59,7 +60,8 @@ export class RecipesPage implements OnDestroy {
     this.householdContext.refresh(userId).subscribe({
       next: context => {
         this.families = context.families;
-        const selected = this.cookingScope === 'personal' ? undefined : context.families.find(family => family.id === Number(this.cookingScope));
+        this.cookingScope = context.activeFamily?.id ?? 'personal';
+        const selected = context.activeFamily || undefined;
         this.activeFamilyId = selected?.id;
         this.householdName = selected?.name || '';
         this.loadFavorites();
@@ -73,12 +75,28 @@ export class RecipesPage implements OnDestroy {
     const family = this.cookingScope === 'personal' ? undefined : this.families.find(item => item.id === Number(this.cookingScope));
     this.activeFamilyId = family?.id;
     this.householdName = family?.name || '';
+    this.householdContext.select(this.auth.user?.id, family || null);
     this.loadRecipes();
   }
 
   loadMore(): void { if (this.hasMore && !this.loadingMore) this.loadRecipes(this.currentPage + 1, true); }
   showRecipeDetails(recipe: Recommendation): void { this.router.navigate(['/recipes', recipe.recipe.id], { queryParams: this.activeFamilyId ? { family_id: this.activeFamilyId } : {} }); }
-  addMissingIngredientsToShoppingList(recipe: Recommendation): void { this.api.addMissingToList(recipe.recipe.id, this.activeFamilyId).subscribe({ next: () => this.message = `${recipe.recipe.name}: missing ingredients added to your shopping list.`, error: () => this.message = 'Could not update the shopping list.' }); }
+  addMissingIngredientsToShoppingList(recipe: Recommendation): void {
+    if (this.addingToListRecipeId) return;
+    this.addingToListRecipeId = recipe.recipe.id;
+    this.api.addMissingToList(recipe.recipe.id, this.activeFamilyId).subscribe({
+      next: result => {
+        this.addingToListRecipeId = undefined;
+        this.message = result.items.length
+          ? `${recipe.recipe.name}: missing ingredients added to your shopping list.`
+          : result.message;
+      },
+      error: error => {
+        this.addingToListRecipeId = undefined;
+        this.message = error?.error?.message || 'Could not update the shopping list.';
+      },
+    });
+  }
   async cookNow(recipe: Recommendation): Promise<void> {
     if (this.startingRecipeId) return;
     const servings = await this.chooseServings(recipe);

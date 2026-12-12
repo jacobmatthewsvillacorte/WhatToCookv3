@@ -31,6 +31,19 @@ class MealPlanningApiTest extends TestCase
             ->assertOk()->assertJsonCount(1)->assertJsonPath('0.id', $plan['id']);
     }
 
+    public function test_a_family_can_save_a_recipe_shown_by_recommendations_without_a_vegetable_ingredient(): void
+    {
+        [$owner, , $family] = $this->family();
+        $diner = HouseholdProfile::create(['family_id' => $family['id'], 'name' => 'Mika']);
+        $recipe = $this->recipe($owner, 'Adobong Manok', 'Chicken');
+        $recipe->ingredients()->create(['name' => 'Garlic', 'quantity' => '2', 'unit' => 'cloves']);
+
+        $this->actingAs($owner, 'sanctum')->postJson('/api/meal-plans', [
+            'recipe_id' => $recipe->id, 'family_id' => $family['id'], 'planned_date' => '2026-08-03', 'meal_type' => 'lunch',
+            'servings' => 2, 'diner_profile_ids' => [$diner->id],
+        ])->assertCreated()->assertJsonPath('recipe_id', $recipe->id);
+    }
+
     public function test_two_week_batch_generation_filters_unsafe_recipes(): void
     {
         [$owner, , $family] = $this->family();
