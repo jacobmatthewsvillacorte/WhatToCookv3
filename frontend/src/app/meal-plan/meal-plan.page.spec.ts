@@ -115,7 +115,9 @@ describe('MealPlanPage request bounds', () => {
   });
 
   it('keeps the save confirmation visible while reloading the planner', () => {
-    api.createMealPlan.and.returnValue(of(meal(42, '2026-12-08', 'lunch')));
+    const savedMeal = meal(42, '2026-12-08', 'lunch');
+    api.createMealPlan.and.returnValue(of(savedMeal));
+    api.mealPlans.and.returnValue(of([savedMeal]));
     component.draft = { date: '2026-12-08', mealType: 'Lunch', recipeId: 42, servings: 1, dinerIds: [], carbChoice: 'white_rice', includeCarb: true };
 
     component.save();

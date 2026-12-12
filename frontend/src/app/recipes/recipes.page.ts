@@ -75,7 +75,10 @@ export class RecipesPage implements OnDestroy {
     const family = this.cookingScope === 'personal' ? undefined : this.families.find(item => item.id === Number(this.cookingScope));
     this.activeFamilyId = family?.id;
     this.householdName = family?.name || '';
-    this.householdContext.select(this.auth.user?.id, family || null);
+    // Family selections are shared across planner surfaces. Choosing the
+    // personal recipe scope should stay local to this page and must not clear
+    // the user's app-wide household preference.
+    if (family) this.householdContext.select(this.auth.user?.id, family);
     this.loadRecipes();
   }
 
