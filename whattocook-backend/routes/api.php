@@ -34,6 +34,7 @@ Route::middleware(['throttle:api', 'auth:sanctum'])->group(function () {
     Route::post('/families/join', [FamilyController::class, 'join']);
     Route::get('/family-invitations', [FamilyController::class, 'invitations']);
     Route::post('/family-invitations/{familyMember}/accept', [FamilyController::class, 'acceptInvitation']);
+    Route::delete('/family-invitations/{familyMember}', [FamilyController::class, 'declineInvitation']);
     Route::get('/families/{family}', [FamilyController::class, 'show']);
     Route::post('/families/{family}/members', [FamilyController::class, 'addMember']);
     Route::delete('/families/{family}/members/{user}', [FamilyController::class, 'removeMember']);

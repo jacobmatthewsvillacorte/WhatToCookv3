@@ -12,6 +12,7 @@
         <button type="button" [attr.aria-pressed]="mode === 'register'" [class.active]="mode === 'register'" (click)="mode = 'register'; error = ''">Create account</button>
       </div>
       <form (ngSubmit)="submit()" novalidate>
+        <p class="error" *ngIf="notice" role="status">{{ notice }}</p>
         <ion-input *ngIf="mode === 'register'" [(ngModel)]="name" name="name" label="Your name" labelPlacement="stacked" autocomplete="name" required></ion-input>
         <ion-input [(ngModel)]="email" name="email" label="Email address" labelPlacement="stacked" type="email" inputmode="email" autocomplete="email" required></ion-input>
         <ion-input [(ngModel)]="password" name="password" label="Password" labelPlacement="stacked" type="password" [autocomplete]="mode === 'login' ? 'current-password' : 'new-password'" required></ion-input>

@@ -6,9 +6,12 @@ import { AuthService } from '../services/auth.service';
 export class AuthPage {
   mode: 'login' | 'register' = 'login';
   name = ''; email = ''; password = ''; passwordConfirmation = '';
-  submitting = false; error = '';
+  submitting = false; error = ''; notice = '';
 
-  constructor(private auth: AuthService, private router: Router) {}
+  constructor(private auth: AuthService, private router: Router) {
+    this.notice = localStorage.getItem('whattocook_auth_notice') || '';
+    localStorage.removeItem('whattocook_auth_notice');
+  }
   submit(): void {
     this.error = '';
     if (this.mode === 'register' && this.password !== this.passwordConfirmation) { this.error = 'Your passwords do not match.'; return; }

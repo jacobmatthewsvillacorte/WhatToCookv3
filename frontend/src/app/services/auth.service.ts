@@ -61,7 +61,10 @@ export class AuthService {
 
   /** Ends a stale session after a protected API request returns 401. */
   handleUnauthorized(): void {
-    if (this.isAuthenticated) this.clearSession();
+    if (this.isAuthenticated) {
+      localStorage.setItem('whattocook_auth_notice', 'Your session expired. Please sign in again.');
+      this.clearSession();
+    }
   }
 
   private clearSession(): void {

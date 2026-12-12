@@ -19,6 +19,8 @@
       </ion-card-content>
     </ion-card>
 
+     <ion-note *ngIf="items.length">Check an item off to track it as bought. Use “Buy & add” to confirm a purchase and add it to your pantry.</ion-note>
+
     <section class="purchase-tools" *ngIf="!loading && !loadError && items.length">
       <ion-note>{{ remainingItems.length }} item{{ remainingItems.length === 1 ? '' : 's' }} remaining</ion-note>
       <div class="purchase-actions">
@@ -29,7 +31,6 @@
     </section>
 
     <section class="export-tools" *ngIf="!loading && !loadError && items.length">
-      <ion-note>Export this {{ household ? 'shared' : 'personal' }} list</ion-note>
       <div><ion-button size="small" fill="clear" (click)="export('text')">Text</ion-button><ion-button size="small" fill="clear" (click)="export('image')">Image</ion-button><ion-button size="small" fill="clear" (click)="export('pdf')">PDF</ion-button></div>
     </section>
 

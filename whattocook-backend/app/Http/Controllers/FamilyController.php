@@ -70,6 +70,14 @@ class FamilyController extends Controller
         return response()->json(['family' => $familyMember->family->load('members.user')]);
     }
 
+    public function declineInvitation(Request $request, FamilyMember $familyMember)
+    {
+        abort_unless($familyMember->user_id === $request->user()->id && $familyMember->status === 'pending', 403);
+        $familyMember->delete();
+
+        return response()->json(['message' => 'Household invitation declined.']);
+    }
+
     public function removeMember(Request $request, Family $family, User $user)
     {
         $this->owner($request, $family);

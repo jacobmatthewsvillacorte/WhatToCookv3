@@ -20,6 +20,7 @@
       <ion-list>
         <ion-item *ngFor="let invitation of invitations">
           <ion-label><h2>{{ invitation.family.name }}</h2><p>Invited by {{ invitation.family.owner?.name || 'the household owner' }}</p></ion-label>
+          <ion-button slot="end" fill="outline" (click)="decline(invitation)">Decline</ion-button>
           <ion-button slot="end" (click)="accept(invitation)">Accept</ion-button>
         </ion-item>
       </ion-list>

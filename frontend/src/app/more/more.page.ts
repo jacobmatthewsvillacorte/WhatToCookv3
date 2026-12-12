@@ -42,4 +42,14 @@ export class MorePage {
       error: () => this.message = 'Could not accept this invitation.',
     });
   }
+
+  decline(invitation: FamilyInvitation): void {
+    this.api.declineInvitation(invitation.id).subscribe({
+      next: response => {
+        this.invitations = this.invitations.filter(item => item.id !== invitation.id);
+        this.message = response.message;
+      },
+      error: error => this.message = error?.error?.message || 'Could not decline this invitation.',
+    });
+  }
 }

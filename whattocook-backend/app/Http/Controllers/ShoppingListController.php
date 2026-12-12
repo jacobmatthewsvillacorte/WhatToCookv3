@@ -126,7 +126,13 @@ class ShoppingListController extends Controller
     private function data(Request $request, bool $partial = false): array
     {
         $p = $partial ? 'sometimes|' : 'required|';
-        $data = $request->validate(['ingredient_name' => $p.'string|max:255', 'quantity' => 'sometimes|nullable|string|max:255', 'unit' => 'sometimes|nullable|string|max:255', 'is_purchased' => 'sometimes|boolean', 'family_id' => 'sometimes|nullable|exists:families,id']);
+        $data = $request->validate([
+            'ingredient_name' => $p.'string|max:255',
+            'quantity' => 'sometimes|nullable|numeric|gt:0|max:999999999.999',
+            'unit' => 'sometimes|nullable|string|max:50',
+            'is_purchased' => 'sometimes|boolean',
+            'family_id' => 'sometimes|nullable|exists:families,id',
+        ]);
         $this->canUseFamily($request, $data['family_id'] ?? null);
 
         if (array_key_exists('ingredient_name', $data)) {
