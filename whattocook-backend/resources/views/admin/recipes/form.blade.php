@@ -161,7 +161,7 @@
     </div>
 
     <h2 style="margin-top:30px;">Automatic nutrition preview</h2>
-    <p class="subheading nutrition-preview-copy">Values are calculated from the selected USDA food records and ingredient weights. Save the recipe to calculate and store the final nutrition.</p>
+    <p class="subheading nutrition-preview-copy">Values are estimated from the selected USDA food records and ingredient weights. Save the recipe to calculate and store the final nutrition.</p>
     <div class="nutrition-preview" data-nutrition-preview>
         <div><span>Calories</span><strong data-preview-value="calories">0</strong><small> kcal per serving</small></div>
         <div><span>Protein</span><strong data-preview-value="protein">0</strong><small> g per serving</small></div>
@@ -169,22 +169,7 @@
         <div><span>Fat</span><strong data-preview-value="fat">0</strong><small> g per serving</small></div>
     </div>
     <p class="nutrition-preview-status" data-nutrition-preview-status>Choose a USDA record and enter its edible weight to preview nutrition.</p>
-    <h2 style="margin-top:30px;">Optional nutrition per serving</h2>
-    <div class="field-grid four">
-        @foreach (['calories' => 'Calories (kcal)', 'protein' => 'Protein (g)', 'carbs' => 'Carbs (g)', 'fat' => 'Fat (g)'] as $field => $label)
-            <div class="field">
-                <label for="{{ $field }}">{{ $label }}</label>
-                <div style="display:flex; align-items:center; gap:8px;">
-                    <input id="{{ $field }}" name="{{ $field }}" type="number" min="0" step="0.01" value="{{ old($field, $calculatedNutrition[$field] ?? $recipe->$field) }}" style="flex:1;">
-                    @if (isset($calculatedNutrition[$field]))
-                        <span class="badge" style="font-size:11px; padding:3px 7px; border-radius:999px; background:rgba(16,185,129,0.12); color:#7ce5b5; border:1px solid rgba(16,185,129,0.4); white-space:nowrap;">Auto</span>
-                    @endif
-                </div>
-                @error($field) <p class="error-text">{{ $message }}</p> @enderror
-            </div>
-        @endforeach
-    </div>
-    <p class="help">USDA-calculated calories per serving: <strong>{{ old('calories', $calculatedNutrition['calories'] ?? $recipe->calories) !== null && old('calories', $calculatedNutrition['calories'] ?? $recipe->calories) !== '' ? number_format((float) old('calories', $calculatedNutrition['calories'] ?? $recipe->calories), 2) . ' kcal' : 'Save the recipe after linking USDA food records to calculate this value.' }}</strong></p>
+    <p class="help">Nutrition per serving is calculated when you save, using linked USDA food records, ingredient weights, and recipe servings. Link each ingredient and enter its weight in grams for a complete estimate.</p>
 
     <div class="actions">
         <button type="submit">{{ $submitLabel }}</button>
@@ -422,8 +407,9 @@
                         const contentType = response.headers.get('content-type') || '';
                         const payload = contentType.includes('application/json')
                             ? await response.json()
-                            : { message: 'The server returned an unexpected response.' };
-                        if (!response.ok) throw new Error(payload.message || 'USDA search failed.');
+                            : null;
+                        if (!response.ok) throw new Error(payload?.message || (response.status === 503 ? 'USDA search is unavailable. Check the backend USDA_API_KEY configuration.' : `USDA search failed (HTTP ${response.status}).`));
+                        if (!payload) throw new Error('USDA search returned an unexpected response.');
                         return payload;
                     })
                     .then(({ foods }) => {
