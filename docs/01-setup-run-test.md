@@ -24,7 +24,19 @@ Or start both with one command from the repo root: `./dev.ps1` (browser), `./dev
 How the pieces connect:
 
 - **Browser:** open `http://localhost:4200`. The app calls `/api/...` on the same origin, and `ng serve` proxies it to Laravel on `127.0.0.1:8001` (`frontend/proxy.conf.json`). Same origin means no CORS preflight per call, and no slow `localhost`-to-IPv6 fallback on Windows.
-- **Android phone:** on the phone, `localhost` is the phone itself. Start Laravel with `php artisan serve --host=0.0.0.0 --port=8001` and set `androidApiBaseUrl` in `environment.ts` to `http://<your PC's Wi-Fi IP>:8001/api`. Android emulator: `http://10.0.2.2:8001/api`.
+- **Android phone:** on the phone, `localhost` is the phone itself. Start Laravel with `php artisan serve --host=0.0.0.0 --port=8001`. The Android emulator defaults to `http://10.0.2.2:8001/api`. For a physical phone, connect Chrome remote debugging (`chrome://inspect/#devices`), open the app's DevTools Console, and set the PC's current Wi-Fi IP without editing source:
+
+  ```js
+  localStorage.setItem('whattocook_android_api_base_url', 'http://<your PC Wi-Fi IP>:8001/api');
+  location.reload();
+  ```
+
+  Remove the override to restore the emulator default:
+
+  ```js
+  localStorage.removeItem('whattocook_android_api_base_url');
+  location.reload();
+  ```
 - **After every pull or merge, run `php artisan migrate`** in `whattocook-backend`. New code can need new columns; until they exist, saving a meal fails with a 500 ("no column named carb_side" in `storage/logs/laravel.log`). `dev.ps1` warns when migrations are pending.
 - **Enable PHP OPcache** (`zend_extension=opcache`, `opcache.enable_cli=1` in `php.ini`). Without it every API call is ~250 ms slower on Windows. See [14-performance-budget.md](14-performance-budget.md).
 
@@ -47,7 +59,7 @@ cd whattocook-backend; php artisan serve --host=0.0.0.0 --port=8001
 cd frontend; npm run build:android:local; npx cap open android
 ```
 
-Set your PC's LAN IP in `environment.ts` (`androidApiBaseUrl`). Release builds require HTTPS: set `WHATTOCOOK_API_BASE_URL` then run `npm run build:android` (`frontend/scripts/configure-production-api.mjs`).
+For a physical phone, use the localStorage override described above. Release builds require HTTPS: set `WHATTOCOOK_API_BASE_URL` then run `npm run build:android` (`frontend/scripts/configure-production-api.mjs`).
 
 ## Manual demo checklist (the happy path)
 
