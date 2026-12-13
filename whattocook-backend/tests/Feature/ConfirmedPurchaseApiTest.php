@@ -6,6 +6,7 @@ use App\Models\PantryItem;
 use App\Models\IngredientCatalog;
 use App\Models\ShoppingList;
 use App\Models\User;
+use App\Services\ConfirmedPurchaseService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -112,6 +113,77 @@ class ConfirmedPurchaseApiTest extends TestCase
             'expiry_date' => $expiryDate.' 00:00:00',
             'freshness_review_date' => $expiryDate.' 00:00:00',
             'is_expiry_estimated' => false,
+        ]);
+    }
+
+    public function test_dropdown_units_are_normalised_and_unknown_units_return_a_clear_validation_error(): void
+    {
+        $service = app(ConfirmedPurchaseService::class);
+        $units = [
+            'pieces' => 'pieces', 'pcs' => 'pieces', 'cans' => 'cans', 'packs' => 'packs',
+            'bottles' => 'bottles', 'boxes' => 'boxes', 'kg' => 'kg', 'g' => 'g',
+            'ml' => 'ml', 'litre' => 'l', 'cup' => 'cup', 'tbsp' => 'tbsp',
+            'tsp' => 'tsp', 'cloves' => 'cloves', 'thumb' => 'thumb', 'head' => 'head',
+            'bunch' => 'bunch',
+        ];
+        foreach ($units as $input => $expected) {
+            $this->assertSame($expected, $service->normaliseUnit($input));
+        }
+
+        $user = User::factory()->create();
+        $this->actingAs($user, 'sanctum')->postJson('/api/shopping-list', [
+            'ingredient_name' => 'rice',
+            'quantity' => '2',
+            'unit' => 'pcs',
+        ])->assertCreated()->assertJsonPath('unit', 'pieces');
+        $this->assertDatabaseHas('shopping_lists', ['user_id' => $user->id, 'unit' => 'pieces']);
+
+        $shopping = ShoppingList::create(['user_id' => $user->id, 'ingredient_name' => 'rice']);
+        $this->actingAs($user, 'sanctum')->postJson("/api/shopping-list/{$shopping->id}/confirm-purchase", [
+            'confirmed' => true, 'quantity' => 1, 'unit' => 'furlongs',
+        ])->assertUnprocessable()
+            ->assertJsonPath('errors.unit.0', 'Choose a unit from the supported list.');
+        $this->assertDatabaseCount('pantry_items', 0);
+    }
+
+    public function test_purchase_with_amount_to_confirm_creates_stock_in_the_shopping_items_household(): void
+    {
+        $owner = User::factory()->create();
+        IngredientCatalog::updateOrCreate(['canonical_name' => 'ginger'], [
+            'aliases' => [], 'category' => 'produce', 'default_units' => ['pieces'], 'is_approved' => true,
+        ]);
+        $family = $this->actingAs($owner, 'sanctum')->postJson('/api/families', ['name' => 'Santos'])->assertCreated()->json();
+        $shopping = ShoppingList::create([
+            'user_id' => $owner->id,
+            'family_id' => $family['id'],
+            'ingredient_name' => 'ginger',
+            'quantity' => null,
+            'unit' => null,
+        ]);
+
+        $response = $this->actingAs($owner, 'sanctum')->postJson("/api/shopping-list/{$shopping->id}/confirm-purchase", [
+            'confirmed' => true,
+            'name' => 'ginger',
+            'quantity' => 1,
+            'unit' => 'pcs',
+            'purchase_date' => now()->toDateString(),
+        ])->assertOk()
+            ->assertJsonPath('shopping_item.is_purchased', true)
+            ->assertJsonPath('pantry_item.family_id', $family['id'])
+            ->assertJsonPath('pantry_item.unit', 'pieces');
+        $this->assertSame(1.0, (float) $response->json('pantry_item.quantity_value'));
+
+        $this->assertDatabaseHas('pantry_items', [
+            'user_id' => $owner->id,
+            'family_id' => $family['id'],
+            'name' => 'ginger',
+            'quantity_value' => 1,
+            'unit' => 'pieces',
+        ]);
+        $this->assertDatabaseMissing('pantry_items', [
+            'user_id' => $owner->id,
+            'family_id' => null,
+            'name' => 'ginger',
         ]);
     }
 

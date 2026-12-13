@@ -100,16 +100,36 @@ class ConfirmedPurchaseService
     public function normaliseUnit(?string $unit): string
     {
         $unit = strtolower(trim((string) $unit));
-        return match ($unit) {
-            'gram', 'grams' => 'g',
-            'kilogram', 'kilograms', 'kilo', 'kilos' => 'kg',
-            'liter', 'liters', 'litre', 'litres' => 'l',
-            'milliliter', 'milliliters', 'millilitre', 'millilitres' => 'ml',
+        if ($unit === '') {
+            return '';
+        }
+
+        $normalised = match ($unit) {
+            'g', 'gram', 'grams' => 'g',
+            'kg', 'kilogram', 'kilograms', 'kilo', 'kilos' => 'kg',
+            'l', 'liter', 'liters', 'litre', 'litres' => 'l',
+            'ml', 'milliliter', 'milliliters', 'millilitre', 'millilitres' => 'ml',
             'piece', 'pieces', 'pc', 'pcs', 'piraso', 'pirasos' => 'pieces',
             'can', 'cans', 'lata', 'latas' => 'cans',
             'pack', 'packs', 'packet', 'packets', 'sachet', 'sachets', 'pakete' => 'packs',
             'bottle', 'bottles', 'botelya', 'botelyas' => 'bottles',
-            default => $unit,
+            'box', 'boxes' => 'boxes',
+            'cup', 'cups' => 'cup',
+            'tbsp' => 'tbsp',
+            'tsp' => 'tsp',
+            'clove', 'cloves' => 'cloves',
+            'thumb', 'thumbs' => 'thumb',
+            'head', 'heads' => 'head',
+            'bunch', 'bunches' => 'bunch',
+            default => null,
         };
+
+        if ($normalised === null) {
+            throw ValidationException::withMessages([
+                'unit' => ['Choose a unit from the supported list.'],
+            ]);
+        }
+
+        return $normalised;
     }
 }

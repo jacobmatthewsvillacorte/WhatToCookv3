@@ -9,6 +9,7 @@ import { ExportLine, ExportService } from '../services/export.service';
 import { localDateString } from '../shared/dates';
 import { PdfDocument, PdfLine, PdfSection } from '../shared/pdf/simple-pdf';
 import { apiErrorMessage } from '../shared/errors';
+import { ToastController } from '@ionic/angular';
 
 @Component({ selector: 'app-shopping-list', templateUrl: './shopping-list.page.html', styleUrls: ['./shopping-list.page.scss'], standalone: false })
 export class ShoppingListPage {
@@ -30,6 +31,7 @@ export class ShoppingListPage {
   purchaseItem?: ShoppingListItem;
   purchase: ConfirmedPurchase = this.emptyPurchase();
   confirmingPurchase = false;
+  purchaseError = '';
   private loadSubscription?: Subscription;
   private loadAttempt = 0;
   readonly markAllAlertButtons = [
@@ -45,7 +47,7 @@ export class ShoppingListPage {
     { text: 'Clear list', role: 'destructive', handler: () => this.deleteAllItems() },
   ];
 
-  constructor(private api: ApiService, private auth: AuthService, private context: HouseholdContextService, private exports: ExportService) {}
+  constructor(private api: ApiService, private auth: AuthService, private context: HouseholdContextService, private exports: ExportService, private toastController: ToastController) {}
 
   ionViewWillEnter(): void { this.load(); }
   ionViewWillLeave(): void { this.cancelLoad(); }
@@ -161,37 +163,55 @@ export class ShoppingListPage {
   beginPurchase(item: ShoppingListItem): void {
     this.editItem = undefined;
     this.purchaseItem = item;
-    this.purchase = { ...this.emptyPurchase(), name: item.ingredient_name, quantity: item.purchase_quantity || item.quantity || '', unit: item.purchase_unit || item.unit || '' };
+    this.purchase = {
+      ...this.emptyPurchase(),
+      name: item.ingredient_name,
+      quantity: item.purchase_quantity || item.quantity || '1',
+      unit: this.pantryUnit(item.purchase_unit || item.unit),
+    };
+    this.purchaseError = '';
   }
 
   confirmPurchase(): void {
-    if (!this.purchaseItem || !this.purchase.quantity || !this.purchase.unit.trim()) {
-      this.message = 'Confirm a positive quantity and unit before adding stock.';
+    if (!this.purchaseItem || this.confirmingPurchase) return;
+    const reason = this.purchaseValidationReason;
+    if (reason) {
+      this.purchaseError = reason;
       return;
     }
+    this.purchaseError = '';
     this.confirmingPurchase = true;
     this.api.confirmShoppingPurchase(this.purchaseItem.id, this.purchase).subscribe({
       next: result => {
         this.items = this.items.map(item => item.id === result.shopping_item.id ? result.shopping_item : item);
-        this.message = result.message;
+        const quantity = `${this.purchase.quantity} ${this.purchase.unit}`.trim();
+        void this.showPurchaseToast(`Added ${quantity} ${result.pantry_item.name} to your pantry.`);
         this.purchaseItem = undefined;
         this.confirmingPurchase = false;
       },
       error: error => {
         this.confirmingPurchase = false;
-        const validationErrors: Record<string, string[]> | undefined = error?.error?.errors;
-        const validationMessage = validationErrors
-          ? Object.keys(validationErrors).map(key => validationErrors[key][0]).find(message => !!message)
-          : undefined;
-        this.message = validationMessage || apiErrorMessage(error, 'Could not confirm this purchase.');
+        this.purchaseError = apiErrorMessage(error, 'Could not confirm this purchase.');
       },
     });
   }
 
+  get purchaseValidationReason(): string {
+    const quantity = Number(this.purchase.quantity);
+    if (!Number.isFinite(quantity) || quantity <= 0) return 'Enter a quantity greater than zero.';
+    if (!this.pantryUnit(this.purchase.unit)) return 'Choose a unit from the list.';
+    return '';
+  }
+
   adjustQuantity(change: number): void { this.quantity = this.steppedQuantity(this.quantity, change); }
   adjustEditQuantity(change: number): void { this.edit.quantity = this.steppedQuantity(this.edit.quantity, change); }
+  adjustPurchaseQuantity(change: number): void { this.purchase.quantity = this.steppedQuantity(this.purchase.quantity, change); }
 
-  cancelPurchase(): void { this.purchaseItem = undefined; }
+  cancelPurchase(): void {
+    if (this.confirmingPurchase) return;
+    this.purchaseItem = undefined;
+    this.purchaseError = '';
+  }
 
   markAllBought(): void {
     const remaining = this.remainingItems;
@@ -273,7 +293,7 @@ export class ShoppingListPage {
     return { title, subtitle: `Made on ${made}  |  ${toBuy.length} ${toBuy.length === 1 ? 'item' : 'items'} to buy`, sections, footer: 'WhatToCook' };
   }
 
-  private emptyPurchase(): ConfirmedPurchase { return { confirmed: true, quantity: '', unit: '', purchase_date: localDateString(), expiry_date: null, purchase_source: 'unknown', storage_type: 'unknown' }; }
+  private emptyPurchase(): ConfirmedPurchase { return { confirmed: true, quantity: '1', unit: '', purchase_date: localDateString(), expiry_date: null, purchase_source: 'unknown', storage_type: 'unknown' }; }
 
   private pantryUnit(unit?: string | null): string {
     if (!unit) return '';
@@ -284,5 +304,16 @@ export class ShoppingListPage {
     const current = Number(value || 0);
     const next = current + change;
     return String(next > 0 ? Math.round(next * 1000) / 1000 : (current > 0 ? current : 1));
+  }
+
+  private async showPurchaseToast(message: string): Promise<void> {
+    const toast = await this.toastController.create({
+      message,
+      duration: 3200,
+      position: 'top',
+      color: 'success',
+      icon: 'checkmark-circle-outline',
+    });
+    await toast.present();
   }
 }

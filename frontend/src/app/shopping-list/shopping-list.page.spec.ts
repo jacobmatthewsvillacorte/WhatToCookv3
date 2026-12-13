@@ -5,10 +5,18 @@ import { HouseholdContextService } from '../services/household-context.service';
 import { ExportService } from '../services/export.service';
 import { ShoppingListPage } from './shopping-list.page';
 import { Subject } from 'rxjs';
+import { ToastController } from '@ionic/angular';
 
 describe('ShoppingListPage', () => {
   let api: jasmine.SpyObj<ApiService>;
   let component: ShoppingListPage;
+  let toastController: jasmine.SpyObj<ToastController>;
+
+  const createToastController = (): jasmine.SpyObj<ToastController> => {
+    const toast = jasmine.createSpyObj<ToastController>('ToastController', ['create']);
+    toast.create.and.resolveTo({ present: () => Promise.resolve() } as never);
+    return toast;
+  };
 
   const item = (id: number, purchased: boolean): ShoppingListItem => ({
     id, ingredient_name: `Item ${id}`, quantity: '6.6', unit: 'tbsp',
@@ -17,11 +25,13 @@ describe('ShoppingListPage', () => {
 
   beforeEach(() => {
     api = jasmine.createSpyObj<ApiService>('ApiService', ['deletePurchasedShoppingItems']);
+    toastController = createToastController();
     component = new ShoppingListPage(
       api,
       { user: { id: 1 } } as AuthService,
       {} as HouseholdContextService,
       {} as ExportService,
+      toastController,
     );
   });
 
@@ -33,6 +43,63 @@ describe('ShoppingListPage', () => {
     component.beginPurchase(component.items[0]);
     expect(component.purchase.quantity).toBe('100');
     expect(component.purchase.unit).toBe('ml');
+  });
+
+  it('opens Amount to confirm with a positive default and requires a dropdown unit', () => {
+    const noAmount = { ...item(3, false), quantity: null, unit: null, purchase_quantity: null, purchase_unit: null };
+    component.beginPurchase(noAmount);
+
+    expect(component.purchase.quantity).toBe('1');
+    expect(component.purchase.unit).toBe('');
+    expect(component.purchaseValidationReason).toBe('Choose a unit from the list.');
+    component.confirmPurchase();
+    expect(component.purchaseError).toBe('Choose a unit from the list.');
+    expect(component.purchaseItem?.id).toBe(3);
+  });
+
+  it('keeps an unsupported old purchase unit unselected for explicit confirmation', () => {
+    component.beginPurchase({ ...item(4, false), quantity: null, purchase_quantity: '1', purchase_unit: 'thumbs' });
+    expect(component.purchase.unit).toBe('');
+  });
+
+  it('marks a confirmed item bought and shows a visible success toast', () => {
+    const confirmApi = jasmine.createSpyObj<ApiService>('ApiService', ['confirmShoppingPurchase']);
+    const page = new ShoppingListPage(confirmApi, { user: { id: 1 } } as AuthService, {} as HouseholdContextService, {} as ExportService, toastController);
+    const bought = { ...item(5, true), ingredient_name: 'ginger' };
+    confirmApi.confirmShoppingPurchase.and.returnValue(of({
+      shopping_item: bought,
+      pantry_item: { id: 12, name: 'ginger' },
+      message: 'Confirmed.',
+    }) as never);
+    page.items = [item(5, false)];
+    page.beginPurchase(page.items[0]);
+    page.purchase = { ...page.purchase, name: 'ginger', quantity: '1', unit: 'pcs' };
+
+    page.confirmPurchase();
+
+    expect(page.items[0].is_purchased).toBeTrue();
+    expect(page.purchaseItem).toBeUndefined();
+    expect(toastController.create).toHaveBeenCalledWith(jasmine.objectContaining({
+      message: 'Added 1 pcs ginger to your pantry.',
+      position: 'top',
+    }));
+  });
+
+  it('keeps purchase validation errors inside the open confirmation', () => {
+    const confirmApi = jasmine.createSpyObj<ApiService>('ApiService', ['confirmShoppingPurchase']);
+    confirmApi.confirmShoppingPurchase.and.returnValue(throwError(() => ({
+      status: 422,
+      error: { errors: { unit: ['Choose a supported unit.'] } },
+    })));
+    const page = new ShoppingListPage(confirmApi, { user: { id: 1 } } as AuthService, {} as HouseholdContextService, {} as ExportService, toastController);
+    page.items = [item(6, false)];
+    page.beginPurchase(page.items[0]);
+    page.purchase.unit = 'pcs';
+
+    page.confirmPurchase();
+
+    expect(page.purchaseError).toBe('Choose a supported unit.');
+    expect(page.purchaseItem?.id).toBe(6);
   });
 
   it('looks at the list again when "mark all bought" fails part way, because some may have gone through', () => {
@@ -129,7 +196,7 @@ describe('ShoppingListPage', () => {
   describe('editing an item', () => {
     const build = () => {
       const editApi = jasmine.createSpyObj<ApiService>('ApiService', ['updateShoppingItem']);
-      const page = new ShoppingListPage(editApi, { user: { id: 1 } } as AuthService, {} as HouseholdContextService, {} as ExportService);
+      const page = new ShoppingListPage(editApi, { user: { id: 1 } } as AuthService, {} as HouseholdContextService, {} as ExportService, toastController);
       page.items = [item(1, false), item(2, false)];
       return { editApi, page };
     };
@@ -221,7 +288,7 @@ describe('ShoppingListPage', () => {
   describe('PDF export', () => {
     const build = () => {
       const exportsSpy = jasmine.createSpyObj<ExportService>('ExportService', ['downloadPdf', 'downloadText', 'downloadImage']);
-      const page = new ShoppingListPage({} as ApiService, { user: { id: 1 } } as AuthService, {} as HouseholdContextService, exportsSpy);
+      const page = new ShoppingListPage({} as ApiService, { user: { id: 1 } } as AuthService, {} as HouseholdContextService, exportsSpy, toastController);
       return { exportsSpy, page };
     };
 

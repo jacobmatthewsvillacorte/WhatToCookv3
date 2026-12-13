@@ -330,3 +330,9 @@
   }
 }
 
+ion-modal.shopping-overlay-modal {
+  --height: min(90vh, 46rem);
+  --width: min(100%, 42rem);
+  --border-radius: var(--wtc-radius-xl) var(--wtc-radius-xl) 0 0;
+  --backdrop-opacity: 0.48;
+}
