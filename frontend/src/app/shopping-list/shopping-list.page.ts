@@ -18,7 +18,7 @@ export class ShoppingListPage {
   name = '';
   quantity = '1';
   unit = '';
-  readonly commonUnits = PANTRY_COMMON_UNITS;
+  readonly commonUnits: readonly string[] = PANTRY_COMMON_UNITS;
   message = '';
   loading = false;
   loadError = '';
@@ -297,7 +297,7 @@ export class ShoppingListPage {
 
   private pantryUnit(unit?: string | null): string {
     if (!unit) return '';
-    return this.commonUnits.find(candidate => candidate.toLowerCase() === unit.toLowerCase()) || '';
+    return this.commonUnits.find((candidate: string) => candidate.toLowerCase() === unit.toLowerCase()) || '';
   }
 
   private steppedQuantity(value: string | number | undefined, change: number): string {
