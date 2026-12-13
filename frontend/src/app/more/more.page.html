@@ -21,7 +21,8 @@
         <div class="invite" *ngFor="let invitation of invitations">
           <ion-icon name="mail-outline" aria-hidden="true"></ion-icon>
           <span><strong>{{ invitation.family.name }}</strong><small>Invited by {{ invitation.family.owner?.name || 'the household owner' }}</small></span>
-          <ion-button size="small" (click)="accept(invitation)" [disabled]="accepting.has(invitation.id)">{{ accepting.has(invitation.id) ? 'Joining…' : 'Accept' }}</ion-button>
+          <ion-button size="small" (click)="accept(invitation)" [disabled]="accepting.has(invitation.id) || declining.has(invitation.id)">{{ accepting.has(invitation.id) ? 'Joining…' : 'Accept' }}</ion-button>
+          <ion-button size="small" fill="outline" (click)="decline(invitation)" [disabled]="accepting.has(invitation.id) || declining.has(invitation.id)">{{ declining.has(invitation.id) ? 'Declining…' : 'Decline' }}</ion-button>
         </div>
       </div>
     </section>

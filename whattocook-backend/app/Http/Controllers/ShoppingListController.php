@@ -339,6 +339,11 @@ class ShoppingListController extends Controller
     {
         $p = $partial ? 'sometimes|' : 'required|';
         $data = $request->validate(['ingredient_name' => $p.'string|max:255', 'quantity' => 'sometimes|nullable|string|max:255', 'unit' => 'sometimes|nullable|string|max:255', 'is_purchased' => 'sometimes|boolean', 'family_id' => 'sometimes|nullable|exists:families,id']);
+        if (isset($data['quantity']) && is_numeric($data['quantity']) && (float) $data['quantity'] <= 0) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'quantity' => 'The quantity must be greater than zero.',
+            ]);
+        }
         $this->canUseFamily($request, $data['family_id'] ?? null);
 
         if (array_key_exists('ingredient_name', $data)) {

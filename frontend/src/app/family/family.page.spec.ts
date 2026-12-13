@@ -18,6 +18,25 @@ describe('FamilyPage health picker', () => {
     component.selected = family;
   });
 
+  describe('FamilyPage invitations', () => {
+    it('shows the backend invitation status instead of claiming the member has joined', () => {
+      const family = { id: 7, name: 'Santos', owner_id: 1 } as Family;
+      const api = jasmine.createSpyObj<ApiService>('ApiService', ['addFamilyMember', 'householdProfiles']);
+      api.addFamilyMember.and.returnValue(of({ invitation: { id: 3, family_id: 7, status: 'pending', family } as never, message: 'Invitation sent. The account must accept before joining.' }));
+      api.householdProfiles.and.returnValue(of({ household_profiles: [] }));
+      const context = jasmine.createSpyObj<HouseholdContextService>('HouseholdContextService', ['invalidateFamilies', 'refresh']);
+      context.refresh.and.returnValue(of({ userId: 1, families: [family], activeFamily: family }));
+      const page = new FamilyPage(api, context, { user: { id: 1 } } as AuthService);
+      page.selected = family;
+      page.inviteEmail = 'member@example.test';
+
+      page.invite();
+
+      expect(page.message).toBe('Invitation sent. The account must accept before joining.');
+      expect(context.invalidateFamilies).toHaveBeenCalled();
+    });
+  });
+
   it('reads the picker from health_conditions and keeps it out of the free-text field', () => {
     component.startProfile({ id: 3, family_id: 7, name: 'Lola', health_conditions: ['Asthma', 'diabetic'] } as HouseholdProfile);
 

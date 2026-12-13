@@ -18,4 +18,26 @@ describe('MorePage invitations', () => {
     expect(api.acceptInvitation).toHaveBeenCalledTimes(1);
     expect(page.accepting.has(3)).toBeTrue();
   });
+
+  it('sends one decline request and removes the invitation only after success', () => {
+    const api = jasmine.createSpyObj<ApiService>('ApiService', ['acceptInvitation', 'declineInvitation']);
+    const pending = new Subject<{ message: string }>();
+    api.declineInvitation.and.returnValue(pending);
+    const page = new MorePage({ user: { id: 1 } } as AuthService, api, jasmine.createSpyObj<HouseholdContextService>('HouseholdContextService', ['select', 'refresh']));
+    const invitation = { id: 4, family_id: 8, status: 'pending' as const, family: { id: 8, name: 'Santos', owner_id: 2 } };
+    page.invitations = [invitation];
+
+    page.decline(invitation);
+    page.decline(invitation);
+
+    expect(api.declineInvitation).toHaveBeenCalledOnceWith(4);
+    expect(page.declining.has(4)).toBeTrue();
+    expect(page.invitations).toEqual([invitation]);
+
+    pending.next({ message: 'Invitation declined.' });
+
+    expect(page.declining.has(4)).toBeFalse();
+    expect(page.invitations).toEqual([]);
+    expect(page.message).toBe('Invitation declined.');
+  });
 });

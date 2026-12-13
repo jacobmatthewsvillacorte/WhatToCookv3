@@ -1,6 +1,6 @@
 <ion-header><ion-toolbar><ion-buttons slot="start"><ion-back-button defaultHref="/tabs/recipes" text="Recipes"></ion-back-button></ion-buttons><ion-title>{{ recipe?.name || 'Recipe' }}</ion-title><ion-buttons slot="end"><!-- Native button: ion-button throws "reading 'onAriaChanged'" when its aria attributes change before hydration,
      and swapping two buttons lost keyboard focus. One button, fixed name, pressed state announced. -->
-<button type="button" class="favorite-toggle" (click)="toggleFavorite()" [disabled]="!recipe || savingFavorite" aria-label="Save recipe" [attr.aria-pressed]="favorite"><ion-icon [name]="favorite ? 'heart' : 'heart-outline'" aria-hidden="true"></ion-icon></button></ion-buttons></ion-toolbar></ion-header>
+<button type="button" class="favorite-toggle" (click)="toggleFavorite()" [disabled]="!recipe || savingFavorite || favoriteLoading || !!favoriteLoadError" aria-label="Save recipe" [attr.aria-pressed]="favorite"><ion-icon [name]="favorite ? 'heart' : 'heart-outline'" aria-hidden="true"></ion-icon></button></ion-buttons></ion-toolbar></ion-header>
 
 <ion-content>
   <main class="recipe-detail page wtc-direct-page">
@@ -9,6 +9,7 @@
       <ion-button routerLink="/tabs/recipes" fill="outline">Back to recipes</ion-button>
     </app-state>
     <p *ngIf="recipe && message" class="wtc-notice wtc-notice--danger" role="status">{{ message }}</p>
+    <p *ngIf="favoriteLoadError" class="wtc-notice wtc-notice--danger" role="alert">{{ favoriteLoadError }} <ion-button fill="clear" size="small" (click)="retryFavoriteStatus()">Try again</ion-button></p>
 
     <ng-container *ngIf="recipe">
       <section class="recipe-hero">
@@ -85,12 +86,14 @@
       <section class="recipe-section review-section" aria-labelledby="rate-heading">
         <div class="wtc-section-heading"><div><p class="wtc-eyebrow">Share your take</p><h2 id="rate-heading">Rate this recipe</h2></div></div>
 
-        <p class="rating-summary" *ngIf="averageRating !== null; else noRatings">
+        <p class="rating-summary" *ngIf="reviewsLoading">Loading ratings…</p>
+        <p *ngIf="reviewsLoadError" class="wtc-notice wtc-notice--danger" role="alert">{{ reviewsLoadError }} <ion-button fill="clear" size="small" (click)="retryReviews()">Try again</ion-button></p>
+        <p class="rating-summary" *ngIf="!reviewsLoading && !reviewsLoadError && averageRating !== null">
           <span class="wtc-visually-hidden">{{ averageRating }} out of 5 stars from {{ ratingCount }} {{ ratingCount === 1 ? 'rating' : 'ratings' }}</span>
           <span class="stars-static" aria-hidden="true"><ion-icon *ngFor="let n of stars" [name]="averageStarIcon(n)"></ion-icon></span>
           <strong aria-hidden="true">{{ averageRating }}</strong><span aria-hidden="true"> · {{ ratingCount }} {{ ratingCount === 1 ? 'rating' : 'ratings' }}</span>
         </p>
-        <ng-template #noRatings><p class="rating-summary">No ratings yet. Be the first.</p></ng-template>
+        <p class="rating-summary" *ngIf="!reviewsLoading && !reviewsLoadError && averageRating === null">No ratings yet. Be the first.</p>
 
         <div role="radiogroup" aria-labelledby="rate-heading" class="star-input">
           <button type="button" role="radio" *ngFor="let n of stars" [attr.aria-checked]="rating === n" [attr.aria-label]="n + (n === 1 ? ' star' : ' stars')" [attr.tabindex]="(rating ? rating === n : n === 1) ? 0 : -1" (click)="setRating(n)" (keydown)="onStarKey($event, n)">

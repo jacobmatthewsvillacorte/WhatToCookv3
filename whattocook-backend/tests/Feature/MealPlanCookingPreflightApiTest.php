@@ -185,6 +185,40 @@ class MealPlanCookingPreflightApiTest extends TestCase
         $this->assertDatabaseCount('meal_history', 0);
     }
 
+    public function test_cooking_requires_review_when_only_one_side_has_a_unit(): void
+    {
+        $user = User::factory()->create();
+        $recipe = $this->recipe($user, 'Unmeasured Rice Meal', 1);
+        $recipe->ingredients()->update(['unit' => null]);
+        $pantryItem = PantryItem::create([
+            'user_id' => $user->id,
+            'name' => 'Rice',
+            'quantity' => '2',
+            'quantity_value' => 2,
+            'unit' => 'kg',
+            'freshness_status' => 'fresh',
+        ]);
+        $plan = MealPlan::create([
+            'user_id' => $user->id,
+            'recipe_id' => $recipe->id,
+            'planned_date' => '2026-08-03',
+            'meal_type' => 'dinner',
+            'servings' => 1,
+        ]);
+
+        $this->actingAs($user, 'sanctum')->getJson("/api/meal-plans/{$plan->id}/preflight")
+            ->assertOk()
+            ->assertJsonPath('can_cook_from_pantry', false)
+            ->assertJsonPath('ingredients_by_status.needs_review.0.status', 'needs_review');
+        $this->actingAs($user, 'sanctum')->postJson("/api/meal-plans/{$plan->id}/complete")
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('pantry');
+
+        $this->assertDatabaseHas('pantry_items', ['id' => $pantryItem->id, 'quantity_value' => 2]);
+        $this->assertNull($plan->fresh()->completed_at);
+        $this->assertDatabaseCount('meal_history', 0);
+    }
+
     public function test_completed_family_meals_appear_in_each_accepted_members_history(): void
     {
         $owner = User::factory()->create();

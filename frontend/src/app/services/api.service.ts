@@ -5,7 +5,7 @@ import { Capacitor } from '@capacitor/core';
 import { environment } from '../../environments/environment';
 import { localDateString } from '../shared/dates';
 import {
-  RecipePantryCheck, PantryItem, PackageItem, Family, RecipeIngredient, RecipeSummary, Recommendation, RecommendationsResponse, MealTag, RecipeSearchResponse, RecipeDetail, RecipeNutrition, Profile, HouseholdProfile, FamilyInvitation, CatalogIngredient, PantryInputCandidate, PantryInputResult, ChildMealPlan, MealPlan, MealPlanPayload, MealPlanBatch, MealPlanBatchGenerationPayload, MealPlanBatchMealPayload, MealPlanIngredientStatus, MealPlanBatchSummary, PersonalMealConflict, MealPlanBatchResponse, PurchasedPlanIngredient, MealPlanIngredientCheck, MealPlanPreflight, ShoppingListItem, ConfirmedPurchase, MealHistoryItem, RecipeReview
+  RecipePantryCheck, PantryItem, PackageItem, Family, RecipeIngredient, RecipeSummary, Recommendation, RecommendationsResponse, MealTag, RecipeSearchResponse, RecipeDetail, RecipeNutrition, Profile, HouseholdProfile, FamilyInvitation, FamilyMembership, CatalogIngredient, PantryInputCandidate, PantryInputResult, ChildMealPlan, MealPlan, MealPlanPayload, MealPlanBatch, MealPlanBatchGenerationPayload, MealPlanBatchMealPayload, MealPlanIngredientStatus, MealPlanBatchSummary, PersonalMealConflict, MealPlanBatchResponse, PurchasedPlanIngredient, MealPlanIngredientCheck, MealPlanPreflight, ShoppingListItem, ConfirmedPurchase, MealHistoryItem, RecipeReview
 } from './api.models';
 
 export * from './api.models';
@@ -54,9 +54,10 @@ export class ApiService {
   families(): Observable<Family[]> { return this.http.get<Family[]>(`${this.baseUrl}/families`, this.options()); }
   createFamily(name: string): Observable<Family> { return this.http.post<Family>(`${this.baseUrl}/families`, { name }, this.options()); }
   joinFamily(joinCode: string): Observable<{ family: Family; joined: boolean }> { return this.http.post<{ family: Family; joined: boolean }>(`${this.baseUrl}/families/join`, { join_code: joinCode }, this.options()); }
-  addFamilyMember(familyId: number, email: string): Observable<unknown> { return this.http.post(`${this.baseUrl}/families/${familyId}/members`, { email, role: 'member' }, this.options()); }
+  addFamilyMember(familyId: number, email: string): Observable<{ invitation: FamilyMembership; message: string }> { return this.http.post<{ invitation: FamilyMembership; message: string }>(`${this.baseUrl}/families/${familyId}/members`, { email, role: 'member' }, this.options()); }
   invitations(): Observable<{ invitations: FamilyInvitation[] }> { return this.http.get<{ invitations: FamilyInvitation[] }>(`${this.baseUrl}/family-invitations`, this.options()); }
   acceptInvitation(invitationId: number): Observable<{ family: Family }> { return this.http.post<{ family: Family }>(`${this.baseUrl}/family-invitations/${invitationId}/accept`, {}, this.options()); }
+  declineInvitation(invitationId: number): Observable<{ message: string }> { return this.http.delete<{ message: string }>(`${this.baseUrl}/family-invitations/${invitationId}`, this.options()); }
   removeFamilyMember(familyId: number, userId: number): Observable<unknown> { return this.http.delete(`${this.baseUrl}/families/${familyId}/members/${userId}`, this.options()); }
   profile(): Observable<Profile> { return this.http.get<Profile>(`${this.baseUrl}/profile`, this.options()); }
   updateProfile(profile: Partial<Profile>): Observable<Profile> { return this.http.put<Profile>(`${this.baseUrl}/profile`, profile, this.options()); }

@@ -114,7 +114,7 @@ export class MealPlanPage implements OnDestroy {
       this.setDays();
       this.selectUsefulDay();
       if (this.generatedConfirmation) {
-        this.showGeneratedPlanToast(this.generatedConfirmation);
+        this.showPlannerToast(this.generatedConfirmation);
         this.generatedConfirmation = undefined;
       }
       this.loadReadiness();
@@ -192,14 +192,14 @@ export class MealPlanPage implements OnDestroy {
     this.saving = true;
     const payload = { recipe_id: this.draft.recipeId, ...(this.household ? { family_id: this.household.id, diner_profile_ids: this.draft.dinerIds } : {}), planned_date: this.draft.date, meal_type: this.draft.mealType.toLowerCase(), servings: this.draft.servings, carb_choice: this.draft.carbChoice, include_carb: this.draft.includeCarb };
     const request = this.draft.planId ? this.api.updateMealPlan(this.draft.planId, payload) : this.api.createMealPlan(payload);
-    request.subscribe({ next: () => { this.draft = undefined; this.saving = false; this.load(true); this.message = 'Meal scheduled.'; }, error: error => { this.editorMessage = this.firstError(error, 'Could not save this meal.'); this.saving = false; } });
+    request.subscribe({ next: () => { this.draft = undefined; this.saving = false; this.load(true); this.message = ''; void this.showPlannerToast('Meal scheduled.'); }, error: error => { this.editorMessage = this.firstError(error, 'Could not save this meal.'); this.saving = false; } });
   }
   requestRemove(plan: MealPlan): void { if (!this.isCooked(plan)) { this.deleteClosesEditor = false; this.deleteCandidate = plan; } }
   remove(): void { if (!this.draft?.planId) return; this.deleteClosesEditor = true; this.deleteCandidate = this.plans.find(plan => plan.id === this.draft?.planId); }
   onDeleteAlertWillPresent(): void { this.rememberModalReturnFocus(); }
   onDeleteAlertDidDismiss(): void { this.deleteCandidate = undefined; this.restoreModalFocus(); }
   confirmRemove(): void { if (this.deleteCandidate) this.deletePlan(this.deleteCandidate.id, this.deleteClosesEditor); }
-  private deletePlan(planId: number, closeEditor: boolean): void { this.deleteCandidate = undefined; this.api.deleteMealPlan(planId).subscribe({ next: () => { if (closeEditor) this.draft = undefined; this.load(true); this.message = 'Meal removed.'; }, error: error => this.message = apiErrorMessage(error, 'Could not remove this meal.') }); }
+  private deletePlan(planId: number, closeEditor: boolean): void { this.deleteCandidate = undefined; this.api.deleteMealPlan(planId).subscribe({ next: () => { if (closeEditor) this.draft = undefined; this.load(true); this.message = ''; void this.showPlannerToast('Meal removed.'); }, error: error => this.message = apiErrorMessage(error, 'Could not remove this meal.') }); }
   /** First validation message (e.g. "This recipe conflicts with ..."), else the API message. */
   private firstError(error: ApiErrorLike, fallback: string): string { return apiErrorMessage(error, fallback); }
   private rememberModalReturnFocus(): void { this.modalReturnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : undefined; }
@@ -251,7 +251,7 @@ export class MealPlanPage implements OnDestroy {
     this.loading = false;
   }
   private addDays(date: Date, days: number): Date { const result = new Date(date); result.setDate(result.getDate() + days); return result; }
-  private async showGeneratedPlanToast(message: string): Promise<void> {
+  private async showPlannerToast(message: string): Promise<void> {
     const toast = await this.toastController.create({
       message,
       duration: 3200,

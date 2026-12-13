@@ -37,6 +37,19 @@ class SecurityApiTest extends TestCase
             ->assertStatus(429);
     }
 
+    public function test_expired_sanctum_tokens_cannot_access_protected_routes(): void
+    {
+        config(['sanctum.expiration' => 1]);
+        $user = User::factory()->create();
+        $token = $user->createToken('short-lived')->plainTextToken;
+
+        $this->withToken($token)->getJson('/api/user')->assertOk();
+        $user->tokens()->firstOrFail()->forceFill(['created_at' => now()->subMinutes(2)])->save();
+        $this->app['auth']->forgetGuards();
+
+        $this->withToken($token)->getJson('/api/user')->assertUnauthorized();
+    }
+
     public function test_removed_members_cannot_read_or_modify_their_previous_family_meal_plans(): void
     {
         $owner = User::factory()->create();

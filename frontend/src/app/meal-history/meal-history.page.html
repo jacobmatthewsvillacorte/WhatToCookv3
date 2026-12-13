@@ -2,6 +2,7 @@
 
 <ion-content>
   <main class="page wtc-direct-page">
+    <p class="wtc-notice wtc-notice--danger" *ngIf="exportError" role="alert">{{ exportError }}</p>
     <p *ngIf="household">Meals cooked for {{ household.name }}</p>
     <p class="wtc-notice" *ngIf="message" role="status">{{ message }}</p>
 

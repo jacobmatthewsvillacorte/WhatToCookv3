@@ -34,6 +34,7 @@
     </section>
 
     <p class="wtc-notice" *ngIf="message" role="status">{{ message }}<ion-button *ngIf="shoppingListAction" fill="clear" size="small" (click)="viewShoppingList()">View shopping list</ion-button></p>
+    <p class="wtc-notice wtc-notice--danger" *ngIf="favoritesError" role="alert">{{ favoritesError }} <ion-button fill="clear" size="small" (click)="retryFavorites()">Try again</ion-button></p>
 
     <app-state *ngIf="loading" kind="loading" skeleton="stack" heading="Finding recipes for you" message="Checking your pantry and active filters." spinnerLabel="Loading recipes"></app-state>
     <app-state *ngIf="!loading && searchError" kind="error" heading="Recipes are unavailable" [message]="searchError" actionLabel="Try again" (action)="loadRecipeDiscovery()"></app-state>
@@ -48,7 +49,7 @@
           <div class="recipe-card__body">
             <div class="recipe-card__title-row">
               <div><p class="recipe-card__type" *ngIf="item.recipe.meal_type">{{ item.recipe.meal_type }}</p><h2>{{ item.recipe.name }}</h2><p class="taste" *ngIf="taste(item) as note" [class.taste--dislike]="note.tone === 'dislike'"><ion-icon [name]="note.icon" aria-hidden="true"></ion-icon>{{ note.text }}</p></div>
-              <ion-button fill="clear" size="small" (click)="toggleFavorite(item)" [attr.aria-label]="(favorites.has(item.recipe.id) ? 'Remove ' : 'Save ') + item.recipe.name">
+              <ion-button fill="clear" size="small" (click)="toggleFavorite(item)" [disabled]="favoritesLoading || !!favoritesError" [attr.aria-label]="(favorites.has(item.recipe.id) ? 'Remove ' : 'Save ') + item.recipe.name">
                 <ion-icon slot="icon-only" [name]="favorites.has(item.recipe.id) ? 'heart' : 'heart-outline'"></ion-icon>
               </ion-button>
             </div>

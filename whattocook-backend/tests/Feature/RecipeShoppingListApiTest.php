@@ -406,4 +406,21 @@ class RecipeShoppingListApiTest extends TestCase
         $this->assertEquals(3, $rows->first()->quantity);   // 1 kg + 2 kg in one row
         $this->assertSame($rice->id, $rows->first()->id);
     }
+
+    public function test_manual_list_items_reject_nonpositive_numeric_quantities_but_keep_descriptive_amounts(): void
+    {
+        $user = User::factory()->create();
+
+        $this->actingAs($user, 'sanctum')->postJson('/api/shopping-list', [
+            'ingredient_name' => 'Rice', 'quantity' => '0', 'unit' => 'kg',
+        ])->assertUnprocessable()->assertJsonValidationErrors('quantity');
+        $this->actingAs($user, 'sanctum')->postJson('/api/shopping-list', [
+            'ingredient_name' => 'Rice', 'quantity' => '-1', 'unit' => 'kg',
+        ])->assertUnprocessable()->assertJsonValidationErrors('quantity');
+
+        $this->actingAs($user, 'sanctum')->postJson('/api/shopping-list', [
+            'ingredient_name' => 'Pepper', 'quantity' => 'to taste',
+        ])->assertCreated()->assertJsonPath('quantity', 'to taste');
+        $this->assertDatabaseHas('shopping_lists', ['user_id' => $user->id, 'ingredient_name' => 'black pepper', 'quantity' => 'to taste']);
+    }
 }

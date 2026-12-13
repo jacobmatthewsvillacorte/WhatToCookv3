@@ -11,6 +11,7 @@ export class MealHistoryPage {
   loading = false;
   message = '';
   loadError = '';
+  exportError = '';
 
   constructor(private api: ApiService, private auth: AuthService, private context: HouseholdContextService, private exports: ExportService) {}
 
@@ -49,11 +50,18 @@ export class MealHistoryPage {
   }
 
   export(kind: 'text' | 'image' | 'pdf'): void {
+    this.exportError = '';
     const title = `${this.household ? this.household.name + ' shared' : 'Personal'} meal history`;
     const lines: ExportLine[] = this.items.map(item => ({ title: this.recipeName(item), detail: `${String(item.prepared_at).slice(0, 10)} · ${item.servings || 1} servings${item.notes ? ` · ${item.notes}` : ''}` }));
-    const done = kind === 'text' ? this.exports.downloadText('whattocook-meal-history.txt', lines)
-      : kind === 'image' ? this.exports.downloadImage('whattocook-meal-history.svg', title, lines)
-        : this.exports.downloadPdfLines('whattocook-meal-history.pdf', title, lines);
-    Promise.resolve(done).catch(() => undefined);
+    try {
+      const done = kind === 'text' ? this.exports.downloadText('whattocook-meal-history.txt', lines)
+        : kind === 'image' ? this.exports.downloadImage('whattocook-meal-history.svg', title, lines)
+          : this.exports.downloadPdfLines('whattocook-meal-history.pdf', title, lines);
+      Promise.resolve(done).catch(() => {
+        this.exportError = 'Could not export meal history. Please try again.';
+      });
+    } catch {
+      this.exportError = 'Could not export meal history. Please try again.';
+    }
   }
 }

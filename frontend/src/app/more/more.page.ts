@@ -10,6 +10,8 @@ export class MorePage {
   message = '';
   loading = false;
   invitationsError = '';
+  readonly accepting = new Set<number>();
+  readonly declining = new Set<number>();
 
   constructor(public auth: AuthService, private api: ApiService, private householdContext: HouseholdContextService) {}
 
@@ -32,11 +34,8 @@ export class MorePage {
     });
   }
 
-  /** Invitations being accepted; a second tap would fail with a false "Could not accept". */
-  readonly accepting = new Set<number>();
-
   accept(invitation: FamilyInvitation): void {
-    if (this.accepting.has(invitation.id)) return;
+    if (this.accepting.has(invitation.id) || this.declining.has(invitation.id)) return;
     this.accepting.add(invitation.id);
     this.api.acceptInvitation(invitation.id).subscribe({
       next: ({ family }) => {
@@ -47,6 +46,22 @@ export class MorePage {
         this.message = `You joined ${family.name}. Your household pantry is ready.`;
       },
       error: error => { this.accepting.delete(invitation.id); this.message = apiErrorMessage(error, 'Could not accept this invitation.'); },
+    });
+  }
+
+  decline(invitation: FamilyInvitation): void {
+    if (this.accepting.has(invitation.id) || this.declining.has(invitation.id)) return;
+    this.declining.add(invitation.id);
+    this.api.declineInvitation(invitation.id).subscribe({
+      next: response => {
+        this.declining.delete(invitation.id);
+        this.invitations = this.invitations.filter(item => item.id !== invitation.id);
+        this.message = response.message;
+      },
+      error: error => {
+        this.declining.delete(invitation.id);
+        this.message = apiErrorMessage(error, 'Could not decline this invitation.');
+      },
     });
   }
 }

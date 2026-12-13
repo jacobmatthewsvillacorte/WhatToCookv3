@@ -86,4 +86,25 @@ class FamilyMemberApiTest extends TestCase
             ->assertOk();
         $this->actingAs($invitee, 'sanctum')->getJson("/api/families/{$family['id']}")->assertOk();
     }
+
+    public function test_only_the_invited_user_can_decline_a_pending_invitation(): void
+    {
+        $owner = User::factory()->create();
+        $invitee = User::factory()->create();
+        $other = User::factory()->create();
+        $family = $this->actingAs($owner, 'sanctum')->postJson('/api/families', ['name' => 'Decline Household'])->json();
+        $invitation = $this->actingAs($owner, 'sanctum')->postJson("/api/families/{$family['id']}/members", [
+            'email' => $invitee->email,
+            'role' => 'member',
+        ])->assertCreated()->json('invitation');
+
+        $this->actingAs($other, 'sanctum')->deleteJson("/api/family-invitations/{$invitation['id']}")->assertForbidden();
+        $this->assertDatabaseHas('family_members', ['id' => $invitation['id'], 'status' => 'pending']);
+
+        $this->actingAs($invitee, 'sanctum')->deleteJson("/api/family-invitations/{$invitation['id']}")
+            ->assertOk()->assertJsonPath('message', 'Invitation declined.');
+        $this->assertDatabaseMissing('family_members', ['id' => $invitation['id']]);
+        $this->actingAs($invitee, 'sanctum')->getJson('/api/family-invitations')
+            ->assertOk()->assertJsonCount(0, 'invitations');
+    }
 }

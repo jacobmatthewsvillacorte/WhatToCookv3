@@ -1,6 +1,7 @@
 import { Component } from '@angular/core';
 import { ApiService, Profile } from '../services/api.service';
 import { AuthService } from '../services/auth.service';
+import { apiErrorMessage } from '../shared/errors';
 
 type Field = 'health_conditions' | 'allergies' | 'dietary_restrictions' | 'likes' | 'dislikes';
 
@@ -52,9 +53,9 @@ export class ProfilePage {
         this.saving = false;
         this.message = 'Your profile has been saved.';
       },
-      error: () => {
+      error: error => {
         this.saving = false;
-        this.message = 'Could not save your profile.';
+        this.message = apiErrorMessage(error, 'Could not save your profile. Please try again.');
       },
     });
   }

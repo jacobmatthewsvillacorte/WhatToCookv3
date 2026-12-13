@@ -302,7 +302,7 @@ class RecipeMatcher
     private function unitsAreCompatible(?string $recipeUnit, ?string $pantryUnit): bool
     {
         if (! $recipeUnit || ! $pantryUnit) {
-            return true;
+            return ! $recipeUnit && ! $pantryUnit;
         }
 
         return $this->unitGroup($recipeUnit) === $this->unitGroup($pantryUnit);

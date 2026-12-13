@@ -78,6 +78,24 @@ describe('RecipesPage', () => {
     expect(router.navigate).toHaveBeenCalledWith(['/recipes', 3], { queryParams: { personal: 1 } });
   });
 
+  it('reports a favorites load failure without discarding known favorites and retries', () => {
+    const api = jasmine.createSpyObj<ApiService>('ApiService', ['favorites']);
+    api.favorites.and.returnValue(throwError(() => ({ status: 422, error: { message: 'Favorites are unavailable.' } })));
+    const page = new RecipesPage(api, {} as HouseholdContextService, {} as AuthService, jasmine.createSpyObj('Router', ['navigate']), jasmine.createSpyObj('AlertController', ['create']));
+    page.favorites = new Set([9]);
+
+    page.retryFavorites();
+
+    expect(page.favoritesError).toBe('Favorites are unavailable.');
+    expect(page.favorites.has(9)).toBeTrue();
+    expect(page.favoritesLoading).toBeFalse();
+
+    api.favorites.and.returnValue(of([{ id: 9 } as never]));
+    page.retryFavorites();
+
+    expect(page.favoritesError).toBe('');
+    expect(page.favorites.has(9)).toBeTrue();
+  });
 
   describe('"Add to list" on a recipe card', () => {
     const recommendation = { recipe: { id: 31, name: 'Chicken Tinola' } } as never;

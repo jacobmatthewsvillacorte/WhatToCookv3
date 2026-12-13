@@ -1,4 +1,5 @@
 import { ActivatedRoute, convertToParamMap, Router } from '@angular/router';
+import { ToastController } from '@ionic/angular';
 import { Observable, of, Subject } from 'rxjs';
 import { ApiService, MealPlan, MealPlanPreflight } from '../services/api.service';
 import { AuthService } from '../services/auth.service';
@@ -54,23 +55,27 @@ function planFor(component: MealPlanPage, day: Date, id = 1, mealType = 'dinner'
 describe('MealPlanPage request bounds', () => {
   let api: jasmine.SpyObj<ApiService>;
   let context: jasmine.SpyObj<HouseholdContextService>;
+  let toastController: jasmine.SpyObj<ToastController>;
   let component: MealPlanPage;
 
   beforeEach(() => {
-    api = jasmine.createSpyObj<ApiService>('ApiService', ['recommendations', 'mealPlans', 'mealPlanPreflight']);
+    api = jasmine.createSpyObj<ApiService>('ApiService', ['recommendations', 'mealPlans', 'mealPlanPreflight', 'createMealPlan']);
     Object.defineProperty(api, 'hasToken', { value: true });
     api.recommendations.and.returnValue(of({ recommendations: [] }));
     api.mealPlans.and.returnValue(of([]));
     api.mealPlanPreflight.and.callFake(planId => of({ can_cook_from_pantry: planId % 2 === 0 } as unknown as MealPlanPreflight));
+    api.createMealPlan.and.returnValue(of({ id: 12, recipe_id: 9, planned_date: '2099-08-03', meal_type: 'dinner', servings: 2 } as MealPlan));
     context = jasmine.createSpyObj<HouseholdContextService>('HouseholdContextService', ['refresh']);
     context.refresh.and.returnValue(of(personalContext()));
+    toastController = jasmine.createSpyObj<ToastController>('ToastController', ['create']);
+    toastController.create.and.resolveTo({ present: () => Promise.resolve() } as never);
     component = new MealPlanPage(
       api,
       context,
       { user: { id: 1 } } as AuthService,
       jasmine.createSpyObj<Router>('Router', ['navigate']),
       { queryParamMap: of(convertToParamMap({})) } as unknown as ActivatedRoute,
-      {} as never,
+      toastController,
     );
   });
 
@@ -121,6 +126,16 @@ describe('MealPlanPage request bounds', () => {
     component.save();
 
     expect(component.editorMessage).toBe('Choose a recipe before saving this meal.');
+    expect(component.message).toBe('');
+  });
+
+  it('confirms a saved meal with a top-positioned toast rather than a page-top message', async () => {
+    component.draft = { date: '2099-08-03', mealType: 'Dinner', recipeId: 9, servings: 2, dinerIds: [], carbChoice: 'white_rice', includeCarb: true };
+
+    component.save();
+    await Promise.resolve();
+
+    expect(toastController.create).toHaveBeenCalledWith(jasmine.objectContaining({ message: 'Meal scheduled.', position: 'top' }));
     expect(component.message).toBe('');
   });
 

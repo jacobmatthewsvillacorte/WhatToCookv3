@@ -17,6 +17,7 @@ import { scaleQuantity } from '../shared/quantity';
 @Component({ selector: 'app-recipe-detail', templateUrl: './recipe-detail.page.html', styleUrls: ['./recipe-detail.page.scss'], standalone: false })
 export class RecipeDetailPage {
   recipe?: RecipeDetail; nutrition?: RecipeNutrition; reviews: RecipeReview[] = []; servings = 2; rating = 0; reviewText = ''; favorite = false; loading = false; startingCooking = false; message = '';
+  favoriteLoading = false; favoriteLoadError = ''; reviewsLoading = false; reviewsLoadError = '';
   /** Shown right under Cook now, so a failure is visible where the user tapped. */
   cookMessage = '';
   private requestedFamilyId?: number;
@@ -42,7 +43,7 @@ export class RecipeDetailPage {
   /** In-flight guard: a double tap used to send both "favourite" and "unfavourite". */
   savingFavorite = false;
   toggleFavorite(): void {
-    if (!this.recipe || this.savingFavorite) return;
+    if (!this.recipe || this.savingFavorite || this.favoriteLoading || this.favoriteLoadError) return;
     this.savingFavorite = true;
     (this.favorite ? this.api.unfavoriteRecipe(this.recipe.id) : this.api.favoriteRecipe(this.recipe.id)).subscribe({
       next: () => { this.favorite = !this.favorite; this.savingFavorite = false; },
@@ -263,14 +264,35 @@ export class RecipeDetailPage {
     });
   }
   private loadReviews(id: number): void {
+    this.reviewsLoading = true;
+    this.reviewsLoadError = '';
     this.api.recipeReviews(id).subscribe({
       next: response => {
         this.reviews = Array.isArray(response) ? response : response.reviews;
+        this.reviewsLoading = false;
         const mine = this.myReview;
         if (mine && !this.rating) { this.rating = mine.rating; this.reviewText = mine.review ?? ''; } // show what I rated before
       },
-      error: () => this.reviews = [],
+      error: error => {
+        this.reviewsLoading = false;
+        this.reviewsLoadError = apiErrorMessage(error, 'Could not load ratings. Try again.');
+      },
     });
   }
-  private loadFavorite(id: number): void { this.api.favorites().subscribe({ next: recipes => this.favorite = recipes.some(recipe => recipe.id === id), error: () => this.favorite = false }); }
+  retryReviews(): void { if (this.recipe) this.loadReviews(this.recipe.id); }
+  private loadFavorite(id: number): void {
+    this.favoriteLoading = true;
+    this.favoriteLoadError = '';
+    this.api.favorites().subscribe({
+      next: recipes => {
+        this.favorite = recipes.some(recipe => recipe.id === id);
+        this.favoriteLoading = false;
+      },
+      error: error => {
+        this.favoriteLoading = false;
+        this.favoriteLoadError = apiErrorMessage(error, 'Could not load saved status. Try again.');
+      },
+    });
+  }
+  retryFavoriteStatus(): void { if (this.recipe) this.loadFavorite(this.recipe.id); }
 }

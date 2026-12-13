@@ -22,6 +22,8 @@ export class RecipesPage implements OnDestroy {
   searchError = '';
   message = '';
   favorites = new Set<number>();
+  favoritesLoading = false;
+  favoritesError = '';
   householdName = '';
   families: Family[] = [];
   cookingScope: 'personal' | number = 'personal';
@@ -187,6 +189,7 @@ export class RecipesPage implements OnDestroy {
     await alert.present(); await alert.onDidDismiss(); return servings;
   }
   toggleFavorite(recipe: Recommendation): void {
+    if (this.favoritesLoading || this.favoritesError) return;
     const id = recipe.recipe.id;
     const isFavorite = this.favorites.has(id);
     (isFavorite ? this.api.unfavoriteRecipe(id) : this.api.favoriteRecipe(id)).subscribe({
@@ -228,5 +231,19 @@ export class RecipesPage implements OnDestroy {
       error: () => { this.searchError = 'Could not load recipes right now. Check your connection and try again.'; this.loading = false; this.loadingMore = false; },
     });
   }
-  private loadFavorites(): void { this.api.favorites().subscribe({ next: recipes => this.favorites = new Set(recipes.map(recipe => recipe.id)), error: () => this.favorites = new Set() }); }
+  retryFavorites(): void { this.loadFavorites(); }
+  private loadFavorites(): void {
+    this.favoritesLoading = true;
+    this.favoritesError = '';
+    this.api.favorites().subscribe({
+      next: recipes => {
+        this.favorites = new Set(recipes.map(recipe => recipe.id));
+        this.favoritesLoading = false;
+      },
+      error: error => {
+        this.favoritesLoading = false;
+        this.favoritesError = apiErrorMessage(error, 'Could not load your saved recipes. Try again.');
+      },
+    });
+  }
 }

@@ -175,6 +175,41 @@ describe('RecipeDetailPage shopping list', () => {
     expect(page.addingToList).toBeFalse();
   });
 
+  it('reports a favorite status failure and allows retry without replacing the last known value', () => {
+    page.favorite = true;
+    api.favorites.and.returnValue(throwError(() => ({ status: 422, error: { message: 'Could not load favorites.' } })));
+
+    page.load(9);
+
+    expect(page.favoriteLoadError).toBe('Could not load favorites.');
+    expect(page.favorite).toBeTrue();
+    expect(page.favoriteLoading).toBeFalse();
+
+    api.favorites.and.returnValue(of([{ id: 9 } as never]));
+    page.retryFavoriteStatus();
+
+    expect(page.favoriteLoadError).toBe('');
+    expect(page.favorite).toBeTrue();
+  });
+
+  it('shows review load failures instead of presenting an empty rating state and preserves known reviews', () => {
+    const previous = { id: 1, rating: 5, review: 'Great', user: { id: 2, name: 'Cook' } };
+    page.reviews = [previous];
+    api.recipeReviews.and.returnValue(throwError(() => ({ status: 422, error: { message: 'Ratings are unavailable.' } })));
+
+    page.load(9);
+
+    expect(page.reviewsLoadError).toBe('Ratings are unavailable.');
+    expect(page.reviewsLoading).toBeFalse();
+    expect(page.reviews).toEqual([previous]);
+
+    api.recipeReviews.and.returnValue(of([]));
+    page.retryReviews();
+
+    expect(page.reviewsLoadError).toBe('');
+    expect(page.reviews).toEqual([]);
+  });
+
   it('shows a clear error beside the button and lets the cook try again', () => {
     api.addRecipeIngredientsToList.and.returnValue(throwError(() => ({ status: 500 })));
 
