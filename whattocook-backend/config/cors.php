@@ -16,7 +16,7 @@ return [
     |--------------------------------------------------------------------------
     |
     | Ionic/Angular development runs on port 4200 while Laravel runs on port
-    | 8000. Explicitly allow those development origins so browser preflight
+    | 8001. Explicitly allow those development origins so browser preflight
     | requests can reach the API.
     |
     */
