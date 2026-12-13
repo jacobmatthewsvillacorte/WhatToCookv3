@@ -1,0 +1,199 @@
+{
+  "planHash": "492d27c8b5884f053dcc4627b557e76123666f2cb1be5e3bb7c71221828e4a70",
+  "phase": "standalone",
+  "recordedAtUtc": "2026-12-13T09:46:01.2378909Z",
+  "retryCount": 1,
+  "resetBaseline": false,
+  "complete": true,
+  "result": {
+    "setupSucceeded": true,
+    "setupDurationMs": 86888,
+    "setupFailureOutput": null,
+    "assertions": [
+      {
+        "name": "tests-pass",
+        "kind": "process",
+        "verificationMethod": "test-results",
+        "passed": true,
+        "timedOut": false,
+        "skipped": false,
+        "skippedReason": null,
+        "exitCode": 0,
+        "outputSample": "npm warn Unknown env config \u0022scripts-prepend-node-path\u0022. This will error in a future major version of npm. See \u0060npm help npmrc\u0060 for supported config options.\r\nnpm notice run frontend@0.0.1 test:ci\r\nnpm notice run ng test --watch=false --browsers=ChromeHeadlessNoExtensions\r\n- Generating browser application bundles (phase: setup)...\r\n\u221A Browser application bundle generation complete.\r\n\u001B[32m13 12 2026 17:45:28.288:INFO [karma-server]: \u001B[39mKarma v6.4.4 server started at http://localhost:9876/\r\n\u001B[32m13 12 2026 17:45:28.290:INFO [launcher]: \u001B[39mLaunching browsers ChromeHeadlessNoExtensions with concurrency unlimited\r\n\u001B[32m13 12 2026 17:45:28.294:INFO [launcher]: \u001B[39mStarting browser ChromeHeadless\r\n\u001B[32m13 12 2026 17:45:28.772:INFO [Chrome Headless 159.0.0.0 (Windows 10)]: \u001B[39mConnected on socket IUBwZfKOS3BVJDJOAAAB with id 18897446\r\nChrome Headless 159.0.0.0 (Windows 10): Executed 0 of 255\u001B[32m SUCCESS\u001B[39m (0 secs / 0 secs)\r\n\u001B[1A\u001B[2KChrome Headless 159.0.0.0 (Windows 10): Executed 1 of 255\u001B[32m SUCCESS\u001B[39m (0 secs / 0.007 secs)\r\n\u001B[1A\u001B[2KChrome Headless 159.0.0.0 (Windows 10): Executed 2 of 255\u001B[32m SUCCESS\u001B[39m (0 secs / 0.007 secs)\r\n\u001B[1A\u001B[2KChrome Headless 159.0.0.0 (Windows 10): Executed 3 of 255\u001B[32m SUCCESS\u001B[39m (0 secs / 0.008 secs)\r\n\u001B[1A\u001B[2KChrome Headless 159.0.0.0 (Windows 10): Executed 4 of 255\u001B[32m SUCCESS\u001B[39m (0 secs / 0.009 secs)\r\n\u001B[1A\u001B[2KChrome Headless 159.0.0.0 (Windows 10): Executed 5 of 255\u001B[32m SUCCESS\u001B[39m (0 secs / 0.01 secs)\r\n\u001B[1A\u001B[2KChrome Headless 159.0.0.0 (Windows 10): Executed 6 of 255\u001B[32m SUCCESS\u001B[39m (0 secs / 0.011 secs)\r\n\u001B[1A\u001B[2KChrome Headless 159.0.0.0 (Windows 10): Executed 7 of 255\u001B[32m SUCCESS\u001B[39m (0 secs / 0.012 secs)\r\n\u001B[1A\u001B[2KChrome Headless 159.0.0.0 (Windows 10): Executed 8 of 255\u001B[32m SUCCESS\u001B[39m (0 secs / 0.014 secs)\r\n\u001B[1A\u001B[2KChrome Headless 159.0.0.0 (Windows 10): Executed 9 of 255\u001B[32m SUCCESS\u001B[39m (0 secs / 0.015 secs)\r\n\u001B[1A\u001B[2KChrome Headless 159.0.0.0 (Windows 10): Executed 10 of 255\u001B[32m SUCCESS\u001B[39m (0 secs / 0.016 secs)\r\n\u001B[1A\u001B[2KChrome Headless 159.0.0.0 (Windows 10): Executed 11 of 255\u001B[32m SUCCESS\u001B[39m (0 secs / 0.017 secs)\r\n\u001B[1A\u001B[2KChrome Headless 159.0.0.0 (Windows 10): Executed 12 of 255\u001B[32m SUCCESS\u001B[39m (0 secs / 0.017 secs)\r\n\u001B[1A\u001B[2KChrome Headless 159.0.0.0 (Windows 10): Executed 13 of 255\u001B[32m SUCCESS\u001B[39m (0 secs / 0.018 secs)\r\n\u001B[1A\u001B[2KChrome Headless 159.0.0.0 (Windows 10): Executed 14 of 255\u001B[32m SUCCESS\u001B[39m (0 secs / 0.02 secs)\r\n\u001B[1A\u001B[2KChrome Headless 159.0.0.0 (Windows 10): Executed 15 of 255\u001B[32m SUCCESS\u001B[39m (0 secs / 0.02 secs)\r\n\u001B[1A\u001B[2KChrome Headless 159.0.0.0 (Windows 10): Executed 16 of 255\u001B[32m SUCCESS\u001B[39m (0 secs / 0.02 secs)\r\n\u001B[1A\u001B[2KChrome Headless 159.0.0.0 (Windows 10): Executed 17 of 255\u001B[32m SUCCESS\u001B[39m (0 secs / 0.021 secs)\r\n\u001B[1A\u001B[2KChrome Headless 159.0.0.0 (Windows 10): Executed 18 of 255\u001B[32m SUCCESS\u001B[39m (0 secs / 0.036 secs)\r\n\u001B[1A\u001B[2KChrome Headless 159.0.0.0 (Windows 10): Executed 19 of 255\u001B[32m SUCCESS\u001B[39m (0 secs / 0.037 secs)\r\n\u001B[1A\u001B[2KChrome Headless 159.0.0.0 (Windows 10): Executed 20 of 255\u001B[32m SUCCESS\u001B[39m (0 secs / 0.038 secs)\r\n\u001B[1A\u001B[2KChrome Headless 159.0.0.0 (Windows 10): Executed 21 of 255\u001B[32m SUCCESS\u001B[39m (0 secs / 0.038 secs)\r\n\u001B[1A\u001B[2KChrome Headless 159.0.0.0 (Windows 10): Executed 22 of 255\u001B[32m SUCCESS\u001B[39m (0 secs / 0.038 secs)\r\n\u001B[1A\u001B[2KChrome Headless 159.0.0.0 (Windows 10): Executed 23 of 255\u001B[32m SUCCESS\u001B[39m (0 secs / 0.039 secs)\r\n\u001B[1A\u001B[2KChrome Headless 159.0.0.0 (Windows 10): Executed 24 of 255\u001B[32m SUCCESS\u001B[39m (0 secs / 0.039 secs)\r\n\u001B[1A\u001B[2KChrome Headless 159.0.0.0 (Windows 10): Executed 25 of 255\u001B[32m SUCCESS\u001B[39m (0 secs / 0.04 secs)\r\n\u001B[1A\u001B[2KChrome Headless 159.0.0.0 (Windows 10): Executed 26 of 255\u001B[32m SUCCESS\u001B[39m (0 secs / 0.092 secs)\r\n\u001B[1A\u001B[2KChrome Headless 159.0.0.0 (Windows 10): Executed 27 of 255\u001B[32m SUCCESS\u001B[39m (0 secs / 0.095 secs)\r\n\u001B[1A\u001B[2KChrome Headless 159.0.0.0 (Windows 10): Executed 28 of 255\u001B[32m SUCCESS\u001B[39m (0 secs / 0.096 secs)\r\n\u001B[1A\u001B[2KChrome Headless 159.0.0.0 (Windows 10): Executed 29 of 255\u001B[32m SUCCESS\u001B[39m (0 secs / 0.097 secs)\r\n\u001B[1A\u001B[2KChrome Headless 159.0.0.0 (Wind\n\u2026[truncated]",
+        "durationMs": 11464,
+        "testResults": {
+          "testFramework": "jasmine",
+          "runnerDetectedFrom": "package_json",
+          "testsTotal": 0,
+          "testsPassed": 0,
+          "testsFailed": 0,
+          "testsSkipped": 0,
+          "parseFailed": true
+        }
+      },
+      {
+        "name": "lint-pass",
+        "kind": "process",
+        "verificationMethod": "exit-code",
+        "passed": true,
+        "timedOut": false,
+        "skipped": false,
+        "skippedReason": null,
+        "exitCode": 0,
+        "outputSample": "npm warn Unknown env config \u0022scripts-prepend-node-path\u0022. This will error in a future major version of npm. See \u0060npm help npmrc\u0060 for supported config options.\r\nnpm notice run frontend@0.0.1 lint\r\nnpm notice run ng lint\r\n\r\nLinting \u0022app\u0022...\r\n\r\nAll files pass linting.\r\n\r\n",
+        "durationMs": 6461
+      },
+      {
+        "name": "development-build",
+        "kind": "process",
+        "verificationMethod": "exit-code",
+        "passed": true,
+        "timedOut": false,
+        "skipped": false,
+        "skippedReason": null,
+        "exitCode": 0,
+        "outputSample": "npm warn Unknown env config \u0022scripts-prepend-node-path\u0022. This will error in a future major version of npm. See \u0060npm help npmrc\u0060 for supported config options.\r\nnpm notice run frontend@0.0.1 ng\r\nnpm notice run ng build --configuration development\r\n- Generating browser application bundles (phase: setup)...\r\n\u221A Browser application bundle generation complete.\r\n\u221A Browser application bundle generation complete.\r\n- Copying assets...\r\n\u221A Copying assets complete.\r\n- Generating index html...\r\n\u221A Index html generation complete.\r\n\r\n\u001B[1mInitial chunk files\u001B[22m                                                                                    \u001B[2m | \u001B[22m\u001B[1mNames\u001B[22m                             \u001B[2m | \u001B[22m \u001B[1mRaw size\u001B[22m\r\n\u001B[32mvendor.js\u001B[39m                                                                                              \u001B[2m | \u001B[22m\u001B[2mvendor\u001B[22m                            \u001B[2m | \u001B[22m  \u001B[36m4.32 MB\u001B[39m\u001B[2m | \u001B[22m\r\n\u001B[32mpolyfills.js\u001B[39m                                                                                           \u001B[2m | \u001B[22m\u001B[2mpolyfills\u001B[22m                         \u001B[2m | \u001B[22m\u001B[36m119.50 kB\u001B[39m\u001B[2m | \u001B[22m\r\n\u001B[32mstyles.css\u001B[39m                                                                                             \u001B[2m | \u001B[22m\u001B[2mstyles\u001B[22m                            \u001B[2m | \u001B[22m\u001B[36m101.37 kB\u001B[39m\u001B[2m | \u001B[22m\r\n\u001B[32mmain.js\u001B[39m                                                                                                \u001B[2m | \u001B[22m\u001B[2mmain\u001B[22m                              \u001B[2m | \u001B[22m \u001B[36m61.66 kB\u001B[39m\u001B[2m | \u001B[22m\r\n\u001B[32mruntime.js\u001B[39m                                                                                             \u001B[2m | \u001B[22m\u001B[2mruntime\u001B[22m                           \u001B[2m | \u001B[22m \u001B[36m12.97 kB\u001B[39m\u001B[2m | \u001B[22m\r\n\r\n\u001B[1m \u001B[22m                                                                                                      \u001B[2m | \u001B[22m\u001B[1mInitial total\u001B[22m                     \u001B[2m | \u001B[22m  \u001B[1m4.61 MB\u001B[22m\r\n\r\n\u001B[1mLazy chunk files\u001B[22m                                                                                       \u001B[2m | \u001B[22m\u001B[1mNames\u001B[22m                             \u001B[2m | \u001B[22m \u001B[1mRaw size\u001B[22m\r\n\u001B[32msrc_app_pantry_pantry_module_ts.js\u001B[39m                                                                     \u001B[2m | \u001B[22m\u001B[2mpantry-pantry-module\u001B[22m              \u001B[2m | \u001B[22m\u001B[36m251.13 kB\u001B[39m\u001B[2m | \u001B[22m\r\n\u001B[32mnode_modules_ionic_core_dist_esm_ion-datetime_3_entry_js.js\u001B[39m                                            \u001B[2m | \u001B[22m\u001B[2m-\u001B[22m                                 \u001B[2m | \u001B[22m\u001B[36m183.28 kB\u001B[39m\u001B[2m | \u001B[22m\r\n\u001B[32mnode_modules_ionic_core_dist_esm_ion-modal_entry_js.js\u001B[39m                                                 \u001B[2m | \u001B[22m\u001B[2m-\u001B[22m                                 \u001B[2m | \u001B[22m\u001B[36m141.87 kB\u001B[39m\u001B[2m | \u001B[22m\r\n\u001B[32msrc_app_plan-review_plan-review_module_ts.js\u001B[39m                                                           \u001B[2m | \u001B[22m\u001B[2mplan-review-plan-review-module\u001B[22m    \u001B[2m | \u001B[22m\u001B[36m141.52 kB\u001B[39m\u001B[2m | \u001B[22m\r\n\u001B[32msrc_app_meal-plan_meal-plan_module_ts.js\u001B[39m                                                               \u001B[2m | \u001B[22m\u001B[2mmeal-plan-meal-plan-module\u001B[22m        \u001B[2m | \u001B[22m\u001B[36m130.55 kB\u001B[39m\u001B[2m | \u001B[22m\r\n\u001B[32msrc_app_recipe-detail_recipe-detail_module_ts.js\u001B[39m                                                       \u001B[2m | \u001B[22m\u001B[2mrecipe-detail-recipe-detail-module\u001B[22m\u001B[2m | \u001B[22m\u001B[36m125.76 kB\u001B[39m\u001B[2m | \u001B[22m\r\n\u001B[32msrc_app_cooking_cooking_module_ts.js\u001B[39m                                                                   \u001B[2m | \u001B[22m\u001B[2mcooking-cooking-module\u001B[22m            \u001B[2m | \u001B[22m\u001B[36m110.75 kB\u001B[39m\u001B[2m | \u001B[22m\r\n\u001B[32msrc_app_dashboard_dashboard_module_ts.js\u001B[39m                                                               \u001B[2m | \u001B[22m\u001B[2mdashboard-dashboard-module\u001B[22m        \u001B[2m | \u001B[22m\u001B[36m108.71 kB\u001B[39m\u001B[2m | \u001B[22m\r\n\u001B[32msrc_app_shopping-list_shopping-list_module_ts.js\u001B[39m                                                       \u001B[2m | \u001B[22m\u001B[2mshopping-list-shopping-list-module\u001B[22m\u001B[2m | \u001B[22m\u001B[36m101.08 kB\u001B[39m\u001B[2m \n\u2026[truncated]",
+        "durationMs": 10820
+      },
+      {
+        "name": "home-route-serves",
+        "kind": "http-probe",
+        "verificationMethod": "http-status",
+        "passed": true,
+        "timedOut": false,
+        "skipped": false,
+        "skippedReason": null,
+        "exitCode": null,
+        "outputSample": "HTTP 200\n\u003C!DOCTYPE html\u003E\r\n\u003Chtml lang=\u0022en\u0022\u003E\r\n\r\n\u003Chead\u003E\r\n  \u003Cmeta charset=\u0022utf-8\u0022/\u003E\r\n  \u003Ctitle\u003EWhatToCook\u003C/title\u003E\r\n\r\n  \u003Cbase href=\u0022/\u0022/\u003E\r\n\r\n  \u003Cmeta name=\u0022color-scheme\u0022 content=\u0022light dark\u0022/\u003E\r\n  \u003Cmeta name=\u0022viewport\u0022 content=\u0022viewport-fit=cover, width=device-width, initial-scale=1.0, minimum-scale=1.0, maximum-scale=1.0, user-scalable=no\u0022/\u003E\r\n  \u003Cmeta name=\u0022format-detection\u0022 content=\u0022telephone=no\u0022/\u003E\r\n  \u003Cmeta name=\u0022msapplication-tap-highlight\u0022 content=\u0022no\u0022/\u003E\r\n\r\n  \u003Clink rel=\u0022icon\u0022 type=\u0022image/png\u0022 href=\u0022assets/icon/favicon.png\u0022/\u003E\r\n\r\n  \u003C!-- add to homescreen for ios --\u003E\r\n  \u003Cmeta name=\u0022mobile-web-app-capable\u0022 content=\u0022yes\u0022/\u003E\r\n  \u003Cmeta name=\u0022apple-mobile-web-app-status-bar-style\u0022 content=\u0022black\u0022/\u003E\r\n\u003Clink rel=\u0022stylesheet\u0022 href=\u0022styles.css\u0022\u003E\u003C/head\u003E\r\n\r\n\u003Cbody\u003E\r\n  \u003Capp-root\u003E\u003C/app-root\u003E\r\n\u003Cscript src=\u0022runtime.js\u0022 type=\u0022module\u0022\u003E\u003C/script\u003E\u003Cscript src=\u0022polyfills.js\u0022 type=\u0022module\u0022\u003E\u003C/script\u003E\u003Cscript src=\u0022styles.js\u0022 defer\u003E\u003C/script\u003E\u003Cscript src=\u0022vendor.js\u0022 type=\u0022module\u0022\u003E\u003C/script\u003E\u003Cscript src=\u0022main.js\u0022 type=\u0022module\u0022\u003E\u003C/script\u003E\u003C/body\u003E\r\n\r\n\u003C/html\u003E\r\n\n--- server output ---\nnpm warn Unknown env config \u0022scripts-prepend-node-path\u0022. This will error in a future major version of npm. See \u0060npm help npmrc\u0060 for supported config options.\r\nnpm notice run frontend@0.0.1 start\r\nnpm notice run ng serve --port=45127 --host=127.0.0.1\r\n- Generating browser application bundles (phase: setup)...\r\n\u221A Browser application bundle generation complete.\r\n\r\n\u001B[1mInitial chunk files\u001B[22m                                                                                    \u001B[2m | \u001B[22m\u001B[1mNames\u001B[22m                             \u001B[2m | \u001B[22m \u001B[1mRaw size\u001B[22m\r\n\u001B[32mvendor.js\u001B[39m                                                                                              \u001B[2m | \u001B[22m\u001B[2mvendor\u001B[22m                            \u001B[2m | \u001B[22m  \u001B[36m4.45 MB\u001B[39m\u001B[2m | \u001B[22m\r\n\u001B[32mpolyfills.js\u001B[39m                                                                                           \u001B[2m | \u001B[22m\u001B[2mpolyfills\u001B[22m                         \u001B[2m | \u001B[22m\u001B[36m249.54 kB\u001B[39m\u001B[2m | \u001B[22m\r\n\u001B[32mstyles.css, styles.js\u001B[39m                                                                                  \u001B[2m | \u001B[22m\u001B[2mstyles\u001B[22m                            \u001B[2m | \u001B[22m\u001B[36m232.44 kB\u001B[39m\u001B[2m | \u001B[22m\r\n\u001B[32mmain.js\u001B[39m                                                                                                \u001B[2m | \u001B[22m\u001B[2mmain\u001B[22m                              \u001B[2m | \u001B[22m \u001B[36m61.68 kB\u001B[39m\u001B[2m | \u001B[22m\r\n\u001B[32mruntime.js\u001B[39m                                                                                             \u001B[2m | \u001B[22m\u001B[2mruntime\u001B[22m                           \u001B[2m | \u001B[22m \u001B[36m13.12 kB\u001B[39m\u001B[2m | \u001B[22m\r\n\r\n\u001B[1m \u001B[22m                                                                                                      \u001B[2m | \u001B[22m\u001B[1mInitial total\u001B[22m                     \u001B[2m | \u001B[22m  \u001B[1m5.01 MB\u001B[22m\r\n\r\n\u001B[1mLazy chunk files\u001B[22m                                                                                       \u001B[2m | \u001B[22m\u001B[1mNames\u001B[22m                             \u001B[2m | \u001B[22m \u001B[1mRaw size\u001B[22m\r\n\u001B[32msrc_app_pantry_pantry_module_ts.js\u001B[39m                                                                     \u001B[2m | \u001B[22m\u001B[2mpantry-pantry-module\u001B[22m              \u001B[2m | \u001B[22m\u001B[36m251.13 kB\u001B[39m\u001B[2m | \u001B[22m\r\n\u001B[32mnode_modules_ionic_core_dist_esm_ion-datetime_3_entry_js.js\u001B[39m                                            \u001B[2m | \u001B[22m\u001B[2m-\u001B[22m                                 \u001B[2m | \u001B[22m\u001B[36m183.28 kB\u001B[39m\u001B[2m | \u001B[22m\r\n\u001B[32mnode_modules_ionic_core_dist_esm_ion-modal_entry_js.js\u001B[39m                                                 \u001B[2m | \u001B[22m\u001B[2m-\u001B[22m                                 \u001B[2m | \u001B[22m\u001B[36m141.87 kB\u001B[39m\u001B[2m | \u001B[22m\r\n\u001B[32msrc_app_plan-review_plan-review_module_ts.js\u001B[39m                                                           \u001B[2m | \u001B[22m\u001B[2mplan-review-plan-review-module\u001B[22m    \u001B[2m | \u001B[22m\u001B[36m141.52 kB\u001B[39m\u001B[2m | \u001B[22m\r\n\u001B[32msrc_app_meal-plan_meal-plan_module_ts.js\u001B[39m                                                               \u001B[2m | \u001B[22m\u001B[2mmeal-plan-meal-plan-module\u001B[22m    \n\u2026[truncated]",
+        "durationMs": 12371
+      }
+    ],
+    "executions": [
+      {
+        "source": "setup[0]",
+        "resolvedExecutable": "C:\\Program Files\\nodejs\\npm.cmd",
+        "args": [
+          "ci"
+        ],
+        "cwd": "C:\\Users\\HP\\www\\WhatToCookv3\\frontend",
+        "env": {},
+        "prependPath": [],
+        "platform": "win32",
+        "nodeExecutable": "C:\\Program Files\\nodejs\\node.EXE",
+        "nodeVersion": "v24.18.1",
+        "packageManager": "npm",
+        "packageManagerExecutable": "C:\\Program Files\\nodejs\\npm.cmd",
+        "packageManagerVersion": "12.1.0",
+        "cleanup": {
+          "RootProcessId": 21848,
+          "Completed": true,
+          "ProcessesObserved": 5,
+          "ProcessesTerminated": 1,
+          "Failure": null
+        }
+      },
+      {
+        "source": "tests-pass",
+        "resolvedExecutable": "C:\\Program Files\\nodejs\\npm.cmd",
+        "args": [
+          "run",
+          "test:ci"
+        ],
+        "cwd": "C:\\Users\\HP\\www\\WhatToCookv3\\frontend",
+        "env": {},
+        "prependPath": [],
+        "platform": "win32",
+        "nodeExecutable": "C:\\Program Files\\nodejs\\node.EXE",
+        "nodeVersion": "v24.18.1",
+        "packageManager": "npm",
+        "packageManagerExecutable": "C:\\Program Files\\nodejs\\npm.cmd",
+        "packageManagerVersion": "12.1.0",
+        "cleanup": {
+          "RootProcessId": 456,
+          "Completed": true,
+          "ProcessesObserved": 15,
+          "ProcessesTerminated": 1,
+          "Failure": null
+        }
+      },
+      {
+        "source": "lint-pass",
+        "resolvedExecutable": "C:\\Program Files\\nodejs\\npm.cmd",
+        "args": [
+          "run",
+          "lint"
+        ],
+        "cwd": "C:\\Users\\HP\\www\\WhatToCookv3\\frontend",
+        "env": {},
+        "prependPath": [],
+        "platform": "win32",
+        "nodeExecutable": "C:\\Program Files\\nodejs\\node.EXE",
+        "nodeVersion": "v24.18.1",
+        "packageManager": "npm",
+        "packageManagerExecutable": "C:\\Program Files\\nodejs\\npm.cmd",
+        "packageManagerVersion": "12.1.0",
+        "cleanup": {
+          "RootProcessId": 14780,
+          "Completed": true,
+          "ProcessesObserved": 7,
+          "ProcessesTerminated": 1,
+          "Failure": null
+        }
+      },
+      {
+        "source": "development-build",
+        "resolvedExecutable": "C:\\Program Files\\nodejs\\npm.cmd",
+        "args": [
+          "run",
+          "ng",
+          "--",
+          "build",
+          "--configuration",
+          "development"
+        ],
+        "cwd": "C:\\Users\\HP\\www\\WhatToCookv3\\frontend",
+        "env": {},
+        "prependPath": [],
+        "platform": "win32",
+        "nodeExecutable": "C:\\Program Files\\nodejs\\node.EXE",
+        "nodeVersion": "v24.18.1",
+        "packageManager": "npm",
+        "packageManagerExecutable": "C:\\Program Files\\nodejs\\npm.cmd",
+        "packageManagerVersion": "12.1.0",
+        "cleanup": {
+          "RootProcessId": 4604,
+          "Completed": true,
+          "ProcessesObserved": 7,
+          "ProcessesTerminated": 1,
+          "Failure": null
+        }
+      },
+      {
+        "source": "home-route-serves",
+        "resolvedExecutable": "C:\\Program Files\\nodejs\\npm.cmd",
+        "args": [
+          "start",
+          "--",
+          "--port=45127",
+          "--host=127.0.0.1"
+        ],
+        "cwd": "C:\\Users\\HP\\www\\WhatToCookv3\\frontend",
+        "env": {},
+        "prependPath": [],
+        "platform": "win32",
+        "nodeExecutable": "C:\\Program Files\\nodejs\\node.EXE",
+        "nodeVersion": "v24.18.1",
+        "packageManager": "npm",
+        "packageManagerExecutable": "C:\\Program Files\\nodejs\\npm.cmd",
+        "packageManagerVersion": "12.1.0",
+        "cleanup": {
+          "RootProcessId": 10484,
+          "Completed": true,
+          "ProcessesObserved": 7,
+          "ProcessesTerminated": 5,
+          "Failure": null
+        }
+      }
+    ]
+  }
+}
