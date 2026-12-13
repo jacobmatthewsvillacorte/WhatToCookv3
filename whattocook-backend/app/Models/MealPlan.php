@@ -45,8 +45,16 @@ class MealPlan extends Model
         if ($value === false || $value === 'false') {
             return null;
         }
-        if ($value) {
-            return is_array($value) ? $value : json_decode($value, true);
+        if (is_array($value)) {
+            return $value;
+        }
+        if (is_string($value) && $value !== '') {
+            $decoded = json_decode($value, true);
+
+            return is_array($decoded) ? $decoded : null;
+        }
+        if ($value !== null && $value !== '') {
+            return null;
         }
         if (! $this->family_id || ! $this->recipe) {
             return null;
