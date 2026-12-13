@@ -59,6 +59,7 @@
 | **Titles** | Tab screens have **no toolbar**: the page's own large `h1` is the title (iOS/Material large-title pattern). Pushed screens (recipe detail, family…) keep a normal `ion-header` with a back button. Every route has a `title` for the browser and screen readers |
 | **Loading** | `<app-state kind="loading" skeleton="list\|cards\|plan\|detail">` for full-page loads: nothing for 300 ms, then a skeleton shaped like the page. Spinner only for a single component (e.g. invitations on More). Keep the page title visible while loading. Never show an empty state before the first load finishes |
 | **Bottom sheet** (Pantry add/edit) | Backdrop + grabber, `role="dialog" aria-modal`, focus moves to the title, Tab stays inside, Escape and backdrop close it, focus returns to the opener, tab bar disabled (`body.wtc-sheet-open`), closes when leaving the tab. Messages and confirmations appear **inside** the sheet |
+| **Quantity and unit fields** | Reuse the `.wtc-measure-fields` stepper/select styling and `PANTRY_COMMON_UNITS` options for pantry and shopping-list forms; do not define a second unit list |
 | **Bulk destructive action** | One banner per group ("2 expired items · Remove all") with confirmation and an in-flight guard, not a red button on every row. Single delete stays in the item's menu |
 | **Settings list** (More) | Large title, profile row, small group labels, 56 px rows with icon tiles and chevrons, destructive row last |
 

@@ -234,16 +234,6 @@
 
   .manual-heading p { color: var(--wtc-color-text-muted); letter-spacing: var(--wtc-letter-spacing-label); }
 
-  .qty-row {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    align-items: end;
-    gap: var(--wtc-space-3);
-    margin-top: var(--wtc-space-3);
-  
-    ion-select { margin-top: 0; min-height: 3.25rem; }
-  }
-
   .sheet-message { margin: var(--wtc-space-2) 0 var(--wtc-space-3); }
 
   .sheet-close { min-width: 44px; min-height: 44px; }
@@ -251,50 +241,6 @@
   #add-sheet-title:focus { outline: none; }
 
   #pantry-confirmation h3:focus { outline: none; }
-
-  .field-label { display: block; margin: 0 0 6px var(--wtc-space-1); color: var(--wtc-color-text-muted); font-size: var(--wtc-font-size-xs); font-weight: 600; }
-
-  /* One control: [ − ] 1 [ + ], 48px tall like the other fields. */
-  .stepper {
-    display: grid;
-    grid-template-columns: 44px minmax(0, 1fr) 44px;
-    align-items: center;
-    height: 3.25rem;
-    border: 1px solid var(--wtc-color-border-strong);
-    border-radius: var(--wtc-radius-md);
-    background: var(--wtc-color-surface);
-    overflow: hidden;
-  
-    button {
-      display: grid;
-      place-items: center;
-      height: 100%;
-      border: 0;
-      background: transparent;
-      color: var(--wtc-color-primary);
-      font-size: 1.2rem;
-      cursor: pointer;
-  
-      &:focus-visible { outline: 3px solid var(--wtc-color-primary); outline-offset: -3px; }
-      &:active { background: var(--wtc-color-primary-soft); }
-    }
-  
-    /* The stepper is the field: drop the global outlined-input box inside it. */
-    ion-input {
-      margin: 0 !important;
-      min-height: 0;
-      --background: transparent;
-      --border-width: 0;
-      --border-color: transparent;
-      --padding-start: 0;
-      --padding-end: 0;
-      --highlight-height: 0;
-      border: 0;
-      box-shadow: none !important;
-      text-align: center;
-      font-weight: 700;
-    }
-  }
 
   .details-toggle {
     display: flex;
@@ -329,3 +275,58 @@
   .staple-toggle { width: 100%; min-height: 3.5rem; margin-top: var(--wtc-space-3); padding: var(--wtc-space-2) var(--wtc-space-1); --track-background-checked: var(--wtc-color-success); }
   .staple-toggle .toggle-hint { display: block; margin-top: 2px; color: var(--wtc-color-text-muted); font-size: var(--wtc-font-size-xs); font-weight: 400; white-space: normal; }
 }
+
+.wtc-measure-fields {
+  .qty-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: end;
+    gap: var(--wtc-space-3);
+    margin-top: var(--wtc-space-3);
+
+    ion-select { margin-top: 0; min-height: 3.25rem; }
+  }
+
+  .field-label { display: block; margin: 0 0 6px var(--wtc-space-1); color: var(--wtc-color-text-muted); font-size: var(--wtc-font-size-xs); font-weight: 600; }
+
+  .stepper {
+    display: grid;
+    grid-template-columns: 44px minmax(0, 1fr) 44px;
+    align-items: center;
+    height: 3.25rem;
+    border: 1px solid var(--wtc-color-border-strong);
+    border-radius: var(--wtc-radius-md);
+    background: var(--wtc-color-surface);
+    overflow: hidden;
+
+    button {
+      display: grid;
+      place-items: center;
+      height: 100%;
+      border: 0;
+      background: transparent;
+      color: var(--wtc-color-primary);
+      font-size: 1.2rem;
+      cursor: pointer;
+
+      &:focus-visible { outline: 3px solid var(--wtc-color-primary); outline-offset: -3px; }
+      &:active { background: var(--wtc-color-primary-soft); }
+    }
+
+    ion-input {
+      margin: 0 !important;
+      min-height: 0;
+      --background: transparent;
+      --border-width: 0;
+      --border-color: transparent;
+      --padding-start: 0;
+      --padding-end: 0;
+      --highlight-height: 0;
+      border: 0;
+      box-shadow: none !important;
+      text-align: center;
+      font-weight: 700;
+    }
+  }
+}
+

@@ -4,6 +4,7 @@ import { finalize, switchMap } from 'rxjs/operators';
 import { ApiService, ConfirmedPurchase, Family, ShoppingListItem } from '../services/api.service';
 import { AuthService } from '../services/auth.service';
 import { HouseholdContextService } from '../services/household-context.service';
+import { PANTRY_COMMON_UNITS } from '../shared/pantry-units';
 import { ExportLine, ExportService } from '../services/export.service';
 import { localDateString } from '../shared/dates';
 import { PdfDocument, PdfLine, PdfSection } from '../shared/pdf/simple-pdf';
@@ -14,8 +15,9 @@ export class ShoppingListPage {
   items: ShoppingListItem[] = [];
   household?: Family;
   name = '';
-  quantity = '';
+  quantity = '1';
   unit = '';
+  readonly commonUnits = PANTRY_COMMON_UNITS;
   message = '';
   loading = false;
   loadError = '';
@@ -93,12 +95,15 @@ export class ShoppingListPage {
   add(): void {
     if (this.adding) return;
     if (!this.name.trim()) { this.message = 'Enter an ingredient name to add.'; return; }
+    if (!Number.isFinite(Number(this.quantity)) || Number(this.quantity) <= 0) { this.message = 'Enter a quantity greater than zero.'; return; }
     this.adding = true;
     this.message = '';
     this.api.addShoppingItem({ ingredient_name: this.name.trim(), quantity: this.quantity || null, unit: this.unit || null, is_purchased: false, family_id: this.household?.id || null }).subscribe({
       next: item => {
         this.adding = false;
-        this.name = this.quantity = this.unit = '';
+        this.name = '';
+        this.quantity = '1';
+        this.unit = '';
         const existingIndex = this.items.findIndex(current => current.id === item.id);
         if (existingIndex >= 0) this.items = this.items.map((current, index) => index === existingIndex ? item : current);
         else this.items = [...this.items, item];
@@ -124,7 +129,7 @@ export class ShoppingListPage {
   beginEdit(item: ShoppingListItem): void {
     this.purchaseItem = undefined;
     this.editItem = item;
-    this.edit = { name: item.ingredient_name, quantity: item.quantity ?? '', unit: item.unit ?? '' };
+    this.edit = { name: item.ingredient_name, quantity: item.quantity ?? '', unit: this.pantryUnit(item.unit) };
     this.editError = '';
   }
 
@@ -139,7 +144,7 @@ export class ShoppingListPage {
     if (!item || this.savingEdit) return;
     const name = this.edit.name.trim(), quantity = this.edit.quantity.trim(), unit = this.edit.unit.trim();
     if (!name) { this.editError = 'Enter an ingredient name.'; return; }
-    if (quantity !== '' && Number.isFinite(Number(quantity)) && Number(quantity) <= 0) { this.editError = 'The amount must be more than zero, or leave it empty.'; return; }
+    if (quantity !== '' && (!Number.isFinite(Number(quantity)) || Number(quantity) <= 0)) { this.editError = 'The amount must be more than zero, or leave it empty.'; return; }
     this.savingEdit = true;
     this.editError = '';
     this.api.updateShoppingItem(item.id, { ingredient_name: name, quantity: quantity || null, unit: unit || null }).subscribe({
@@ -182,6 +187,9 @@ export class ShoppingListPage {
       },
     });
   }
+
+  adjustQuantity(change: number): void { this.quantity = this.steppedQuantity(this.quantity, change); }
+  adjustEditQuantity(change: number): void { this.edit.quantity = this.steppedQuantity(this.edit.quantity, change); }
 
   cancelPurchase(): void { this.purchaseItem = undefined; }
 
@@ -266,4 +274,15 @@ export class ShoppingListPage {
   }
 
   private emptyPurchase(): ConfirmedPurchase { return { confirmed: true, quantity: '', unit: '', purchase_date: localDateString(), expiry_date: null, purchase_source: 'unknown', storage_type: 'unknown' }; }
+
+  private pantryUnit(unit?: string | null): string {
+    if (!unit) return '';
+    return this.commonUnits.find(candidate => candidate.toLowerCase() === unit.toLowerCase()) || '';
+  }
+
+  private steppedQuantity(value: string | number | undefined, change: number): string {
+    const current = Number(value || 0);
+    const next = current + change;
+    return String(next > 0 ? Math.round(next * 1000) / 1000 : (current > 0 ? current : 1));
+  }
 }

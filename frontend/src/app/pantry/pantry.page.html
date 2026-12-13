@@ -109,7 +109,7 @@
       <div class="manual-heading" *ngIf="!editingId"><span></span><p>or type it</p><span></span></div>
       <ion-input [(ngModel)]="form.name" (ionInput)="suggestUnit()" label="Ingredient" labelPlacement="stacked" placeholder="e.g. Coconut milk"></ion-input>
       <p *ngIf="ingredientValidationError" class="wtc-notice wtc-notice--danger" role="alert">{{ ingredientValidationError }}</p>
-      <div class="qty-row">
+      <div class="wtc-measure-fields"><div class="qty-row">
         <div class="qty-field">
           <span class="field-label" id="qty-label">Quantity</span>
           <div class="stepper" role="group" aria-labelledby="qty-label">
@@ -118,8 +118,8 @@
             <button type="button" (click)="adjustQuantity(1)" aria-label="Increase quantity"><ion-icon name="add-outline" aria-hidden="true"></ion-icon></button>
           </div>
         </div>
-        <div class="qty-field"><span class="field-label" id="unit-label">Unit</span><ion-select [(ngModel)]="form.unit" aria-labelledby="unit-label" placeholder="Choose" interface="action-sheet" justify="space-between"><ion-select-option *ngFor="let unit of commonUnits" [value]="unit">{{ unit }}</ion-select-option></ion-select></div>
-      </div>
+        <div class="qty-field"><span class="field-label" id="unit-label">Unit</span><ion-select [(ngModel)]="form.unit" aria-labelledby="unit-label" placeholder="Choose a unit" interface="action-sheet" justify="space-between"><ion-select-option *ngFor="let unit of commonUnits" [value]="unit">{{ unit }}</ion-select-option></ion-select></div>
+      </div></div>
       <ion-select [(ngModel)]="form.family_id" label="Add to" labelPlacement="stacked" interface="action-sheet"><ion-select-option [value]="null">My personal pantry</ion-select-option><ion-select-option *ngFor="let family of families" [value]="family.id">{{ family.name }} shared pantry</ion-select-option></ion-select>
       <ion-toggle class="staple-toggle" [(ngModel)]="form.is_staple" justify="space-between">Always have this <span class="toggle-hint">Staple: never counted as missing or used up</span></ion-toggle>
       <button type="button" class="details-toggle" (click)="showAdvancedDetails = !showAdvancedDetails" [attr.aria-expanded]="showAdvancedDetails">

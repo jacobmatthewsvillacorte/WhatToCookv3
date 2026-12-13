@@ -98,9 +98,31 @@ describe('ShoppingListPage', () => {
     expect(component.message).toBe('Enter an ingredient name to add.');
 
     component.name = 'rice';
+    component.quantity = '2';
+    component.unit = 'pcs';
     component.add();
     component.add();
     expect(add).toHaveBeenCalledTimes(1);
+    expect(add).toHaveBeenCalledWith(jasmine.objectContaining({
+      ingredient_name: 'rice',
+      quantity: '2',
+      unit: 'pcs',
+    }));
+  });
+
+  it('shows the saved item and resets the quantity after adding it', () => {
+    const saved = { ...item(7, false), ingredient_name: 'Rice', quantity: '2', unit: 'pieces' };
+    api.addShoppingItem = jasmine.createSpy('addShoppingItem').and.returnValue(of(saved));
+    component.name = 'Rice';
+    component.quantity = '2';
+    component.unit = 'pcs';
+
+    component.add();
+
+    expect(api.addShoppingItem).toHaveBeenCalledWith(jasmine.objectContaining({ quantity: '2', unit: 'pcs' }));
+    expect(component.items).toEqual([saved]);
+    expect(component.quantity).toBe('1');
+    expect(component.unit).toBe('');
   });
 
 

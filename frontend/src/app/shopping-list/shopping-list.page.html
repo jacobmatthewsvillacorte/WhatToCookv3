@@ -13,8 +13,18 @@
     <ion-card class="shopping-add-card" aria-labelledby="shopping-add-title">
       <ion-card-content class="wtc-form">
         <h2 id="shopping-add-title">Add an item</h2>
-        <ion-input label="Ingredient" labelPlacement="stacked" [(ngModel)]="name"></ion-input>
-        <div class="wtc-field-row"><ion-input label="Quantity" labelPlacement="stacked" [(ngModel)]="quantity"></ion-input><ion-input label="Unit" labelPlacement="stacked" [(ngModel)]="unit"></ion-input></div>
+        <ion-input label="Ingredient" labelPlacement="stacked" placeholder="e.g. Coconut milk" [(ngModel)]="name"></ion-input>
+        <div class="wtc-measure-fields"><div class="qty-row">
+          <div class="qty-field">
+            <span class="field-label" id="shopping-qty-label">Quantity</span>
+            <div class="stepper" role="group" aria-labelledby="shopping-qty-label">
+              <button type="button" (click)="adjustQuantity(-1)" aria-label="Decrease quantity">−</button>
+              <ion-input [(ngModel)]="quantity" type="number" inputmode="decimal" min="0.001" aria-label="Quantity"></ion-input>
+              <button type="button" (click)="adjustQuantity(1)" aria-label="Increase quantity">+</button>
+            </div>
+          </div>
+          <div class="qty-field"><span class="field-label" id="shopping-unit-label">Unit</span><ion-select [(ngModel)]="unit" aria-labelledby="shopping-unit-label" placeholder="Choose a unit" interface="action-sheet" justify="space-between"><ion-select-option *ngFor="let pantryUnit of commonUnits" [value]="pantryUnit">{{ pantryUnit }}</ion-select-option></ion-select></div>
+        </div></div>
         <ion-button expand="block" (click)="add()" [disabled]="adding">{{ adding ? 'Adding…' : 'Add item' }}</ion-button>
       </ion-card-content>
     </ion-card>
@@ -69,8 +79,11 @@
     <ion-content class="ion-padding">
       <div class="wtc-form edit-sheet">
         <h2 id="edit-item-title">Edit item</h2>
-        <ion-input label="Ingredient" labelPlacement="stacked" [(ngModel)]="edit.name"></ion-input>
-        <div class="wtc-field-row"><ion-input label="Quantity" labelPlacement="stacked" [(ngModel)]="edit.quantity"></ion-input><ion-input label="Unit" labelPlacement="stacked" [(ngModel)]="edit.unit"></ion-input></div>
+        <ion-input label="Ingredient" labelPlacement="stacked" placeholder="e.g. Coconut milk" [(ngModel)]="edit.name"></ion-input>
+        <div class="wtc-measure-fields"><div class="qty-row">
+          <div class="qty-field"><span class="field-label" id="edit-qty-label">Quantity</span><div class="stepper" role="group" aria-labelledby="edit-qty-label"><button type="button" (click)="adjustEditQuantity(-1)" aria-label="Decrease quantity">−</button><ion-input [(ngModel)]="edit.quantity" type="number" inputmode="decimal" min="0.001" aria-label="Quantity"></ion-input><button type="button" (click)="adjustEditQuantity(1)" aria-label="Increase quantity">+</button></div></div>
+          <div class="qty-field"><span class="field-label" id="edit-unit-label">Unit</span><ion-select [(ngModel)]="edit.unit" aria-labelledby="edit-unit-label" placeholder="Choose a unit" interface="action-sheet" justify="space-between"><ion-select-option *ngFor="let pantryUnit of commonUnits" [value]="pantryUnit">{{ pantryUnit }}</ion-select-option></ion-select></div>
+        </div></div>
         <p class="hint">Leave the quantity empty if you are not sure; it will ask you to confirm the amount when you buy it.</p>
         <p class="wtc-notice wtc-notice--danger" *ngIf="editError" role="alert">{{ editError }}</p>
         <ion-button expand="block" (click)="saveEdit()" [disabled]="savingEdit">{{ savingEdit ? 'Saving…' : 'Save changes' }}</ion-button>
