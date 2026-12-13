@@ -59,6 +59,7 @@ export class ApiService {
   acceptInvitation(invitationId: number): Observable<{ family: Family }> { return this.http.post<{ family: Family }>(`${this.baseUrl}/family-invitations/${invitationId}/accept`, {}, this.options()); }
   declineInvitation(invitationId: number): Observable<{ message: string }> { return this.http.delete<{ message: string }>(`${this.baseUrl}/family-invitations/${invitationId}`, this.options()); }
   removeFamilyMember(familyId: number, userId: number): Observable<unknown> { return this.http.delete(`${this.baseUrl}/families/${familyId}/members/${userId}`, this.options()); }
+  leaveFamily(familyId: number): Observable<{ message: string }> { return this.http.delete<{ message: string }>(`${this.baseUrl}/families/${familyId}/leave`, this.options()); }
   profile(): Observable<Profile> { return this.http.get<Profile>(`${this.baseUrl}/profile`, this.options()); }
   updateProfile(profile: Partial<Profile>): Observable<Profile> { return this.http.put<Profile>(`${this.baseUrl}/profile`, profile, this.options()); }
   householdProfiles(familyId: number): Observable<{ household_profiles: HouseholdProfile[] }> { return this.http.get<{ household_profiles: HouseholdProfile[] }>(`${this.baseUrl}/families/${familyId}/household-profiles`, this.options()); }

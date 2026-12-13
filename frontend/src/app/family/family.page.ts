@@ -18,6 +18,7 @@ export class FamilyPage {
   inviteEmail = '';
   message = '';
   loading = false;
+  leaving = false;
   showProfileForm = false;
   savingProfile = false;
   diner: DinerForm = this.emptyDiner();
@@ -57,6 +58,23 @@ export class FamilyPage {
     this.api.removeFamilyMember(this.selected.id, member.user_id).subscribe({
       next: () => { this.message = 'Family member removed.'; this.householdContext.invalidateFamilies(); this.load(); },
       error: error => this.message = apiErrorMessage(error, 'Could not remove the family member.'),
+    });
+  }
+  leaveHousehold(): void {
+    const family = this.selected;
+    if (!family || this.isOwner || !confirm(`Leave ${family.name}? Shared pantry and shopping-list data will remain with the household.`)) return;
+    this.leaving = true;
+    this.api.leaveFamily(family.id).subscribe({
+      next: response => {
+        this.leaving = false;
+        this.householdContext.select(this.auth.user?.id, null);
+        this.householdContext.invalidateFamilies();
+        this.selected = undefined;
+        this.profiles = [];
+        this.message = response.message;
+        this.load();
+      },
+      error: error => { this.leaving = false; this.message = apiErrorMessage(error, 'Could not leave the household.'); },
     });
   }
   startProfile(profile?: HouseholdProfile): void {

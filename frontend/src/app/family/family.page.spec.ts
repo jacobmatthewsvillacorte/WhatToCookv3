@@ -64,4 +64,24 @@ describe('FamilyPage health picker', () => {
 
     expect((api.updateHouseholdProfile.calls.mostRecent().args[2] as Record<string, unknown>)['health_conditions']).toEqual([]);
   });
+
+  it('leaves the selected household and resets the active household context', () => {
+    const memberApi = jasmine.createSpyObj<ApiService>('ApiService', ['leaveFamily', 'families', 'householdProfiles']);
+    memberApi.leaveFamily.and.returnValue(of({ message: 'You left the household. Shared pantry and shopping-list data remain with the household.' }));
+    memberApi.families.and.returnValue(of([]));
+    memberApi.householdProfiles.and.returnValue(of({ household_profiles: [] }));
+    const context = jasmine.createSpyObj<HouseholdContextService>('HouseholdContextService', ['select', 'invalidateFamilies', 'refresh']);
+    context.refresh.and.returnValue(of({ userId: 2, families: [], activeFamily: null }));
+    const page = new FamilyPage(memberApi, context, { user: { id: 2 } } as AuthService);
+    page.selected = { id: 9, name: 'Santos', owner_id: 1 } as Family;
+    spyOn(window, 'confirm').and.returnValue(true);
+
+    page.leaveHousehold();
+
+    expect(memberApi.leaveFamily).toHaveBeenCalledWith(9);
+    expect(context.select).toHaveBeenCalledWith(2, null);
+    expect(context.invalidateFamilies).toHaveBeenCalled();
+    expect(page.selected).toBeUndefined();
+    expect(page.message).toContain('Shared pantry and shopping-list data remain');
+  });
 });

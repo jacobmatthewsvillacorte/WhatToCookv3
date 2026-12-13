@@ -92,6 +92,19 @@ class FamilyController extends Controller
         return response()->noContent();
     }
 
+    public function leave(Request $request, Family $family)
+    {
+        $this->member($request, $family);
+        abort_if($family->owner_id === $request->user()->id, 422, 'The household owner cannot leave until ownership can be transferred.');
+
+        DB::transaction(function () use ($family, $request) {
+            FamilyMember::where(['family_id' => $family->id, 'user_id' => $request->user()->id])->firstOrFail()->delete();
+            HouseholdProfile::where('family_id', $family->id)->where('user_id', $request->user()->id)->delete();
+        });
+
+        return response()->json(['message' => 'You left the household. Shared pantry and shopping-list data remain with the household.']);
+    }
+
     private function member(Request $request, Family $family): void
     {
         abort_unless(FamilyMember::where(['family_id' => $family->id, 'user_id' => $request->user()->id, 'status' => 'accepted'])->exists(), 403);
