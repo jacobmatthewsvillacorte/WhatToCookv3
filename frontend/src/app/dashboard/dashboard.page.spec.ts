@@ -14,6 +14,7 @@ import { StateComponent } from '../shared/state/state.component';
 import { setFlashMessage, takeFlashMessage } from '../shared/flash-message';
 import { HealthBadgeComponent } from '../shared/health-badge/health-badge.component';
 import { CravingChipsComponent } from '../shared/craving-chips/craving-chips.component';
+import { QuickNavComponent } from '../shared/quick-nav/quick-nav.component';
 import { Recommendation } from '../services/api.service';
 
 describe('DashboardPage', () => {
@@ -23,7 +24,7 @@ describe('DashboardPage', () => {
   beforeEach(async () => {
     await TestBed.configureTestingModule({
       declarations: [DashboardPage],
-      imports: [StateComponent, HealthBadgeComponent, CravingChipsComponent, IonicModule.forRoot(), FormsModule, HttpClientTestingModule]
+      imports: [StateComponent, HealthBadgeComponent, CravingChipsComponent, QuickNavComponent, IonicModule.forRoot(), FormsModule, HttpClientTestingModule]
     }).compileComponents();
 
     fixture = TestBed.createComponent(DashboardPage);
