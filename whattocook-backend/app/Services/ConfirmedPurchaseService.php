@@ -11,6 +11,7 @@ class ConfirmedPurchaseService
     public function __construct(
         private IngredientCatalogService $catalog,
         private PantryFreshnessService $freshness,
+        private PantryUnitService $units,
     ) {}
 
     /**
@@ -99,31 +100,7 @@ class ConfirmedPurchaseService
 
     public function normaliseUnit(?string $unit): string
     {
-        $unit = strtolower(trim((string) $unit));
-        if ($unit === '') {
-            return '';
-        }
-
-        $normalised = match ($unit) {
-            'g', 'gram', 'grams' => 'g',
-            'kg', 'kilogram', 'kilograms', 'kilo', 'kilos' => 'kg',
-            'l', 'liter', 'liters', 'litre', 'litres' => 'l',
-            'ml', 'milliliter', 'milliliters', 'millilitre', 'millilitres' => 'ml',
-            'piece', 'pieces', 'pc', 'pcs', 'piraso', 'pirasos' => 'pieces',
-            'can', 'cans', 'lata', 'latas' => 'cans',
-            'pack', 'packs', 'packet', 'packets', 'sachet', 'sachets', 'pakete' => 'packs',
-            'bottle', 'bottles', 'botelya', 'botelyas' => 'bottles',
-            'box', 'boxes' => 'boxes',
-            'cup', 'cups' => 'cup',
-            'tbsp' => 'tbsp',
-            'tsp' => 'tsp',
-            'clove', 'cloves' => 'cloves',
-            'thumb', 'thumbs' => 'thumb',
-            'head', 'heads' => 'head',
-            'bunch', 'bunches' => 'bunch',
-            default => null,
-        };
-
+        $normalised = $this->units->normalise($unit);
         if ($normalised === null) {
             throw ValidationException::withMessages([
                 'unit' => ['Choose a unit from the supported list.'],

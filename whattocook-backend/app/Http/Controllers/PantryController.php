@@ -270,6 +270,10 @@ class PantryController extends Controller
             'is_staple' => 'sometimes|boolean',
         ]);
 
+        if (array_key_exists('unit', $data)) {
+            $data['unit'] = app(\App\Services\PantryUnitService::class)->requireSupportedForPantry($data['unit']);
+        }
+
         if (array_key_exists('name', $data)) {
             if (! app(IngredientCatalogService::class)->isCanonicalApproved($data['name'])) {
                 throw ValidationException::withMessages(['name' => ['Choose a recognised canonical ingredient. Confirm a suggestion before saving it.']]);

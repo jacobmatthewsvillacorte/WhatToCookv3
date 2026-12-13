@@ -10,7 +10,11 @@ class PantryInputService
 {
     private const RECEIPT_ITEM_LIMIT = 60;
 
-    public function __construct(private IngredientCatalogService $catalog, private ReceiptTextParser $receipts) {}
+    public function __construct(
+        private IngredientCatalogService $catalog,
+        private ReceiptTextParser $receipts,
+        private PantryUnitService $units,
+    ) {}
     /** Build safe, editable pantry candidates. Nothing is persisted here. */
     public function fromBarcode(string $barcode): array
     {
@@ -158,12 +162,8 @@ class PantryInputService
 
     private function normaliseUnit(string $unit): ?string
     {
-        return match (strtolower(trim($unit))) {
-            '' => null, 'gram', 'grams' => 'g', 'kilo', 'kilos', 'kilogram', 'kilograms' => 'kg',
-            'liter', 'liters', 'litre', 'litres' => 'l', 'piece', 'pieces', 'pc', 'pcs', 'piraso' => 'pieces',
-            'can', 'cans', 'lata' => 'cans', 'pack', 'packs', 'pakete' => 'packs', 'bottle', 'bottles', 'botelya' => 'bottles',
-            'box', 'boxes', 'kahon', 'kahons' => 'boxes',
-            default => strtolower(trim($unit)),
-        };
+        $normalised = $this->units->normalise($unit);
+
+        return $normalised === '' ? null : $normalised;
     }
 }

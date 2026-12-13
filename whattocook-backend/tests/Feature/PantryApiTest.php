@@ -57,6 +57,48 @@ class PantryApiTest extends TestCase
         ]);
     }
 
+    public function test_unsupported_pantry_units_are_rejected_on_create_and_update(): void
+    {
+        $user = User::factory()->create();
+        $item = $this->actingAs($user, 'sanctum')->postJson('/api/pantry', [
+            'name' => 'Milk', 'quantity' => 1, 'unit' => 'litre',
+        ])->assertCreated()->json('item');
+
+        $this->actingAs($user, 'sanctum')->postJson('/api/pantry', [
+            'name' => 'Rice', 'quantity' => 1, 'unit' => 'chair',
+        ])->assertUnprocessable()
+            ->assertJsonPath('errors.unit.0', 'Choose a unit from the supported list.');
+
+        $this->actingAs($user, 'sanctum')->putJson("/api/pantry/{$item['id']}", [
+            'unit' => 'chair',
+        ])->assertUnprocessable()
+            ->assertJsonPath('errors.unit.0', 'Choose a unit from the supported list.');
+
+        $this->assertDatabaseHas('pantry_items', ['id' => $item['id'], 'unit' => 'litre']);
+        $this->assertDatabaseMissing('pantry_items', ['name' => 'Rice']);
+    }
+
+    public function test_every_frontend_pantry_unit_and_seeded_recipe_units_are_accepted(): void
+    {
+        $user = User::factory()->create();
+        $frontendUnits = [
+            'pieces', 'pcs', 'cans', 'packs', 'bottles', 'boxes', 'kg', 'g', 'ml',
+            'litre', 'cup', 'tbsp', 'tsp', 'cloves', 'thumb', 'head', 'bunch',
+        ];
+
+        foreach ($frontendUnits as $unit) {
+            $this->actingAs($user, 'sanctum')->postJson('/api/pantry', [
+                'name' => 'Milk', 'quantity' => 1, 'unit' => $unit,
+            ])->assertCreated()->assertJsonPath('item.unit', $unit);
+        }
+
+        foreach (['bundle' => 'bundle', 'stalks' => 'stalks', 'thumbs' => 'thumb'] as $unit => $expected) {
+            $this->actingAs($user, 'sanctum')->postJson('/api/pantry', [
+                'name' => 'Milk', 'quantity' => 1, 'unit' => $unit,
+            ])->assertCreated()->assertJsonPath('item.unit', $expected);
+        }
+    }
+
     public function test_pantry_updates_cannot_change_an_items_owner(): void
     {
         $owner = User::factory()->create();

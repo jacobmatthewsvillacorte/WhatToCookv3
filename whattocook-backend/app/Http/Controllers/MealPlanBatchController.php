@@ -338,7 +338,7 @@ class MealPlanBatchController extends Controller
     }
 
     /** Add newly purchased ingredients as real, freshness-tracked pantry lots. */
-    public function addPurchasedItems(Request $request, MealPlanBatch $mealPlanBatch, PantryFreshnessService $freshness, RecipeMatcher $matcher)
+    public function addPurchasedItems(Request $request, MealPlanBatch $mealPlanBatch, PantryFreshnessService $freshness, RecipeMatcher $matcher, \App\Services\PantryUnitService $units)
     {
         $this->authoriseDraft($request, $mealPlanBatch);
         $data = $request->validate([
@@ -350,8 +350,9 @@ class MealPlanBatchController extends Controller
             'items.*.expiry_date' => 'nullable|date|after_or_equal:items.*.purchase_date',
             'items.*.storage_type' => 'nullable|in:room_temperature,refrigerated,frozen,other,unknown',
         ]);
-        $items = DB::transaction(function () use ($data, $request, $mealPlanBatch, $freshness) {
-            return collect($data['items'])->map(function (array $item) use ($request, $mealPlanBatch, $freshness) {
+        $items = DB::transaction(function () use ($data, $request, $mealPlanBatch, $freshness, $units) {
+            return collect($data['items'])->map(function (array $item) use ($request, $mealPlanBatch, $freshness, $units) {
+                $item['unit'] = $units->requireSupportedForPantry($item['unit']);
                 $source = 'unknown';
                 $storageType = $item['storage_type'] ?? 'unknown';
                 $estimate = $freshness->estimate($item['name'], $item['unit'], $storageType, $source);

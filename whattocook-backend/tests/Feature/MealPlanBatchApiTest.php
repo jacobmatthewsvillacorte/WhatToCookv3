@@ -165,6 +165,22 @@ class MealPlanBatchApiTest extends TestCase
         $this->assertDatabaseHas('pantry_items', ['user_id' => $user->id, 'family_id' => null, 'name' => 'Rice', 'unit' => 'kg']);
     }
 
+    public function test_batch_purchases_reject_unsupported_pantry_units(): void
+    {
+        $user = User::factory()->create();
+        $this->recipe($user, 'Rice Dish', 'Rice', '1', 'kg');
+        $batch = $this->actingAs($user, 'sanctum')->postJson('/api/meal-plan-batches/generate', [
+            'start_date' => '2026-08-03', 'end_date' => '2026-08-03', 'meal_types' => ['dinner'], 'servings' => 2,
+        ])->assertCreated()->json('batch');
+
+        $this->actingAs($user, 'sanctum')->postJson("/api/meal-plan-batches/{$batch['id']}/purchased-items", [
+            'items' => [['name' => 'Rice', 'quantity' => 1, 'unit' => 'chair']],
+        ])->assertUnprocessable()
+            ->assertJsonPath('errors.unit.0', 'Choose a unit from the supported list.');
+
+        $this->assertDatabaseMissing('pantry_items', ['user_id' => $user->id, 'name' => 'Rice']);
+    }
+
     public function test_purchased_items_for_a_household_draft_are_added_to_its_shared_pantry(): void
     {
         $owner = User::factory()->create();
