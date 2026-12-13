@@ -336,3 +336,23 @@ ion-modal.shopping-overlay-modal {
   --border-radius: var(--wtc-radius-xl) var(--wtc-radius-xl) 0 0;
   --backdrop-opacity: 0.48;
 }
+
+ion-modal.purchase-confirm-modal .purchase-sheet-actions {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 1;
+  display: grid;
+  gap: var(--wtc-space-1);
+  padding: var(--wtc-space-3) var(--wtc-space-4) calc(var(--wtc-space-3) + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--wtc-color-border);
+  background: var(--wtc-color-surface);
+  box-shadow: 0 -8px 20px rgba(0, 0, 0, 0.08);
+
+  ion-button {
+    min-height: 3rem;
+    margin: 0;
+    --border-radius: var(--wtc-radius-md);
+  }
+}

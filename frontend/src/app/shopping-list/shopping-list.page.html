@@ -79,10 +79,10 @@
   </ng-template>
 </ion-modal>
 
-<ion-modal *ngIf="purchaseItem" [isOpen]="!!purchaseItem" [canDismiss]="false" [backdropDismiss]="false" [initialBreakpoint]="0.78" [breakpoints]="[0, 0.78, 0.95]" cssClass="shopping-overlay-modal" aria-labelledby="purchase-title">
+<ion-modal *ngIf="purchaseItem" [isOpen]="!!purchaseItem" [canDismiss]="false" [backdropDismiss]="false" [initialBreakpoint]="0.95" [breakpoints]="[0, 0.95]" cssClass="shopping-overlay-modal purchase-confirm-modal" aria-labelledby="purchase-title">
   <ng-template>
-    <ion-content class="ion-padding">
-      <div class="shopping-overlay-form wtc-measure-fields">
+    <ion-content class="ion-padding purchase-confirm-content">
+      <div class="shopping-overlay-form purchase-confirm-form wtc-measure-fields">
         <div class="sheet-heading"><h2 id="purchase-title">Confirm purchase</h2><ion-button class="sheet-close" fill="clear" (click)="cancelPurchase()" [disabled]="confirmingPurchase" aria-label="Close"><ion-icon slot="icon-only" name="close-outline"></ion-icon></ion-button></div>
         <p class="purchase-destination"><strong>Ingredient:</strong> {{ purchase.name }}</p>
         <p class="purchase-destination"><strong>Adds to:</strong> {{ household ? household.name + ' shared pantry' : 'Personal pantry' }}</p>
@@ -97,8 +97,8 @@
         <p class="hint" *ngIf="purchase.expiry_date">The printed expiry will be recorded as entered; no estimate will be used.</p>
         <p class="purchase-validation-reason" *ngIf="purchaseValidationReason" role="status">{{ purchaseValidationReason }}</p>
         <p class="wtc-notice wtc-notice--danger" *ngIf="purchaseError" role="alert">{{ purchaseError }}</p>
-        <div class="sheet-actions"><ion-button expand="block" (click)="confirmPurchase()" [disabled]="confirmingPurchase || !!purchaseValidationReason"><ion-spinner *ngIf="confirmingPurchase" name="dots" slot="start" aria-label="Saving purchase"></ion-spinner>{{ confirmingPurchase ? 'Adding stock…' : 'Confirm & add to pantry' }}</ion-button><ion-button expand="block" fill="clear" color="medium" (click)="cancelPurchase()" [disabled]="confirmingPurchase">Cancel</ion-button></div>
       </div>
+      <div slot="fixed" class="purchase-sheet-actions"><ion-button expand="block" (click)="confirmPurchase()" [disabled]="confirmingPurchase || !!purchaseValidationReason"><ion-spinner *ngIf="confirmingPurchase" name="dots" slot="start" aria-label="Saving purchase"></ion-spinner>{{ confirmingPurchase ? 'Adding stock…' : 'Confirm & add to pantry' }}</ion-button><ion-button expand="block" fill="clear" color="medium" (click)="cancelPurchase()" [disabled]="confirmingPurchase">Cancel</ion-button></div>
     </ion-content>
   </ng-template>
 </ion-modal>

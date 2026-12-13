@@ -10,6 +10,7 @@
 .edit-sheet { display: grid; gap: var(--wtc-space-3); }
 .edit-sheet h2 { margin: 0; }
 .shopping-overlay-form { display: grid; gap: var(--wtc-space-3); padding-bottom: calc(var(--wtc-space-4) + env(safe-area-inset-bottom)); }
+.shopping-overlay-form.purchase-confirm-form { padding-bottom: calc(8rem + env(safe-area-inset-bottom)); }
 .shopping-overlay-form .sheet-heading { display: flex; align-items: center; justify-content: space-between; gap: var(--wtc-space-3); }
 .shopping-overlay-form .sheet-heading h2 { margin: 0; color: var(--wtc-color-text); font-family: var(--wtc-font-family-display); font-size: var(--wtc-font-size-xl); }
 .shopping-overlay-form .sheet-close { min-width: 44px; min-height: 44px; margin: 0; }
