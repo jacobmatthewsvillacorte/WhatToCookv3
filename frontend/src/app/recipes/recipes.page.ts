@@ -51,7 +51,12 @@ export class RecipesPage implements OnDestroy {
   private searchSubscription?: Subscription;
 
   constructor(private api: ApiService, private householdContext: HouseholdContextService, private auth: AuthService, private router: Router, private alerts: AlertController) {}
-  ionViewWillEnter(): void { this.startingRecipeId = undefined; this.loadRecipeDiscovery(); }
+  ionViewWillEnter(): void {
+    this.startingRecipeId = undefined;
+    this.addedToList = new Set<number>();
+    this.shoppingListAction = undefined;
+    this.loadRecipeDiscovery();
+  }
   ngOnDestroy(): void {
     if (this.searchTimer) clearTimeout(this.searchTimer);
     this.searchSubscription?.unsubscribe();
@@ -102,14 +107,17 @@ export class RecipesPage implements OnDestroy {
     const family = this.cookingScope === 'personal' ? undefined : this.families.find(item => item.id === Number(this.cookingScope));
     this.activeFamilyId = family?.id;
     this.householdName = family?.name || '';
+    this.addedToList = new Set<number>();
+    this.shoppingListAction = undefined;
     this.loadRecipes();
   }
 
   loadMore(): void { if (this.hasMore && !this.loadingMore) this.loadRecipes(this.currentPage + 1, true); }
   showRecipeDetails(recipe: Recommendation): void { this.router.navigate(['/recipes', recipe.recipe.id], { queryParams: this.activeFamilyId ? { family_id: this.activeFamilyId } : { personal: 1 } }); }
-  /** Recipes whose missing ingredients were just added (the button turns into a confirmation instead of adding twice). */
+  /** Recipes for which the backend confirmed every missing ingredient was already on the list. */
   addedToList = new Set<number>();
   addingToListId?: number;
+  shoppingListAction?: { family: Family | null };
   addMissingIngredientsToShoppingList(recipe: Recommendation): void {
     const id = recipe.recipe.id;
     if (this.addingToListId || this.addedToList.has(id)) return;
@@ -117,11 +125,39 @@ export class RecipesPage implements OnDestroy {
     this.api.addMissingToList(id, this.activeFamilyId).subscribe({
       next: result => {
         this.addingToListId = undefined;
-        this.addedToList = new Set(this.addedToList).add(id);
-        this.message = `${recipe.recipe.name}: ${result.message || 'missing ingredients added to your shopping list.'}`;
+        const added = Number(result.added) || 0;
+        const alreadyOnList = Number(result.already_on_list) || 0;
+        this.addedToList = new Set(this.addedToList);
+        if (added === 0 && alreadyOnList > 0) this.addedToList.add(id);
+        else this.addedToList.delete(id);
+
+        const targetFamily = this.activeFamilyId
+          ? this.families.find(family => family.id === this.activeFamilyId) || null
+          : null;
+        const targetList = targetFamily ? `${targetFamily.name}'s shared list` : 'your personal list';
+        const summary = added > 0
+          ? `Added ${added} missing ingredient${added === 1 ? '' : 's'}`
+          : alreadyOnList > 0
+            ? `${alreadyOnList} missing ingredient${alreadyOnList === 1 ? '' : 's'} already on the list; no new items were added`
+            : result.message || 'Shopping list updated';
+        this.message = `${recipe.recipe.name}: ${summary}. Items are on ${targetList}.`;
+
+        const currentFamily = this.householdContext.snapshot.activeFamily;
+        if ((currentFamily?.id ?? null) !== (targetFamily?.id ?? null)) {
+          const currentList = currentFamily ? `${currentFamily.name}'s shared list` : 'your personal list';
+          this.message += ` The Shopping list is currently showing ${currentList}, so these items will not appear there.`;
+          this.shoppingListAction = { family: targetFamily };
+        } else {
+          this.shoppingListAction = undefined;
+        }
       },
-      error: () => { this.addingToListId = undefined; this.message = 'Could not update the shopping list.'; },
+      error: error => { this.addingToListId = undefined; this.message = apiErrorMessage(error, 'Could not update the shopping list.'); },
     });
+  }
+  viewShoppingList(): void {
+    if (!this.shoppingListAction) return;
+    this.householdContext.select(this.auth.user?.id, this.shoppingListAction.family);
+    void this.router.navigate(['/shopping-list']);
   }
   async cookNow(recipe: Recommendation): Promise<void> {
     // Claimed before the servings prompt: two quick taps used to open two prompts and create two meals.

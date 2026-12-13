@@ -82,23 +82,65 @@ describe('RecipesPage', () => {
   describe('"Add to list" on a recipe card', () => {
     const recommendation = { recipe: { id: 31, name: 'Chicken Tinola' } } as never;
     const build = () => {
-      const api = jasmine.createSpyObj<ApiService>('ApiService', ['searchRecipes', 'addMissingToList']);
+      const api = jasmine.createSpyObj<ApiService>('ApiService', ['searchRecipes', 'addMissingToList', 'favorites']);
       api.searchRecipes.and.returnValue(of({ data: [], current_page: 1, last_page: 1, total: 0 }));
+      api.favorites.and.returnValue(of([]));
       Object.defineProperty(api, 'hasToken', { value: true });
-      const page = new RecipesPage(api, jasmine.createSpyObj<HouseholdContextService>('HouseholdContextService', ['select']), { user: { id: 1 } } as AuthService, jasmine.createSpyObj('Router', ['navigate']), jasmine.createSpyObj('AlertController', ['create']));
-      return { api, page };
+      const context = jasmine.createSpyObj<HouseholdContextService>('HouseholdContextService', ['select', 'refresh']);
+      context.refresh.and.returnValue(of({ userId: 1, families: [], activeFamily: null }));
+      Object.defineProperty(context, 'snapshot', { value: { activeFamily: null } });
+      const router = jasmine.createSpyObj('Router', ['navigate']);
+      const page = new RecipesPage(api, context, { user: { id: 1 } } as AuthService, router, jasmine.createSpyObj('AlertController', ['create']));
+      return { api, context, page, router };
     };
 
-    it('adds once, shows what the server did, and cannot be pressed again', () => {
-      const { api, page } = build();
-      api.addMissingToList.and.returnValue(of({ items: [], message: 'Added 2 missing items to your personal shopping list.' }));
+    it('names the destination and only marks the recipe already listed when the backend reports no new additions', () => {
+      const { api, context, page } = build();
+      api.addMissingToList.and.returnValue(of({ items: [], message: 'Added missing items.', added: 2, already_on_list: 1 }));
 
       page.addMissingIngredientsToShoppingList(recommendation);
-      page.addMissingIngredientsToShoppingList(recommendation);          // a second tap
 
-      expect(api.addMissingToList).toHaveBeenCalledTimes(1);
+      expect(page.addedToList.has(31)).toBeFalse();
+      expect(page.message).toContain('Added 2 missing ingredients');
+      expect(page.message).toContain('your personal list');
+    });
+
+    it('marks existing entries and resets the status when the page is re-entered', () => {
+      const { api, context, page } = build();
+      api.addMissingToList.and.returnValue(of({ items: [], message: 'Already listed.', added: 0, already_on_list: 2 }));
+
+      page.addMissingIngredientsToShoppingList(recommendation);
+
       expect(page.addedToList.has(31)).toBeTrue();
-      expect(page.message).toBe('Chicken Tinola: Added 2 missing items to your personal shopping list.');
+      expect(page.message).toContain('already on the list');
+
+      page.ionViewWillEnter();
+
+      expect(page.addedToList.has(31)).toBeFalse();
+      expect(context.refresh).toHaveBeenCalled();
+    });
+
+    it('selects the recipe household before showing its list when the page scope differs', () => {
+      const api = jasmine.createSpyObj<ApiService>('ApiService', ['searchRecipes', 'addMissingToList']);
+      api.searchRecipes.and.returnValue(of({ data: [], current_page: 1, last_page: 1, total: 0 }));
+      api.addMissingToList.and.returnValue(of({ items: [], message: 'Added.', added: 1, already_on_list: 0 }));
+      Object.defineProperty(api, 'hasToken', { value: true });
+      const family: Family = { id: 9, name: 'Santos', owner_id: 1 };
+      const context = jasmine.createSpyObj<HouseholdContextService>('HouseholdContextService', ['select', 'refresh']);
+      Object.defineProperty(context, 'snapshot', { value: { activeFamily: null } });
+      const router = jasmine.createSpyObj('Router', ['navigate']);
+      const page = new RecipesPage(api, context, { user: { id: 1 } } as AuthService, router, jasmine.createSpyObj('AlertController', ['create']));
+      page.families = [family];
+      page.cookingScope = 9;
+      page.changeCookingScope();
+
+      page.addMissingIngredientsToShoppingList(recommendation);
+      page.viewShoppingList();
+
+      expect(page.message).toContain("Santos's shared list");
+      expect(page.shoppingListAction?.family).toEqual(family);
+      expect(context.select).toHaveBeenCalledWith(1, family);
+      expect(router.navigate).toHaveBeenCalledWith(['/shopping-list']);
     });
 
     it('ignores a second tap while the first is still sending', () => {
@@ -117,11 +159,11 @@ describe('RecipesPage', () => {
 
     it('lets the cook try again after a failure and says so', () => {
       const { api, page } = build();
-      api.addMissingToList.and.returnValue(throwError(() => ({ status: 500 })));
+      api.addMissingToList.and.returnValue(throwError(() => ({ status: 422, error: { errors: { family_id: ['You cannot use this household.'] } } })));
 
       page.addMissingIngredientsToShoppingList(recommendation);
 
-      expect(page.message).toBe('Could not update the shopping list.');
+      expect(page.message).toBe('You cannot use this household.');
       expect(page.addedToList.has(31)).toBeFalse();
       expect(page.addingToListId).toBeUndefined();
     });
